@@ -35,4 +35,4 @@ podman build --network "ns:$JAIL" \
     --build-arg http_proxy=http://$PROXY:3128 --build-arg https_proxy=http://$PROXY:3128 \
     -f ops/docker/Dockerfile --target runtime -t localhost/ollo-app:current .
 echo "built localhost/ollo-app:current"
-podman logs ollo-build-egress 2>&1 | grep -c TCP_DENIED | sed 's/^/requests the proxy refused: /'
+{ podman logs ollo-build-egress 2>&1 | grep -c TCP_DENIED || true; } | sed 's/^/requests the proxy refused: /'
