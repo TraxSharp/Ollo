@@ -59,8 +59,15 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options)
     }
 
     /// <summary>True when the model server answers within five seconds and lists the model.</summary>
-    public async Task<bool> HasModel(CancellationToken ct)
+    public async Task<bool> HasModel(CancellationToken ct) => (await Listed(ct).ConfigureAwait(false)).ContainsKey(Model);
+
+    /// <summary>
+    /// Every model the server lists, with its status when it gives one (a llama-server router says loaded, unloaded or
+    /// sleeping); empty when it does not answer within five seconds.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, string?>> Listed(CancellationToken ct)
     {
+        var none = new Dictionary<string, string?>(StringComparer.Ordinal);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         try
@@ -68,14 +75,18 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options)
             using var request = Request(HttpMethod.Get, "models");
             using var response = await http.SendAsync(request, timeout.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
-                return false;
+                return none;
             var models = await response.Content.ReadFromJsonAsync<JsonObject>(timeout.Token).ConfigureAwait(false);
-            return models?["data"] is JsonArray data
-                && data.Any(m => string.Equals(m?["id"]?.GetValue<string>(), Model, StringComparison.Ordinal));
+            if (models?["data"] is not JsonArray data)
+                return none;
+            foreach (var m in data.OfType<JsonObject>())
+                if (m["id"] is JsonValue id && id.TryGetValue<string>(out var name))
+                    none[name] = m["status"]?["value"] is JsonValue v && v.TryGetValue<string>(out var status) ? status : null;
+            return none;
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
         {
-            return false;
+            return none;
         }
     }
 

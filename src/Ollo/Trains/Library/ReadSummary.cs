@@ -40,6 +40,8 @@ public class ReadSummary(MeetingPaths paths, Catalog.MeetingCatalog catalog) : J
                 FollowUps = summary.FollowUps ?? [],
                 Reversals = summary.Reversals ?? [],
                 Skipped = summary.Skipped ?? [],
+                SuggestedTitle = n.Title,
+                SuggestedProject = summary.SuggestedProject,
             };
         }
     }

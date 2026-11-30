@@ -28,6 +28,7 @@ public class SummarizeTrain : ServiceTrain<SummarizeInput, SummarizeOutput>, ISu
             .Chain<CheckSuggestions>()
             .Chain<FollowUpItems>()
             .Chain<FindReversals>()
+            .Chain<SuggestFiling>()
             .Chain<WriteSummary>()
             .Resolve();
 }

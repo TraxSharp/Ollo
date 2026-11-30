@@ -22,6 +22,7 @@ public class WriteSummary(MeetingPaths paths, ModelClient model, TimeProvider cl
             FollowUps = [.. input.FollowUps],
             Reversals = [.. input.Reversals],
             Suggestions = [.. input.Suggestions],
+            SuggestedProject = input.SuggestedProject,
             Skipped = input.Skipped.Count == 0 ? null : [.. input.Skipped],
         };
         var path = paths.Summary(input.Sha256);

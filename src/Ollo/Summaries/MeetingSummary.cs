@@ -21,6 +21,9 @@ public sealed record MeetingSummary
     /// <summary>Correction rules worth adding, checked against the line they came from. Null before suggestions.</summary>
     public IReadOnlyList<CorrectionSuggestion>? Suggestions { get; init; }
 
+    /// <summary>The project the decision model thinks the meeting belongs in, when it had none. Null: no suggestion.</summary>
+    public ProjectSuggestion? SuggestedProject { get; init; }
+
     /// <summary>What the decision model could not check, when it was not available (the notes are kept anyway).</summary>
     public IReadOnlyList<string>? Skipped { get; init; }
 }

@@ -157,7 +157,11 @@ tuning the bars.
 | `CheckMisheard` | Did the speaker mean the suggested name where the transcript has these words? | At 0.6 the correction is offered in Settings, to add or dismiss. |
 | `FollowUpItem` | What does this meeting say about an open action item from the project's last six meetings: done, progressed, blocked, not mentioned? | Done (at 0.75) ticks it in its own meeting; the rest are listed under "Since last time". |
 | `CompareDecisions` | Does this decision reverse one from the project's last ten meetings? | At 0.7 it is listed under "Changes earlier decisions". |
+| `FitProject` | Does this meeting, filed under no project, belong in this one, judging by its recent meetings? (once per active project) | The most likely at 0.6 is offered on the page, with the summarizer's title. You file it. |
 | `TagLive` | In the last lines of a live transcript, was something decided, a task taken on, a question left open? | At 0.85 the page notes the moment on the recording; from 0.5 it offers to. |
+
+The sidebar shows each model as connected or not, from the health check every 30 seconds: connected means the model
+server answered and lists it, and a llama-server router also says whether it is loaded.
 
 Only meetings filed under the same project are compared. With an embedding model (`Ollo:EmbeddingModel`), each
 meeting also gets an index of its transcript, decisions and action items as vectors (`index/<sha256>.json`): it finds

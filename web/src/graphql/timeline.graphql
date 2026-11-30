@@ -28,6 +28,13 @@ query Timeline {
           }
         }
         model
+        models {
+          role
+          name
+          connected
+          status
+          checkedAt
+        }
         vault {
           state
           remote

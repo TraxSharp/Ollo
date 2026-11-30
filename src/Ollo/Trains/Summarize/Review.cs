@@ -31,6 +31,9 @@ public sealed class Review
 
     public IList<CorrectionSuggestion> Suggestions { get; } = [];
 
+    /// <summary>The project the meeting probably belongs in, when it is in none.</summary>
+    public ProjectSuggestion? SuggestedProject { get; set; }
+
     /// <summary>What could not be checked, and why.</summary>
     public IList<string> Skipped { get; } = [];
 

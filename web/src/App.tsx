@@ -236,6 +236,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
         projects={projects}
         filter={filter}
         model={data?.model ?? "Unknown"}
+        models={data?.models ?? []}
         toolbar={
           <>
             <RecordButton recorder={recorder} />

@@ -136,6 +136,34 @@ public class ReviewTests
     }
 
     [Test]
+    public async Task AMeetingInNoProject_GetsATitleAndAProjectSuggested()
+    {
+        var project = await CreateProject("Launch").ConfigureAwait(false);
+        await Summarized("filed", project, "2026-11-01T10:00:00Z").ConfigureAwait(false);
+
+        var sha = await Summarized("unfiled").ConfigureAwait(false);
+
+        var summary = await Summary(sha, "suggestedTitle suggestedProject { key name }").ConfigureAwait(false);
+        Assert.That(summary.GetProperty("suggestedTitle").GetString(), Is.EqualTo("Fake meeting title"));
+        Assert.That(summary.GetProperty("suggestedProject").GetProperty("key").GetString(), Is.EqualTo(project));
+        Assert.That(_model.Decisions.Single(d => d.Questions.Contains("BelongsTo")).State, Does.Contain("Launch"));
+    }
+
+    [Test]
+    public async Task TheTimeline_SaysWhichModelsTheServerHas()
+    {
+        await Health().ConfigureAwait(false);
+
+        using var response = await Post("query { discover { meetings { timeline { models { role name connected checkedAt } } } } }", UserKey).ConfigureAwait(false);
+
+        var models = Data(response).GetProperty("meetings").GetProperty("timeline").GetProperty("models").EnumerateArray().ToList();
+        Assert.That(models.Select(m => m.GetProperty("role").GetString()), Is.EqualTo(new[] { "summaries", "decisions", "search" }));
+        Assert.That(models[0].GetProperty("connected").GetBoolean(), Is.True, "the fake lists the chat model");
+        Assert.That(models[1].GetProperty("connected").GetBoolean(), Is.False, "and nothing else");
+        Assert.That(models[0].GetProperty("checkedAt").ValueKind, Is.EqualTo(JsonValueKind.String));
+    }
+
+    [Test]
     public async Task AMeetingInNoProject_IsNotComparedWithOthers()
     {
         await Summarized("loose-one").ConfigureAwait(false);

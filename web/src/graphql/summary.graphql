@@ -38,6 +38,12 @@ query Summary($input: SummaryInput!) {
           earlierDate
         }
         skipped
+        suggestedTitle
+        suggestedProject {
+          key
+          name
+          probability
+        }
       }
     }
   }

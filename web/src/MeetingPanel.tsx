@@ -272,7 +272,11 @@ export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, 
         )}
       </div>
 
-      <Summary meeting={meeting} onCite={(t) => setCited((c) => (c === t ? t + 1e-6 : t))} />
+      <Summary
+        meeting={meeting}
+        onCite={(t) => setCited((c) => (c === t ? t + 1e-6 : t))}
+        onFiling={(title, project) => setForm((f) => ({ ...f, title: title ?? f.title, project: project ?? f.project }))}
+      />
       {keepAudio && hasTranscript(meeting.state) && <Player meeting={meeting} player={player} onTime={setPlayingAt} />}
       <Transcript meeting={meeting} focusAt={cited ?? focusAt} playingAt={playingAt} onSeek={seek} onChanged={onChanged} />
     </aside>
@@ -677,7 +681,16 @@ function SpeakerNames({ meeting, labels, onDone }: { meeting: Meeting; labels: s
   );
 }
 
-function Summary({ meeting, onCite }: { meeting: Meeting; onCite: (t: number) => void }) {
+function Summary({
+  meeting,
+  onCite,
+  onFiling,
+}: {
+  meeting: Meeting;
+  onCite: (t: number) => void;
+  /** Fills the form above with a suggested title and project; you save it as any other change. */
+  onFiling: (title: string | null, project: string | null) => void;
+}) {
   const [data, setData] = useState<SummaryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -732,6 +745,7 @@ function Summary({ meeting, onCite }: { meeting: Meeting; onCite: (t: number) =>
       {error && <p className="problem">{error}</p>}
       {ready && data?.ready && (
         <>
+          <Filing meeting={meeting} data={data} onFiling={onFiling} />
           {data.gist && <p className="gist">{data.gist}</p>}
           {data.summary && <Markdown text={data.summary} />}
           <Decisions items={decisionsOf(data).filter((d) => !d.maybe)} onCite={onCite} />
@@ -748,6 +762,25 @@ function Summary({ meeting, onCite }: { meeting: Meeting; onCite: (t: number) =>
         </>
       )}
     </section>
+  );
+}
+
+/** The summary's title and the project it probably belongs in, offered while the meeting has neither of yours. */
+function Filing({ meeting, data, onFiling }: { meeting: Meeting; data: SummaryResult; onFiling: (title: string | null, project: string | null) => void }) {
+  const title = !meeting.title && data.suggestedTitle ? data.suggestedTitle : null;
+  const project = !meeting.projectKey && data.suggestedProject ? data.suggestedProject : null;
+  if (!title && !project) return null;
+  return (
+    <p className="filing">
+      <span className="muted small">Suggested: </span>
+      {title && <>“{title}”</>}
+      {title && project && <span className="muted"> in </span>}
+      {project && <strong>{project.name}</strong>}{" "}
+      <button className="link small" onClick={() => onFiling(title, project?.key ?? null)}>
+        Use
+      </button>
+      <span className="muted small"> (then Save)</span>
+    </p>
   );
 }
 

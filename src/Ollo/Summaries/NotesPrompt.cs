@@ -15,6 +15,8 @@ public static class NotesPrompt
         labelled "You" (the person who recorded the meeting and will read these notes) and "Speaker 1", "Speaker 2"
         and so on for everyone else, who may be called by name in the conversation. Each turn is numbered, like
         #12 [3:04]. Write plainly, without filler.
+        - title: a short title to file the meeting under, 3 to 8 words, the way a person would name it
+          (Q3 budget review, Hiring sync with Dana). No date.
         - gist: one sentence, at most 25 words: what the meeting was about and its main outcome.
         - summary: a few short paragraphs of Markdown (bullet lists where they help): what was discussed and concluded.
         - decisions: each decision actually made, one sentence each (text), with the numbers of the turns where it was
@@ -37,6 +39,7 @@ public static class NotesPrompt
         {
           "type": "object",
           "properties": {
+            "title": { "type": "string" },
             "gist": { "type": "string" },
             "summary": { "type": "string" },
             "decisions": {
@@ -70,7 +73,7 @@ public static class NotesPrompt
               }
             }
           },
-          "required": ["gist", "summary", "decisions", "actionItems", "questions", "tags", "misheard"]
+          "required": ["title", "gist", "summary", "decisions", "actionItems", "questions", "tags", "misheard"]
         }
         """)?.AsObject() ?? throw new InvalidOperationException("The notes schema does not parse.");
 

@@ -77,7 +77,7 @@ export function CorrectionsEditor() {
         Words the transcription gets wrong, and what they should say. They're fixed everywhere you read them (transcripts,
         summaries, search, Ask and the Obsidian notes), in past meetings too, and new summaries are told the right spelling.
         The original transcript is kept, so removing a rule undoes it. Spacing, dots and case don't matter: “K 8 S” also
-        catches “K8S” and “k.8.s.”.
+        catches “K8S” and “k.8.s”.
       </p>
       {rules && suggestions.length > 0 && (
         <>

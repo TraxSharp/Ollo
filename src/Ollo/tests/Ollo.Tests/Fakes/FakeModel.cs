@@ -54,6 +54,7 @@ public sealed class FakeModel : HttpMessageHandler
         Prompts.Enqueue(user);
         var notes = Answer ?? JsonSerializer.Serialize(new
         {
+            title = "Fake meeting title",
             gist = $"Notes {Prompts.Count}",
             summary = "They talked.",
             decisions = new[] { new { text = "Ship it", turns = Cites } },

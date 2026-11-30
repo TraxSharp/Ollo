@@ -275,6 +275,14 @@ type MeetingNotesView {
   questions: [String!]!
 }
 
+type ModelView {
+  role: String!
+  name: String!
+  connected: Boolean!
+  status: String
+  checkedAt: DateTime
+}
+
 input NameSpeakersCommandInput {
   sha256: String!
   names: [SpeakerNameInput!]!
@@ -330,6 +338,12 @@ type ProjectAnswer {
   key: String
   state: String
   problem: String
+}
+
+type ProjectSuggestion {
+  key: String!
+  name: String!
+  probability: Float!
 }
 
 type ProjectView {
@@ -568,6 +582,8 @@ type SummaryView {
   madeAt: DateTime
   followUps: [FollowUp!]!
   reversals: [Reversal!]!
+  suggestedTitle: String
+  suggestedProject: ProjectSuggestion
   skipped: [String!]!
 }
 
@@ -615,6 +631,7 @@ type TimelineView {
   meetings: [TimelineMeeting!]!
   projects: [ProjectView!]!
   model: String!
+  models: [ModelView!]!
   vault: VaultView!
 }
 

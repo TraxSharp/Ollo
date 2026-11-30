@@ -113,6 +113,7 @@ builder.Services.AddSingleton<AudioHasher>();
 builder.Services.AddSingleton<IToolRunner, ProcessToolRunner>();
 
 builder.Services.AddScoped<MeetingCatalog>();
+builder.Services.AddSingleton<ModelStatus>();
 builder.Services.AddScoped<Ollo.Index.MeetingIndexer>();
 builder.Services.AddScoped<Ollo.Trains.Summarize.EarlierMeetings>();
 

@@ -3,7 +3,7 @@ import "../format.g";
 import { sendDocument } from "../client.g";
 
 /** The persisted id of the client document 'Timeline' (web/src/graphql/timeline.graphql), which the host registers from trax.documents.json. */
-export const timelineDocumentId = "trax_client_Timeline_01d54aee65b8425ad783036213c3ffe1833787b4c664f04181c2daf96e1dee3b7b3e9a6f176bd0e3";
+export const timelineDocumentId = "trax_client_Timeline_ae996c9887b8a8b68eeb2cc01570baf6ae824ccb4a071096644d69c24b37339fa256fbb62ee50cac";
 
 /** What 'Timeline' answers: the fields it selects. */
 export type TimelineResult = {
@@ -33,6 +33,13 @@ export type TimelineResult = {
     }>;
   }>;
   model: string;
+  models: Array<{
+    role: string;
+    name: string;
+    connected: boolean;
+    status: string | null;
+    checkedAt: string | null;
+  }>;
   vault: {
     state: string;
     remote: string | null;

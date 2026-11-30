@@ -29,6 +29,12 @@ public sealed record SummaryView
     /// <summary>Decisions here that change the project's earlier ones.</summary>
     public IReadOnlyList<Summaries.Reversal> Reversals { get; init; } = [];
 
+    /// <summary>The summarizer's title for the meeting, offered while it has none of yours.</summary>
+    public string? SuggestedTitle { get; init; }
+
+    /// <summary>The project the meeting probably belongs in, offered while it is in none.</summary>
+    public Summaries.ProjectSuggestion? SuggestedProject { get; init; }
+
     /// <summary>What the decision model could not check when the summary was made.</summary>
     public IReadOnlyList<string> Skipped { get; init; } = [];
 }

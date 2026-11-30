@@ -3,6 +3,9 @@ namespace Ollo.Summaries;
 /// <summary>What the model writes for a meeting, or for one part of a long one.</summary>
 public sealed record MeetingNotes
 {
+    /// <summary>The title the summarizer suggests filing the meeting under. Null on older summaries.</summary>
+    public string? Title { get; init; }
+
     public string Gist { get; init; } = "";
 
     /// <summary>Markdown.</summary>

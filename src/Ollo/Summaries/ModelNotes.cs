@@ -6,6 +6,8 @@ namespace Ollo.Summaries;
 /// </summary>
 public sealed record ModelNotes
 {
+    public string Title { get; init; } = "";
+
     public string Gist { get; init; } = "";
 
     public string Summary { get; init; } = "";
@@ -32,6 +34,7 @@ public sealed record ModelNotes
 
         return new MeetingNotes
         {
+            Title = string.IsNullOrWhiteSpace(Title) ? null : Title.Trim(),
             Gist = Gist,
             Summary = Summary,
             Decisions = Decisions.Select(d => d.Text).ToList(),
