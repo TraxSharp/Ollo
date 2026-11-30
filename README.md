@@ -39,9 +39,9 @@ bash ops/docker/local.sh
 The first run builds everything from source, which takes 10 to 15 minutes, then prints a key. Open
 **http://127.0.0.1:5400/**, paste the key, and press **Record**.
 
-For summaries, start a model server: [LM Studio](https://lmstudio.ai) with a model loaded and its server on port
-1234 works as is. To record the other side of a call, install BlackHole; the script offers to at the end, and
-[docs/recording-calls.md](docs/recording-calls.md) has the few minutes of setup.
+For summaries, start [LM Studio](https://lmstudio.ai) or [Ollama](https://ollama.com) with a model before running
+the script; it finds them on their usual ports. To record the other side of a call, install BlackHole: the script
+offers to at the end, and [docs/recording-calls.md](docs/recording-calls.md) has the few minutes of setup.
 
 ## Docs
 

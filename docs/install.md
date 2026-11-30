@@ -27,22 +27,16 @@ proxy, and every speech model is checked against a pinned checksum. Then it star
 
 ## 2. A model server, for summaries
 
-Summaries, decisions, action items and tags come from a model running on your Mac. Any OpenAI-compatible server
-works. Without one, meetings are still transcribed and wait for their summary.
+Summaries, decisions, action items and tags come from a model running on your Mac. Without one, meetings are still
+transcribed and wait for their summary. Start either of these, then run `bash ops/docker/local.sh` (again):
 
-**LM Studio** (the default): install [LM Studio](https://lmstudio.ai), download a model, load it in the Developer tab
-and start the server on port 1234. The default model is `qwen3.6-35b-a3b`, which needs about 24 GB of memory. On a
-16 GB Mac use a smaller one such as `qwen3-8b`, and set `OLLO_MODEL` (below).
+- **[LM Studio](https://lmstudio.ai):** download a model, load it in the Developer tab and start the server on port
+  1234. `qwen3.6-35b-a3b` needs about 24 GB of memory; on a 16 GB Mac use a smaller one such as `qwen3-8b`.
+- **[Ollama](https://ollama.com):** `ollama pull qwen3:8b`.
 
-**Ollama:** install [Ollama](https://ollama.com), run `ollama pull qwen3:8b`, and put this in `.env` in the
-repository's folder, then run `bash ops/docker/local.sh` again:
-
-```
-OLLO_MODEL_URL=http://host.docker.internal:11434/v1
-OLLO_MODEL=qwen3:8b
-```
-
-The sidebar shows whether each model is connected.
+The script looks for a server on port 1234, then 11434, picks a chat model it lists, and writes the choice to `.env`.
+To use another model or server, edit `OLLO_MODEL_URL` and `OLLO_MODEL` there and run the script again. Any
+OpenAI-compatible server works. The sidebar shows whether each model is connected.
 
 ### Optional: a decision model and an embedding model
 
@@ -73,8 +67,8 @@ the app is running with.
 
 | Setting | Default | |
 |---|---|---|
-| `OLLO_MODEL_URL` | `http://host.docker.internal:1234/v1` | The model server (LM Studio). |
-| `OLLO_MODEL` | `qwen3.6-35b-a3b` | The chat model, as the server lists it. |
+| `OLLO_MODEL_URL` | found, else `http://host.docker.internal:1234/v1` | The model server. |
+| `OLLO_MODEL` | found, else `qwen3.6-35b-a3b` | The chat model, as the server lists it. |
 | `OLLO_DECISION_MODEL` | none | See above. |
 | `OLLO_EMBEDDING_MODEL` | none | See above. |
 | `OLLO_TIMEZONE` | `UTC` | Your time zone, for the notes' dates and file names. |
