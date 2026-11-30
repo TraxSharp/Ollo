@@ -1,0 +1,10 @@
+mutation RecordingUploaded($input: RecordingUploadedInput!) {
+  dispatch {
+    recordingUploaded(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

@@ -1,0 +1,253 @@
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Ollo.Audio;
+using Ollo.Obsidian;
+using Ollo.Summaries;
+using Ollo.Tests.Fakes;
+using Ollo.Trains.Health;
+using Ollo.Trains.Notes;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Ollo.Tests.IntegrationTests;
+
+/// <summary>
+/// Obsidian notes: the export offers a note per transcribed meeting, the sync key lists and fetches it, and an edited
+/// note sent back files the meeting. The trains the scheduler runs are run by the test.
+/// </summary>
+[TestFixture]
+public class NoteSyncTests
+{
+    private const string SyncKey = "test-sync-key-0123456789abcdef0123456789";
+    private const string UserKey = "test-user-key-0123456789abcdef0123456789";
+
+    private string _root = "";
+    private FakeModel _model = new();
+    private WebApplicationFactory<Program>? _app;
+
+    private void Start()
+    {
+        _root = Path.Combine(Path.GetTempPath(), "ollo-tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_root);
+        _model = new FakeModel();
+        var model = _model;
+        var tools = new FakeTools();
+        _app = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
+            host.UseEnvironment("Production")
+                .UseSetting("Ollo:DataRoot", _root)
+                .UseSetting("Ollo:Keys:Sync", SyncKey)
+                .UseSetting("Ollo:Keys:User", UserKey)
+                .UseSetting("Ollo:TimeZone", "America/Denver")
+                .ConfigureServices(services =>
+                {
+                    services.Replace(ServiceDescriptor.Singleton<IToolRunner>(tools));
+                    services.AddHttpClient<ModelClient>().ConfigurePrimaryHttpMessageHandler(() => model).SetHandlerLifetime(Timeout.InfiniteTimeSpan);
+                })
+        );
+    }
+
+    [TearDown]
+    public async ValueTask Stop()
+    {
+        if (_app is not null)
+            await _app.DisposeAsync().ConfigureAwait(false);
+        _model.Dispose();
+        Directory.Delete(_root, recursive: true);
+    }
+
+    [Test]
+    public async Task ATranscribedMeeting_IsOffered_Fetched_ThenOfferedAgainWhenItChanges()
+    {
+        Start();
+        var sha = await Transcribed("one").ConfigureAwait(false);
+
+        Assert.That(await Export().ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await Export().ConfigureAwait(false), Is.Zero, "nothing changed, nothing offered");
+        var pending = await Pending().ConfigureAwait(false);
+        Assert.That(pending, Has.Count.EqualTo(1));
+        var (version, hash, fileName) = pending[sha];
+        var text = await File.ReadAllTextAsync(Path.Combine(_root, "notes", sha + ".md")).ConfigureAwait(false);
+        Assert.That(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))), Is.EqualTo(hash));
+        Assert.That(fileName, Does.EndWith(" one.md"));
+        Assert.That(File.Exists(Path.Combine(_root, "notes", "outbox.version")), Is.True);
+
+        Assert.That((await Do("noteFetched", $"{{ sha256: \"{sha}\", version: {(version + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)} }}", SyncKey).ConfigureAwait(false)).Problem, Is.EqualTo("STALE"));
+        Assert.That(await Do("noteFetched", $"{{ sha256: \"{sha}\", version: {version.ToString(System.Globalization.CultureInfo.InvariantCulture)} }}", SyncKey).ConfigureAwait(false), Is.EqualTo(("Delivered", (string?)null)));
+        Assert.That(await Pending().ConfigureAwait(false), Is.Empty);
+
+        await Do("editMeeting", $"{{ sha256: \"{sha}\", title: \"Renamed on the page\" }}", UserKey).ConfigureAwait(false);
+        Assert.That(await Export().ConfigureAwait(false), Is.EqualTo(1));
+        var again = await Pending().ConfigureAwait(false);
+        Assert.That(again[sha].Version, Is.EqualTo(version + 1));
+        Assert.That(again[sha].FileName, Does.EndWith(" Renamed on the page.md"));
+    }
+
+    [Test]
+    public async Task AnEditedNote_FilesTheMeeting_AndTheNextVersionKeepsIt()
+    {
+        Start();
+        var sha = await Transcribed("two").ConfigureAwait(false);
+        await Export().ConfigureAwait(false);
+        var note = await File.ReadAllTextAsync(Path.Combine(_root, "notes", sha + ".md")).ConfigureAwait(false);
+        var edited = note
+            .Replace("title: \"two\"", "title: Planning", StringComparison.Ordinal)
+            .Replace("tags:\n  - \"meeting\"\n", "project: \"[[New Client]]\"\ntags:\n  - meeting\n  - budget\n", StringComparison.Ordinal)
+            .Replace(NoteWriter.MyNotesHint + "\n", NoteWriter.MyNotesHint + "\nCall them back.\n", StringComparison.Ordinal);
+        var hash = await SendBack(sha, edited).ConfigureAwait(false);
+
+        Assert.That(await Do("noteEdited", $"{{ sha256: \"{sha}\", hash: \"{hash}\" }}", SyncKey).ConfigureAwait(false), Is.EqualTo(("Filed", (string?)null)));
+
+        var timeline = await Timeline().ConfigureAwait(false);
+        var m = timeline.GetProperty("meetings")[0];
+        Assert.That(m.GetProperty("title").GetString(), Is.EqualTo("Planning"));
+        Assert.That(m.GetProperty("notes").GetString(), Is.EqualTo("Call them back."));
+        Assert.That(m.GetProperty("tags").EnumerateArray().Select(t => t.GetString()), Is.EqualTo(new[] { "budget" }));
+        Assert.That(timeline.GetProperty("projects")[0].GetProperty("name").GetString(), Is.EqualTo("New Client"), "a project named in the note is started");
+        Assert.That(File.Exists(Path.Combine(_root, "notes-in", sha)), Is.False);
+
+        Assert.That(await Export().ConfigureAwait(false), Is.EqualTo(1));
+        var next = await File.ReadAllTextAsync(Path.Combine(_root, "notes", sha + ".md")).ConfigureAwait(false);
+        Assert.That(next, Does.Contain("project: \"[[New Client]]\"").And.Contain("Call them back.").And.Contain("title: \"Planning\""));
+    }
+
+    [Test]
+    public async Task AnEditedNote_WhoseHashDoesNotMatch_IsRefused()
+    {
+        Start();
+        var sha = await Transcribed("three").ConfigureAwait(false);
+        await SendBack(sha, "---\ntitle: x\n---\n").ConfigureAwait(false);
+
+        var answer = await Do("noteEdited", $"{{ sha256: \"{sha}\", hash: \"{new string('0', 64)}\" }}", SyncKey).ConfigureAwait(false);
+
+        Assert.That(answer.Problem, Is.EqualTo("HASH_MISMATCH"));
+    }
+
+    [Test]
+    public async Task AutoSync_AsksLikeSyncNow_AndThePagesSwitchTurnsItOff()
+    {
+        Start();
+        Assert.That((await Do("requestAutoSync", "{}", SyncKey).ConfigureAwait(false)).Problem, Is.EqualTo("NOT_SET_UP"));
+        await Do("reportVault", "{ remote: \"git@github.com:x/y.git\", changed: [], changedFiles: 2 }", SyncKey).ConfigureAwait(false);
+
+        Assert.That(await Do("requestAutoSync", "{}", SyncKey).ConfigureAwait(false), Is.EqualTo(("SyncRequested", (string?)null)));
+        Assert.That(File.Exists(Path.Combine(_root, "notes", "sync.request")), Is.True);
+        using (var view = await Post("query { discover { meetings { timeline { vault { lastAuto autoSync } } } } }", UserKey).ConfigureAwait(false))
+            Assert.That(view.RootElement.GetProperty("data").GetProperty("discover").GetProperty("meetings").GetProperty("timeline").GetProperty("vault").GetProperty("lastAuto").GetBoolean(), Is.True);
+
+        Assert.That((await Do("setAutoSync", "{ enabled: false }", UserKey).ConfigureAwait(false)).Problem, Is.Null, "allowed mid-sync too");
+        Assert.That(await File.ReadAllTextAsync(Path.Combine(_root, "notes", "autosync")).ConfigureAwait(false), Is.EqualTo("off"));
+        Assert.That((await Do("requestAutoSync", "{}", SyncKey).ConfigureAwait(false)).Problem, Is.EqualTo("AUTO_SYNC_OFF"));
+    }
+
+    [TestCase("mutation { dispatch { requestAutoSync(input: {}) { output { state } } } }", TestName = "The user key cannot ask for an auto-sync")]
+    [TestCase("query { discover { meetings { pendingNotes { notes { sha256 } } } } }", TestName = "The user key cannot list pending notes")]
+    [TestCase("mutation { dispatch { noteEdited(input: { sha256: \"x\", hash: \"y\" }) { output { state } } } }", TestName = "The user key cannot send a note edit")]
+    public async Task NoteMoves_AreTheSyncJobs(string document)
+    {
+        Start();
+
+        using var response = await Post(document, UserKey).ConfigureAwait(false);
+
+        Assert.That(ErrorCodes(response), Does.Contain("TRAX_AUTHORIZATION"));
+    }
+
+    private async Task<int> Export()
+    {
+        var scope = App.Services.CreateAsyncScope();
+        await using var _ = scope.ConfigureAwait(false);
+        return (await scope.ServiceProvider.GetRequiredService<IExportNotesTrain>().Run(new ExportNotesInput()).ConfigureAwait(false)).Offered;
+    }
+
+    private async Task<Dictionary<string, (int Version, string Hash, string FileName)>> Pending()
+    {
+        using var response = await Post("query { discover { meetings { pendingNotes { notes { sha256 version hash fileName } } } } }", SyncKey).ConfigureAwait(false);
+        Assert.That(ErrorCodes(response), Is.Empty, response.RootElement.ToString());
+        return response.RootElement.GetProperty("data").GetProperty("discover").GetProperty("meetings").GetProperty("pendingNotes").GetProperty("notes")
+            .EnumerateArray()
+            .ToDictionary(
+                n => n.GetProperty("sha256").GetString() ?? "",
+                n => (n.GetProperty("version").GetInt32(), n.GetProperty("hash").GetString() ?? "", n.GetProperty("fileName").GetString() ?? ""),
+                StringComparer.Ordinal
+            );
+    }
+
+    private async Task<string> SendBack(string sha, string text)
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "notes-in"));
+        await File.WriteAllTextAsync(Path.Combine(_root, "notes-in", sha), text).ConfigureAwait(false);
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    }
+
+    private WebApplicationFactory<Program> App => _app ?? throw new InvalidOperationException("Not started.");
+
+    private async Task<string> Transcribed(string content)
+    {
+        var sha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
+        Directory.CreateDirectory(Path.Combine(_root, "intake"));
+        await Do("announceMeeting", $"{{ fileName: \"{content}.m4a\", sizeBytes: {content.Length}, sha256: \"{sha}\" }}", SyncKey).ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(_root, "intake", sha), content).ConfigureAwait(false);
+        await Do("meetingArrived", $"{{ sha256: \"{sha}\" }}", SyncKey).ConfigureAwait(false);
+        Assert.That(await WaitFor(sha, "Transcribed").ConfigureAwait(false), Is.EqualTo("Transcribed"));
+        return sha;
+    }
+
+    private async Task<string?> WaitFor(string sha, string state)
+    {
+        string? now = null;
+        for (var i = 0; i < 120 && !string.Equals(now, state, StringComparison.Ordinal); i++)
+        {
+            now = await StateOf(sha).ConfigureAwait(false);
+            if (!string.Equals(now, state, StringComparison.Ordinal))
+                await Task.Delay(250).ConfigureAwait(false);
+        }
+        return now;
+    }
+
+    private async Task<string?> StateOf(string sha) =>
+        (await Timeline().ConfigureAwait(false))
+            .GetProperty("meetings")
+            .EnumerateArray()
+            .Where(m => string.Equals(m.GetProperty("sha256").GetString(), sha, StringComparison.Ordinal))
+            .Select(m => m.GetProperty("state").GetString())
+            .FirstOrDefault();
+
+    private async Task<JsonElement> Timeline()
+    {
+        using var response = await Post("query { discover { meetings { timeline { model meetings { sha256 state gist title notes tags } projects { name } } } } }", UserKey).ConfigureAwait(false);
+        Assert.That(ErrorCodes(response), Is.Empty, response.RootElement.ToString());
+        return response.RootElement.GetProperty("data").GetProperty("discover").GetProperty("meetings").GetProperty("timeline").Clone();
+    }
+
+    private async Task<(string? State, string? Problem)> Do(string name, string input, string key)
+    {
+        using var response = await Post($"mutation {{ dispatch {{ {name}(input: {input}) {{ output {{ state problem }} }} }} }}", key)
+            .ConfigureAwait(false);
+        Assert.That(ErrorCodes(response), Is.Empty, response.RootElement.ToString());
+        var output = response.RootElement.GetProperty("data").GetProperty("dispatch").GetProperty(name).GetProperty("output");
+        return (Str(output, "state"), Str(output, "problem"));
+    }
+
+    private static string? Str(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    private async Task<JsonDocument> Post(string query, string? apiKey)
+    {
+        var client = App.CreateClient();
+        if (apiKey is not null)
+            client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
+        var response = await client.PostAsJsonAsync("/trax/graphql", new { query }).ConfigureAwait(false);
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+    }
+
+    private static List<string?> ErrorCodes(JsonDocument response) =>
+        response.RootElement.TryGetProperty("errors", out var errors)
+            ? errors
+                .EnumerateArray()
+                .Select(e => e.TryGetProperty("extensions", out var ext) && ext.TryGetProperty("code", out var code) ? code.GetString() : null)
+                .ToList()
+            : [];
+}

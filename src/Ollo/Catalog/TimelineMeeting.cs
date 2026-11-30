@@ -1,0 +1,40 @@
+namespace Ollo.Catalog;
+
+public sealed record TimelineMeeting
+{
+    public required string Sha256 { get; init; }
+
+    public required string FileName { get; init; }
+
+    /// <summary>The meeting machine's state: Announced, Transcribing, Transcribed, TranscribeFailed, Cancelled, Discarded.</summary>
+    public required string State { get; init; }
+
+    public double? AudioSeconds { get; init; }
+
+    public int? Speakers { get; init; }
+
+    /// <summary>The summary's one-sentence gist, once summarized.</summary>
+    public string? Gist { get; init; }
+
+    public required DateTimeOffset AnnouncedAt { get; init; }
+
+    public required DateTimeOffset UpdatedAt { get; init; }
+
+    public DateTimeOffset? RecordedAt { get; init; }
+
+    public string? Title { get; init; }
+
+    public string? ProjectKey { get; init; }
+
+    public required IReadOnlyList<string> Tags { get; init; }
+
+    public string? Notes { get; init; }
+
+    /// <summary>The action items ticked done, by their text.</summary>
+    public IReadOnlyList<string> Done { get; init; } = [];
+
+    /// <summary>The tags the summarizer has ever added (a removed one is not added again).</summary>
+    public IReadOnlyList<string> AutoTagged { get; init; } = [];
+
+    public required bool Archived { get; init; }
+}

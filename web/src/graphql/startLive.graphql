@@ -1,0 +1,10 @@
+mutation StartLive($input: StartLiveInput!) {
+  dispatch {
+    startLive(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

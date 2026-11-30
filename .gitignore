@@ -1,0 +1,9 @@
+.DS_Store
+bin/
+node_modules/
+obj/
+src/Ollo/wwwroot/
+TestResults/
+.env
+server.env
+secrets.yaml

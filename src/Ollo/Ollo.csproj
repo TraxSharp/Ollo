@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowMissingPrunePackageData>true</AllowMissingPrunePackageData>
+    <!-- The test project lives under tests/; keep its files out of this project. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <!-- Versions live in Directory.Packages.props, beside this file. -->
+  <ItemGroup>
+    <PackageReference Include="Trax.Core" />
+    <PackageReference Include="Trax.Effect" />
+    <PackageReference Include="Trax.Effect.Data.Sqlite" />
+    <PackageReference Include="Trax.StateMachine.Persistence" />
+    <PackageReference Include="Trax.Effect.Provider.Parameter" />
+    <PackageReference Include="Trax.Effect.JunctionProvider.Progress" />
+    <PackageReference Include="Trax.Mediator" />
+    <PackageReference Include="Trax.Scheduler" />
+    <PackageReference Include="Trax.Api.Dashboard" />
+    <PackageReference Include="Trax.Api" />
+    <PackageReference Include="Trax.Api.Auth.ApiKey" />
+    <PackageReference Include="Trax.Api.GraphQL" />
+    <PackageReference Include="Trax.Api.GraphQL.PersistedOperations" />
+    <!-- Live transcription: the same sherpa-onnx release as the image's command-line tools (/opt/stt), kept loaded in-process. -->
+    <PackageReference Include="org.k2fsa.sherpa.onnx" />
+  </ItemGroup>
+
+  <!-- The page's documents, which the host registers when it starts (ClientDocuments in Program.cs). They ship with
+       the host, so the host is always deployed with the documents its page sends. -->
+  <ItemGroup>
+    <None
+      Include="..\..\web\src\trax\trax.documents.json"
+      Link="client.documents.json"
+      CopyToOutputDirectory="PreserveNewest"
+      Condition="Exists('..\..\web\src\trax\trax.documents.json')"
+    />
+  </ItemGroup>
+
+  <!-- Trax.Analyzers: the analyzer profile Trax builds its own code under, every rule an error.
+       https://traxsharp.net/docs/reference/templates#the-strict-option -->
+  <ItemGroup>
+    <PackageReference Include="Trax.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

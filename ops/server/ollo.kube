@@ -1,0 +1,25 @@
+# Quadlet unit: systemd runs this pod and restarts it if it dies. install.sh links it (and ollo.network) into
+# ~/.config/containers/systemd/ and runs `systemctl --user daemon-reload`.
+[Unit]
+Description=Ollo (recordings, transcripts, notes; tailnet only)
+Wants=network-online.target ollo-llm.socket
+After=network-online.target ollo-llm.socket
+
+[Kube]
+Yaml=%h/Ollo/deploy/secrets.yaml
+Yaml=%h/Ollo/deploy/pod.yaml
+Network=ollo.network
+PodmanArgs=--seccomp-profile-root=%h/.config/containers/seccomp
+# A file log, so `podman logs` works: a system user's journald entries go to the system journal, which it cannot read.
+PodmanArgs=--log-driver k8s-file
+
+[Service]
+WorkingDirectory=%h/Ollo
+TimeoutStartSec=300
+TimeoutStopSec=60
+Restart=always
+RestartSec=30
+
+# Starts at boot (linger is on). To mothball, drop [Install] and run `systemctl --user daemon-reload`.
+[Install]
+WantedBy=default.target

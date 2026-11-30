@@ -1,0 +1,67 @@
+namespace Ollo.Audio;
+
+/// <summary>Where the app keeps its files and finds the speech tools. Bound from the <c>Ollo</c> section.</summary>
+public sealed class OlloOptions
+{
+    public const string Section = "Ollo";
+
+    /// <summary>Holds <c>intake/</c>, <c>work/</c>, <c>transcripts/</c> and the SQLite database.</summary>
+    public string DataRoot { get; set; } = "data";
+
+    /// <summary>
+    /// Keep a meeting's audio after its transcript is written. Off by default: the recording is deleted as soon as the
+    /// transcript exists (the summary and the note need only the transcript), and when a meeting is discarded.
+    /// </summary>
+    public bool KeepAudio { get; set; }
+
+    /// <summary>The models and the prebuilt sherpa-onnx, baked into the image.</summary>
+    public string SttRoot { get; set; } = "/opt/stt";
+
+    public string SherpaDir { get; set; } = "sherpa";
+
+    /// <summary>
+    /// Speaker clustering threshold; higher finds fewer speakers. 1.0 from the 2026-11-28 sweep over three AMI
+    /// meetings: right or one extra at 1.0, right at 1.1, collapsed to 1 or 2 speakers at 1.2. The lower side of
+    /// the cliff, since an extra speaker can be merged and two people folded into one cannot be split.
+    /// </summary>
+    public double ClusterThreshold { get; set; } = 1.0;
+
+    public int Threads { get; set; } = 6;
+
+    /// <summary>Longest piece of one speaker's turn decoded at once. Longer turns are split.</summary>
+    public double MaxChunkSeconds { get; set; } = 30;
+
+    /// <summary>Chunks per sherpa-onnx call. Every chunk in one call is padded to the longest; 4 fits in 6 GB.</summary>
+    public int ChunksPerBatch { get; set; } = 4;
+
+    /// <summary>Your time zone (IANA), for the times in notes and their file names.</summary>
+    public string TimeZone { get; set; } = "UTC";
+
+    /// <summary>The model server's OpenAI-compatible API (LM Studio, Ollama, llama-server), for summaries.</summary>
+    public string ModelUrl { get; set; } = "http://localhost:1234/v1";
+
+    /// <summary>The model identifier the server lists (LM Studio's alias, or llama-server's repo name).</summary>
+    public string Model { get; set; } = "qwen3.6-35b-a3b";
+
+    /// <summary>
+    /// Optional: a Unix socket to reach the model server through instead of TCP (on a server, a systemd socket that
+    /// forwards to the model server on the host's loopback, which the pod cannot reach). <see cref="ModelUrl"/> still gives
+    /// the path, e.g. <c>http://llm/v1</c>.
+    /// </summary>
+    public string? ModelSocket { get; set; }
+
+    /// <summary>Optional: the model server's API key (llama-server's --api-key-file), sent as a bearer token.</summary>
+    public string? ModelApiKey { get; set; }
+
+    /// <summary>
+    /// How much transcript goes to the model in one call, in characters (about four to a token). The model has 64K
+    /// tokens; this leaves room for the instructions and the answer. A longer meeting is summarized in parts, then merged.
+    /// </summary>
+    public int SummaryPartChars { get; set; } = 140_000;
+
+    /// <summary>Threads for live transcription while recording. The rest stay free for the browser's uploads and the app.</summary>
+    public int LiveThreads { get; set; } = 4;
+
+    /// <summary>The longest stretch of one person talking that live transcription waits for before showing it.</summary>
+    public float LiveMaxSpeechSeconds { get; set; } = 6;
+}

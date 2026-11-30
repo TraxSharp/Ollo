@@ -1,0 +1,7 @@
+1afbe69c1ffdabee94755f42e4daf1d93549131a3da11356bda84fcef0f2c479  sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/encoder.int8.onnx
+0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5  sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/decoder.int8.onnx
+cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98  sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/joiner.int8.onnx
+d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d  sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/tokens.txt
+220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079  sherpa-onnx-pyannote-segmentation-3-0/model.onnx
+98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5  3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx
+9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6  silero_vad.onnx

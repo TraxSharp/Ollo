@@ -1,0 +1,154 @@
+# How Ollo works
+
+## Why build it
+
+Local notetakers exist, but the ones looked at were unsandboxed, updated themselves from one maintainer's GitHub,
+and had product analytics turned on by default. Recording and summarizing a conversation needs none of that. Ollo
+is built so that every component can be read, and so that nothing it runs can reach anything it doesn't need. No
+project code runs on your Mac itself; it all runs in containers.
+
+## The two setups
+
+**Docker only** (`ops/docker/local.sh`, compose profile `local`):
+
+```
+ Your Mac                                   Docker Desktop's VM
+ ──────────────────────                     ──────────────────────────────────────────────────────
+ Browser: the page ──▶ 127.0.0.1:5400 ──▶   ingress (socat) ──▶ app            ◀── ollo_data
+                                            sync container  ──▶ app            ◀── ollo_keys (read-only)
+ ~/Ollo (inbox, notes) ◀── mounted ──── sync container      │
+ LM Studio / Ollama ◀──────────────────────── egress proxy ◀────┘  (the app's network is internal)
+```
+
+**With a server** ([server.md](server.md)): the same app runs in a rootless Podman pod on a Linux machine, reached
+over Tailscale with HTTPS. The Mac keeps the browser page, a launchd sync job and the keys in 1Password.
+
+In both setups:
+- **The app's network is closed:** its only route is to the model server.
+- **Requests carry a key:** the page sends the user key, and the sync job the sync key, as `X-Api-Key`.
+- **The sync job only talks HTTP:** it uploads recordings, fetches notes and sends your edits back. It never touches
+  the app's files directly.
+
+## Every conversation is a move on a state machine
+
+The app is built on [Trax](https://github.com/TraxSharp/Trax). Nothing crosses a process boundary as a bare
+mutation, a folder scan or a fire-and-forget call. The sync job, the page and the calls to the model server each
+**propose a move**. Trax checks it against three things:
+- the stored state;
+- the caller's role;
+- the move's guards.
+
+It then either applies the move or returns a typed reason, such as `NO_TRANSITION`, `GUARD_FAILED` or `DUPLICATE`.
+The machine's state is the single record of where each conversation stands. The work inside a state is a **train**:
+a chain of small, typed steps, recorded run by run.
+
+| Machine | One per | States | Moved by |
+|---|---|---|---|
+| **Meeting** | recording (its SHA-256) | Announced, Transcribing, Transcribed, Summarizing, Summarized, plus TranscribeFailed, Cancelled, SummarizeFailed, Discarded | the sync job and the page (announce, arrived), the health train (summarize), you (retry, discard) |
+| **Entry** | recording | Filed, Archived | you, on the page or in Obsidian (title, date, project, tags, notes, ticked action items); the health train (auto-tags) |
+| **Project** | project | Active, Archived | you; a project named in a note starts one |
+| **Live** | recording session | Live, Ended | the page's Record and Stop (and a 6-hour timeout) |
+| **ModelLink** | the model server | Unknown, Available, Busy, Unavailable | the health train every 30 s; summaries claim and release it |
+| **Note** | a meeting's Obsidian note | Offered, Delivered | the export train (offer), the sync job (fetched) |
+| **Vault** | the notes vault | NotSetUp, Idle, SyncRequested, Syncing, Failed | the sync job (report, progress, auto-sync), you (Sync now, the auto-sync switch) |
+| **Recording** (browser) | a recording, in IndexedDB | Recording, Announcing, Uploading, Confirming, Sent, Failed | the page's capture, and each answer from the app |
+| **LiveLink** (browser) | a live session | Opening, Streaming, Closing, Closed, Lost | the page, from the app's answers |
+
+### The Meeting machine
+
+```mermaid
+stateDiagram-v2
+  [*] --> Announced: announce (sync job) / startRecording (page)
+  Announced --> Transcribing: Arrived (hash matches)
+  Transcribing --> Transcribed: done
+  Transcribing --> TranscribeFailed: failed
+  Transcribing --> Cancelled: cancelled
+  TranscribeFailed --> Transcribing: Retry
+  Cancelled --> Transcribing: Retry
+  Transcribed --> Summarizing: Summarize (model available)
+  Summarizing --> Summarized: done
+  Summarizing --> SummarizeFailed: failed
+  SummarizeFailed --> Summarizing: Summarize
+  Summarized --> Summarizing: Summarize again
+  Summarized --> Discarded: Discard
+  Transcribed --> Discarded: Discard
+  Announced --> Discarded: Discard
+```
+
+A few rules make this hold together:
+- **Only events enter Transcribing** (Arrived, Retry), never an outcome, so a failed run is retried by entering the
+  state again.
+- **Summarizing is entered only while the ModelLink says the model is available.** A summary waits for the model
+  instead of failing.
+- **The app reads only the one intake file an Announced meeting expects,** named by its hash. It never scans a folder.
+- **The transcript is what everything later is made from.** So the recording is deleted as soon as the transcript is
+  written. A meeting can be summarized again, but not transcribed again.
+
+### Two roles
+
+- **The user key** (role User; the page also gets Operator for the operations console): everything you do on the page.
+- **The sync key** (role Sync): announce and deliver recordings, fetch notes, send your edits, report on the vault.
+  It can't read meetings or discard them, so a stolen sync key can't read transcripts.
+
+## Speech
+
+Speech runs on the CPU, with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.3. Every model file is checked
+against `ops/docker/models.sha256` at build time.
+
+- **Words:** Parakeet TDT 0.6B v3 (int8). It covers 25 European languages.
+- **Who spoke:** pyannote segmentation 3.0, then CAM++ speaker embeddings, clustered at a threshold of 1.0.
+- **Live text:** Silero VAD cuts each side into sentences, and Parakeet decodes them in-process.
+- **"You":** in a page recording your microphone is the left channel, so a line whose energy is on the left is yours.
+
+### Benchmark
+
+These numbers come from the AMI meeting ES2004c (38.9 minutes, 4 speakers, real mixed-headset audio), run on 6 CPU
+cores with no network. "Speed" is processing time as a share of the audio's length, so lower is faster.
+
+| Stage | Engine | Time | Speed | Peak memory | Quality |
+|---|---|---|---|---|---|
+| Speakers | pyannote 3.0 + CAM++ | 1.9 min | 0.049 | 0.4 GB | 86.5% of speech on the right speaker |
+| Words | **Parakeet TDT 0.6B v3 int8**, ≤30 s chunks, batches of 4 | 2.7 min | 0.069 | 2.3 GB | **24.5% WER** |
+| Words | Whisper large-v3-turbo q5_0 (whisper.cpp), whole file | 23.7 min | 0.609 | 2.3 GB | 31.8% WER |
+
+The whole pipeline runs at 0.118, so an hour of audio takes about 7 minutes. The WER is measured against AMI's manual
+transcript with simple normalisation (fillers such as "um" count against both engines), so it's pessimistic. Whisper
+was 9 times slower and worse over a long meeting, so it was rejected. Decoding every segment in one batch ran out of
+memory, which is why the train decodes chunks of 30 seconds or less in small batches. That's also where its
+per-chunk progress comes from.
+
+**The speaker threshold** was swept over three AMI meetings from different sites, each with 4 speakers. Each cell
+shows the number of speakers found and the share of speech put on the right speaker:
+
+| Threshold | ES2004c | IS1009c | TS3003c |
+|---|---|---|---|
+| 0.9 | 7, 85.7% | 7, 91.0% | 4, 89.1% |
+| **1.0** | **4, 86.5%** | **5, 91.2%** | **4, 89.1%** |
+| 1.1 | 4, 86.5% | 4, 91.4% | 4, 89.1% |
+| 1.2 | 2, 56.8% | 2, 60.1% | 1, 36.2% |
+
+Every meeting collapsed at 1.2, so 1.1 sits right at the edge. The default is 1.0, which finds the right number or
+one extra. An extra speaker can be merged later; two people folded into one can't be split.
+
+## Summaries
+
+The app sends the transcript to an OpenAI-compatible model server, asking for JSON in a fixed schema: a gist, a
+summary, decisions, action items with owners, open questions, and topic tags. It also passes the tags you already use,
+so they stay consistent. A long meeting is summarized in parts that fit the model's context, and the parts are then
+merged. Some servers, such as LM Studio with Qwen, return the structured answer in `reasoning_content`; the client
+reads it from either field.
+
+<img src="images/decisions.png" width="800" alt="The Decisions view: every decision from every meeting, newest first, each linking back to its meeting.">
+
+## Obsidian notes
+
+Each meeting is one Markdown note: front matter (for Obsidian Bases), the gist, the summary, the decisions, the action
+items as checkboxes, a **My notes** section, and the transcript.
+
+- **What comes back:** when you edit the note, the sync job sends it back. The app keeps your title, date, project,
+  tags, My notes and ticked items. Everything else in the note is rewritten on the next export.
+- **Sharing:** the vault can be a git repository. The sync job then commits, merges and pushes, either when you press
+  Sync on the page or on its own once the vault has been quiet for 5 minutes. When two people change the same lines,
+  yours stays in the note and theirs is kept beside it as a conflict copy.
+- **Where git runs:** in the server setup, on your Mac, with your own SSH setup. The Docker-only setup leaves git off,
+  because the sync container never gets your SSH key.

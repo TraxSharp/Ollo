@@ -1,0 +1,68 @@
+# Developing Ollo
+
+Nothing here builds or runs on your machine itself. The tests and the image builds run in containers, and every
+download goes through the allowlist proxy in `ops/docker/egress/squid.conf`.
+
+## The repository
+
+| Path | What it is |
+|---|---|
+| `src/Ollo/` | The app: ASP.NET Core 10 on Trax. `Machines/` holds the state machines; `Trains/` the work, one folder per train and its junctions. `Audio/`, `Live/`, `Summaries/` and `Obsidian/` hold the pieces those trains use. `Intake/` has the few non-GraphQL routes (uploads, notes, `/sync/state`). |
+| `src/Ollo/tests/` | NUnit tests: unit tests, and integration tests against the real host with fake speech tools and a fake model. |
+| `web/` | The page: React and Vite, with the typed GraphQL client Trax generates in `web/src/trax/` from the documents in `web/src/graphql/`. |
+| `ops/docker/` | The Dockerfile (the app, the sync container, the test workbench), the egress proxy, the model checksums, and `local.sh`, the Docker-only setup. |
+| `ops/mac/` | What runs on a Mac in the server setup: the sync job, its installer, and the BlackHole check. |
+| `ops/server/` | The server setup: the pod, its firewall, the build, and the Mac-side `deploy.sh` and `keys.sh`. See [server.md](server.md). |
+| `ops/test/` | The test runner and the end-to-end checks. |
+| `.github/brand/` | The logo, drawn by `draw.py`. |
+
+## Running the tests
+
+```bash
+bash ops/test/run.sh
+```
+
+This builds the `workbench` image the first time: the .NET SDK, Node, ffmpeg and the same checked speech models as
+the app. It copies the repository in (it's never mounted), and runs:
+- `host-tests.sh`: the NUnit suite;
+- `sync-test.sh`: the sync job against a real Release build of the app, with `op` stubbed.
+
+To run one script, pass it in quotes: `bash ops/test/run.sh 'bash ops/test/host-tests.sh'`. `--clean` removes the
+image afterwards; it's about 3.5 GB.
+
+`sync-test.sh`, `live-check.sh` and `record-check.sh` need a real meeting recording: a 16 kHz mono WAV of at least six
+minutes, at `IS1009c.wav` in the `ollo_ami` volume. These checks used meeting IS1009c from the
+[AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/) (CC BY 4.0). Any recording of people talking works:
+
+```bash
+docker volume create ollo_ami
+docker run --rm -v ollo_ami:/a -v "$PWD":/in:ro alpine cp /in/your-recording.wav /a/IS1009c.wav
+```
+
+## Changing things
+
+- **A GraphQL document in `web/src/graphql/`, or a train's input or output:** the image build regenerates the typed
+  client. To refresh the checked-in copy, run:
+  ```bash
+  bash ops/test/run.sh --out web/src/trax 'cd src/Ollo && dotnet build -c Release -v q && \
+    Ollo__DataRoot=/tmp/x dotnet bin/Release/net10.0/Ollo.dll --trax-export-client ../../web/src/trax/manifest.json && \
+    cd ../.. && trax client --manifest web/src/trax/manifest.json --out web/src/trax --documents "web/src/graphql/*.graphql"'
+  ```
+- **A NuGet package:** change its version in `src/Ollo/Directory.Packages.props`, then refresh the lock files.
+  The image build restores in locked mode, so it fails until you do. To refresh them, run:
+  ```bash
+  bash ops/test/run.sh --out src/Ollo/packages.lock.json --out src/Ollo/tests/Ollo.Tests/packages.lock.json \
+    'dotnet restore src/Ollo --force-evaluate && dotnet restore src/Ollo/tests/Ollo.Tests/Ollo.Tests.csproj --force-evaluate'
+  ```
+- **A base image:** the digests are the `ARG`s at the top of `ops/docker/Dockerfile`. Look up a new one with
+  `docker buildx imagetools inspect <image:tag>`.
+- **A speech model or sherpa-onnx:** update the URL in the Dockerfile and its line in `ops/docker/models.sha256` or
+  `sherpa-<arch>.sha256`.
+- **A build that needs a new download host:** add it to `build_sites` in `ops/docker/egress/squid.conf`, with a
+  comment saying why. `docker logs ollo-egress | grep DENIED` shows what was refused.
+
+The code follows Trax's analyzers. A few of their rules:
+- one type per file;
+- no `DateTimeOffset.UtcNow`: use the injected `TimeProvider`;
+- methods of 60 lines or fewer;
+- async I/O.

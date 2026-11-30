@@ -1,0 +1,11 @@
+mutation CreateProject($input: CreateProjectInput!) {
+  dispatch {
+    createProject(input: $input) {
+      output {
+        key
+        state
+        problem
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+namespace Ollo.Trains.Library;
+
+/// <summary>One summarized meeting's notes, for the Notes, Action items and Decisions views.</summary>
+public sealed record MeetingNotesView
+{
+    public required string Sha256 { get; init; }
+
+    public string? Gist { get; init; }
+
+    /// <summary>Markdown.</summary>
+    public string? Summary { get; init; }
+
+    public required IReadOnlyList<string> Decisions { get; init; }
+
+    public required IReadOnlyList<ActionView> ActionItems { get; init; }
+
+    public required IReadOnlyList<string> Questions { get; init; }
+}

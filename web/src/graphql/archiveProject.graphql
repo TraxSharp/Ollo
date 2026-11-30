@@ -1,0 +1,11 @@
+mutation ArchiveProject($input: ArchiveProjectInput!) {
+  dispatch {
+    archiveProject(input: $input) {
+      output {
+        key
+        state
+        problem
+      }
+    }
+  }
+}

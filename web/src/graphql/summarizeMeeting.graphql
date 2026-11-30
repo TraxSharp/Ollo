@@ -1,0 +1,10 @@
+mutation SummarizeMeeting($input: SummarizeMeetingInput!) {
+  dispatch {
+    summarizeMeeting(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

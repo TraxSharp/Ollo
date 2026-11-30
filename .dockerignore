@@ -1,0 +1,15 @@
+# Only the source the image is built from.
+.git
+**/bin
+**/obj
+**/node_modules
+**/TestResults
+src/Ollo/wwwroot
+src/Ollo/tests
+**/.DS_Store
+ops/test
+.env
+server.env
+secrets.yaml
+docs
+.github

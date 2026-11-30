@@ -1,0 +1,41 @@
+using System.Text.Json;
+using Ollo.Audio;
+using Ollo.Summaries;
+using Trax.Core.Junction;
+
+namespace Ollo.Trains.Library;
+
+public class ReadSummary(MeetingPaths paths) : Junction<SummaryInput, SummaryView>
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true };
+
+    private static readonly SummaryView NotReady = new() { Ready = false, Decisions = [], ActionItems = [], Questions = [] };
+
+    public override async Task<SummaryView> Run(SummaryInput input)
+    {
+        if (!MeetingPaths.IsSha256(input.Sha256))
+            return NotReady;
+        var path = paths.Summary(input.Sha256);
+        if (!File.Exists(path))
+            return NotReady;
+        var stream = File.OpenRead(path);
+        await using (stream.ConfigureAwait(false))
+        {
+            var summary = await JsonSerializer.DeserializeAsync<MeetingSummary>(stream, Json, CancellationToken).ConfigureAwait(false);
+            if (summary is null)
+                return NotReady;
+            var n = summary.Notes;
+            return new SummaryView
+            {
+                Ready = true,
+                Gist = n.Gist,
+                Summary = n.Summary,
+                Decisions = n.Decisions,
+                ActionItems = n.ActionItems.Select(a => new ActionItemView { Owner = a.Owner, Task = a.Task }).ToList(),
+                Questions = n.Questions,
+                Model = summary.Model,
+                MadeAt = summary.MadeAt,
+            };
+        }
+    }
+}

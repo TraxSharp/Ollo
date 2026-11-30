@@ -1,0 +1,10 @@
+mutation SetActionDone($input: SetActionDoneInput!) {
+  dispatch {
+    setActionDone(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

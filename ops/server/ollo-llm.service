@@ -1,0 +1,8 @@
+# A template (install.sh fills in @LLM_PORT@): forwards the pod's socket to the model server on this host's loopback.
+[Unit]
+Description=Ollo: forward the pod's model-server socket to 127.0.0.1:@LLM_PORT@
+Requires=ollo-llm.socket
+After=ollo-llm.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:@LLM_PORT@

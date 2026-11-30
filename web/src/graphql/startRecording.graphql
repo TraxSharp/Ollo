@@ -1,0 +1,10 @@
+mutation StartRecording($input: StartRecordingInput!) {
+  dispatch {
+    startRecording(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

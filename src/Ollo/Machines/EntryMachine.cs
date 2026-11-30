@@ -1,0 +1,91 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Nodes;
+using Trax.StateMachine;
+using Trax.StateMachine.Persistence;
+using static Trax.StateMachine.Rules;
+
+namespace Ollo.Machines;
+
+/// <summary>
+/// The user's filing of a meeting, apart from the meeting itself.
+/// <code>
+/// Filed ⇄ Archived    (Edit in both, staying put)
+/// </code>
+/// </summary>
+/// <remarks>
+/// A separate machine because an edit is a transition back into the same state, and re-entering the meeting's
+/// <c>Transcribing</c> would invoke Transcribe again. This one invokes nothing, so a title can be set while the
+/// recording is still being transcribed. System-owned; the page reaches it only through <c>editMeeting</c> and
+/// <c>archiveMeeting</c>, which check the meeting and the project exist first.
+/// </remarks>
+public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
+{
+    public const string MachineId = "entry";
+
+    private static readonly Reduction ReplaceAll = SetAll(
+        Set((EntryContext c) => c.Title).FromInput((EditEntryInput i) => i.Title),
+        Set((EntryContext c) => c.RecordedAt).FromInput((EditEntryInput i) => i.RecordedAt),
+        Set((EntryContext c) => c.ProjectKey).FromInput((EditEntryInput i) => i.ProjectKey),
+        Set((EntryContext c) => c.Tags).FromInput((EditEntryInput i) => i.Tags),
+        Set((EntryContext c) => c.Notes).FromInput((EditEntryInput i) => i.Notes)
+    );
+
+    private static readonly Reduction KeepAutoTags = SetAll(
+        Set((EntryContext c) => c.Tags).FromInput((AutoTagInput i) => i.Tags),
+        Set((EntryContext c) => c.AutoTagged).FromInput((AutoTagInput i) => i.AutoTagged)
+    );
+
+    private static readonly Reduction KeepDone = Set((EntryContext c) => c.Done).FromInput((SetDoneInput i) => i.Done);
+
+    public static MachineKey KeyFor(string sha256) => MachineKey.Of(sha256);
+
+    public static JsonObject ContextFor(string sha256, string? recordedAt) =>
+        new()
+        {
+            ["sha256"] = sha256,
+            ["recordedAt"] = recordedAt,
+            ["tags"] = new JsonArray(),
+        };
+
+    protected override void Configure(IMachineBuilder<EntryState, EntryTrigger> m)
+    {
+        m.Id(MachineId)
+            .Version(1)
+            .SystemOwned()
+            .StartsAt(EntryState.Filed, () => ContextFor(new string('0', 64), recordedAt: null));
+
+        m.In(EntryState.Filed)
+            .Context<EntryContext>()
+            .On(EntryTrigger.Edit)
+            .WithInput<EditEntryInput>()
+            .Reduce(ReplaceAll)
+            .To(EntryState.Filed)
+            .On(EntryTrigger.SetDone)
+            .WithInput<SetDoneInput>()
+            .Reduce(KeepDone)
+            .To(EntryState.Filed)
+            .On(EntryTrigger.AutoTag)
+            .WithInput<AutoTagInput>()
+            .Reduce(KeepAutoTags)
+            .To(EntryState.Filed)
+            .On(EntryTrigger.Archive)
+            .To(EntryState.Archived);
+
+        m.In(EntryState.Archived)
+            .Context<EntryContext>()
+            .On(EntryTrigger.Edit)
+            .WithInput<EditEntryInput>()
+            .Reduce(ReplaceAll)
+            .To(EntryState.Archived)
+            .On(EntryTrigger.SetDone)
+            .WithInput<SetDoneInput>()
+            .Reduce(KeepDone)
+            .To(EntryState.Archived)
+            .On(EntryTrigger.AutoTag)
+            .WithInput<AutoTagInput>()
+            .Reduce(KeepAutoTags)
+            .To(EntryState.Archived)
+            .On(EntryTrigger.Restore)
+            .To(EntryState.Filed);
+    }
+}

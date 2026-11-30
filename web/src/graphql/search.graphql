@@ -1,0 +1,16 @@
+query Search($input: SearchInput!) {
+  discover {
+    meetings {
+      search(input: $input) {
+        hits {
+          sha256
+          where
+          start
+          speaker
+          snippet
+        }
+        more
+      }
+    }
+  }
+}

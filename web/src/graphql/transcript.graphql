@@ -1,0 +1,15 @@
+query Transcript($input: TranscriptInput!) {
+  discover {
+    meetings {
+      transcript(input: $input) {
+        ready
+        lines {
+          start
+          end
+          speaker
+          text
+        }
+      }
+    }
+  }
+}

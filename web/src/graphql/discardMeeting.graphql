@@ -1,0 +1,10 @@
+mutation DiscardMeeting($input: DiscardMeetingInput!) {
+  dispatch {
+    discardMeeting(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

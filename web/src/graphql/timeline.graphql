@@ -1,0 +1,46 @@
+query Timeline {
+  discover {
+    meetings {
+      timeline {
+        meetings {
+          sha256
+          fileName
+          state
+          audioSeconds
+          speakers
+          gist
+          announcedAt
+          updatedAt
+          recordedAt
+          title
+          projectKey
+          tags
+          notes
+          archived
+        }
+        model
+        vault {
+          state
+          remote
+          checkedAt
+          syncedAt
+          requestedAt
+          failedAt
+          changed
+          changedFiles
+          pulled
+          pushed
+          conflicts
+          error
+          autoSync
+          lastAuto
+        }
+        projects {
+          key
+          name
+          archived
+        }
+      }
+    }
+  }
+}

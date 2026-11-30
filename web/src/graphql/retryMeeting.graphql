@@ -1,0 +1,10 @@
+mutation RetryMeeting($input: RetryMeetingInput!) {
+  dispatch {
+    retryMeeting(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

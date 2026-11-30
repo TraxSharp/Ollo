@@ -1,0 +1,10 @@
+mutation EditMeeting($input: EditMeetingInput!) {
+  dispatch {
+    editMeeting(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

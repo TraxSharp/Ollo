@@ -1,0 +1,10 @@
+mutation RequestSync($input: RequestSyncInput!) {
+  dispatch {
+    requestSync(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

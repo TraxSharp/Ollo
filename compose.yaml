@@ -1,0 +1,134 @@
+# ---------------------------------------------------------------------------
+# Ollo on a Mac with Docker Desktop. Two ways to use it:
+#
+#   Docker only (profile "local"): everything on this Mac. `bash ops/docker/local.sh` builds and starts it; the page
+#   is http://127.0.0.1:5400/. No Tailscale, no 1Password, nothing installed on the Mac but Docker.
+#     app       the app. Its network is internal: the one way out is the proxy, which lets it reach a model server on
+#               the Mac (LM Studio :1234 or Ollama :11434) and nothing else. Data in `ollo_data`.
+#     ingress   forwards the Mac's 127.0.0.1:5400 to the app (an internal network cannot publish a port itself).
+#     sync      the sync job (ops/mac/ollo-sync.sh every 30 s): ~/Ollo/inbox in, Obsidian notes out to
+#               ~/Ollo/notes and your edits back. Only on the app's network, so it reaches the app and nothing else.
+#
+#   With a server (ops/server/, docs/server.md): the app runs elsewhere and none of the above is started here.
+#
+#   Always:
+#     egress    the proxy (ops/docker/egress/squid.conf), on the app and build networks and the outside.
+# ---------------------------------------------------------------------------
+name: ollo
+
+x-proxy-args: &proxy
+  # The proxy by its address on the build network: build steps do not get Docker's DNS, the builder does.
+  HTTP_PROXY: http://172.30.11.2:3128
+  HTTPS_PROXY: http://172.30.11.2:3128
+  http_proxy: http://172.30.11.2:3128
+  https_proxy: http://172.30.11.2:3128
+
+x-locked: &locked
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+services:
+  app:
+    <<: *locked
+    profiles: [local]
+    image: ollo-app:latest
+    container_name: ollo-app
+    build:
+      context: .
+      dockerfile: ops/docker/Dockerfile
+      target: runtime
+      args: *proxy
+    depends_on: [egress]
+    environment:
+      Ollo__KeysDir: /keys   # the keys: files in ollo_keys, made by ops/docker/local.sh
+      Ollo__TimeZone: ${OLLO_TIMEZONE:-UTC}
+      Ollo__ModelUrl: ${OLLO_MODEL_URL:-http://host.docker.internal:1234/v1}
+      Ollo__Model: ${OLLO_MODEL:-qwen3.6-35b-a3b}
+      HTTP_PROXY: http://egress:3128
+      HTTPS_PROXY: http://egress:3128
+      NO_PROXY: localhost,127.0.0.1
+    volumes:
+      - data:/data
+      - keys:/keys:ro
+    networks: [app]
+    tmpfs:
+      - /tmp
+      - /home/app   # ASP.NET's data-protection keys; nothing here needs to outlive a restart
+
+  ingress:
+    <<: *locked
+    profiles: [local]
+    image: ollo-egress:latest
+    container_name: ollo-ingress
+    entrypoint: ["socat", "TCP-LISTEN:5400,fork,reuseaddr", "TCP:app:5400"]
+    user: proxy
+    depends_on: [app]
+    ports:
+      - "127.0.0.1:5400:5400"
+    networks: [app, outside]
+
+  sync:
+    <<: *locked
+    profiles: [local]
+    image: ollo-sync:latest
+    container_name: ollo-sync
+    build:
+      context: .
+      dockerfile: ops/docker/Dockerfile
+      target: sync
+      args: *proxy
+    depends_on: [app]
+    environment:
+      TZ: ${OLLO_TIMEZONE:-UTC}
+    volumes:
+      - ${OLLO_HOME:-${HOME}/Ollo}:/ollo
+      - synckey:/key:ro
+    networks: [app]
+    tmpfs:
+      - /tmp
+
+  egress:
+    <<: *locked
+    image: ollo-egress:latest
+    container_name: ollo-egress
+    build:
+      context: ops/docker/egress
+    networks:
+      app:
+        ipv4_address: 172.30.10.2
+      build:
+        ipv4_address: 172.30.11.2
+      outside: {}
+    tmpfs:
+      - /tmp
+      - /var/spool/squid
+      - /run
+
+networks:
+  app:
+    name: ollo_app
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.10.0/24
+  build:
+    name: ollo_build
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.11.0/24
+  outside: {}
+
+volumes:
+  # Made by ops/docker/local.sh, and never removed by `docker compose down -v`.
+  data:
+    name: ollo_data
+    external: true
+  keys:
+    name: ollo_keys
+    external: true
+  synckey:
+    name: ollo_synckey
+    external: true

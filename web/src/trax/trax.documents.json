@@ -1,0 +1,105 @@
+{
+  "format": 1,
+  "documents": [
+    {
+      "name": "ArchiveMeeting",
+      "source": "web/src/graphql/archiveMeeting.graphql",
+      "text": "mutation ArchiveMeeting($input: ArchiveMeetingInput!) {\n  dispatch {\n    archiveMeeting(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "ArchiveProject",
+      "source": "web/src/graphql/archiveProject.graphql",
+      "text": "mutation ArchiveProject($input: ArchiveProjectInput!) {\n  dispatch {\n    archiveProject(input: $input) {\n      output {\n        key\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "CreateProject",
+      "source": "web/src/graphql/createProject.graphql",
+      "text": "mutation CreateProject($input: CreateProjectInput!) {\n  dispatch {\n    createProject(input: $input) {\n      output {\n        key\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "DiscardMeeting",
+      "source": "web/src/graphql/discardMeeting.graphql",
+      "text": "mutation DiscardMeeting($input: DiscardMeetingInput!) {\n  dispatch {\n    discardMeeting(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "EditMeeting",
+      "source": "web/src/graphql/editMeeting.graphql",
+      "text": "mutation EditMeeting($input: EditMeetingInput!) {\n  dispatch {\n    editMeeting(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "EndLive",
+      "source": "web/src/graphql/endLive.graphql",
+      "text": "mutation EndLive($input: EndLiveInput!) {\n  dispatch {\n    endLive(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "Notes",
+      "source": "web/src/graphql/notes.graphql",
+      "text": "query Notes {\n  discover {\n    meetings {\n      notes {\n        meetings {\n          sha256\n          gist\n          summary\n          decisions\n          actionItems {\n            owner\n            task\n            done\n          }\n          questions\n        }\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "RecordingUploaded",
+      "source": "web/src/graphql/recordingUploaded.graphql",
+      "text": "mutation RecordingUploaded($input: RecordingUploadedInput!) {\n  dispatch {\n    recordingUploaded(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "RenameProject",
+      "source": "web/src/graphql/renameProject.graphql",
+      "text": "mutation RenameProject($input: RenameProjectCommandInput!) {\n  dispatch {\n    renameProject(input: $input) {\n      output {\n        key\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "RequestSync",
+      "source": "web/src/graphql/requestSync.graphql",
+      "text": "mutation RequestSync($input: RequestSyncInput!) {\n  dispatch {\n    requestSync(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "RetryMeeting",
+      "source": "web/src/graphql/retryMeeting.graphql",
+      "text": "mutation RetryMeeting($input: RetryMeetingInput!) {\n  dispatch {\n    retryMeeting(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "Search",
+      "source": "web/src/graphql/search.graphql",
+      "text": "query Search($input: SearchInput!) {\n  discover {\n    meetings {\n      search(input: $input) {\n        hits {\n          sha256\n          where\n          start\n          speaker\n          snippet\n        }\n        more\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "SetActionDone",
+      "source": "web/src/graphql/setActionDone.graphql",
+      "text": "mutation SetActionDone($input: SetActionDoneInput!) {\n  dispatch {\n    setActionDone(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "SetAutoSync",
+      "source": "web/src/graphql/setAutoSync.graphql",
+      "text": "mutation SetAutoSync($input: SetAutoSyncInput!) {\n  dispatch {\n    setAutoSync(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "StartLive",
+      "source": "web/src/graphql/startLive.graphql",
+      "text": "mutation StartLive($input: StartLiveInput!) {\n  dispatch {\n    startLive(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "StartRecording",
+      "source": "web/src/graphql/startRecording.graphql",
+      "text": "mutation StartRecording($input: StartRecordingInput!) {\n  dispatch {\n    startRecording(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "SummarizeMeeting",
+      "source": "web/src/graphql/summarizeMeeting.graphql",
+      "text": "mutation SummarizeMeeting($input: SummarizeMeetingInput!) {\n  dispatch {\n    summarizeMeeting(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "Summary",
+      "source": "web/src/graphql/summary.graphql",
+      "text": "query Summary($input: SummaryInput!) {\n  discover {\n    meetings {\n      summary(input: $input) {\n        ready\n        gist\n        summary\n        decisions\n        actionItems {\n          owner\n          task\n        }\n        questions\n        model\n        madeAt\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "Timeline",
+      "source": "web/src/graphql/timeline.graphql",
+      "text": "query Timeline {\n  discover {\n    meetings {\n      timeline {\n        meetings {\n          sha256\n          fileName\n          state\n          audioSeconds\n          speakers\n          gist\n          announcedAt\n          updatedAt\n          recordedAt\n          title\n          projectKey\n          tags\n          notes\n          archived\n        }\n        model\n        vault {\n          state\n          remote\n          checkedAt\n          syncedAt\n          requestedAt\n          failedAt\n          changed\n          changedFiles\n          pulled\n          pushed\n          conflicts\n          error\n          autoSync\n          lastAuto\n        }\n        projects {\n          key\n          name\n          archived\n        }\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "Transcript",
+      "source": "web/src/graphql/transcript.graphql",
+      "text": "query Transcript($input: TranscriptInput!) {\n  discover {\n    meetings {\n      transcript(input: $input) {\n        ready\n        lines {\n          start\n          end\n          speaker\n          text\n        }\n      }\n    }\n  }\n}\n"
+    }
+  ]
+}

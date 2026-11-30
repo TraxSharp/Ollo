@@ -1,0 +1,56 @@
+#!/bin/bash
+# ---------------------------------------------------------------------------
+# Runs the tests in a container, never on your machine itself (Docker Desktop, or any Docker):
+#   bash ops/test/run.sh                       the host's unit and integration tests, then the sync job's checks
+#   bash ops/test/run.sh 'bash ops/test/host-tests.sh'          one script (run from the copy's root)
+#   bash ops/test/run.sh --out src/Ollo/packages.lock.json 'dotnet restore src/Ollo'
+#                                              copy a file or folder back from the container afterwards
+#   bash ops/test/run.sh --clean               remove the workbench image afterwards (about 3.5 GB)
+#
+# The workbench image (ops/docker/Dockerfile, target workbench: the .NET SDK, Node, ffmpeg, the speech models) is built
+# in Docker's VM through the egress proxy. The repository is copied in (never mounted), so nothing the tests do can
+# touch your checkout except what --out names. The container's one way out is the proxy's build allowlist.
+# The recording, live and sync checks also need AMI meeting audio in the ollo_ami volume: ops/test/get-ami.sh.
+# ---------------------------------------------------------------------------
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+OUT=() CLEAN=no
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --out) OUT+=("$2"); shift 2 ;;
+        --clean) CLEAN=yes; shift ;;
+        *) break ;;
+    esac
+done
+CMD=${1:-'bash ops/test/host-tests.sh && bash ops/test/sync-test.sh'}
+
+docker compose build -q egress
+docker compose up -d egress
+if ! docker image inspect ollo-workbench:latest >/dev/null 2>&1; then
+    docker buildx inspect ollo >/dev/null 2>&1 ||
+        docker buildx create --name ollo --driver docker-container --driver-opt network=ollo_build \
+            --driver-opt env.http_proxy=http://egress:3128 --driver-opt env.https_proxy=http://egress:3128 >/dev/null
+    docker buildx build --builder ollo --load -t ollo-workbench:latest --target workbench \
+        --build-arg HTTP_PROXY=http://172.30.11.2:3128 --build-arg HTTPS_PROXY=http://172.30.11.2:3128 \
+        --build-arg http_proxy=http://172.30.11.2:3128 --build-arg https_proxy=http://172.30.11.2:3128 \
+        -f ops/docker/Dockerfile .
+    docker buildx rm ollo >/dev/null
+fi
+
+AMI=()
+docker volume inspect ollo_ami >/dev/null 2>&1 && AMI=(-v ollo_ami:/opt/stt/ami:ro)
+docker rm -f ollo-test >/dev/null 2>&1 || true
+docker run -d --name ollo-test --network ollo_build ${AMI[@]+"${AMI[@]}"} \
+    --cap-drop ALL --security-opt no-new-privileges:true --entrypoint sleep ollo-workbench:latest infinity >/dev/null
+trap 'docker rm -f ollo-test >/dev/null 2>&1 || true' EXIT
+COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --exclude bin --exclude obj --exclude node_modules \
+    --exclude wwwroot --exclude .git --exclude TestResults --exclude .env --exclude server.env --exclude .DS_Store \
+    -cf - . | docker exec -i ollo-test sh -c 'mkdir -p /home/agent/Ollo && tar -xf - -C /home/agent/Ollo'
+
+status=0
+docker exec ollo-test bash -c "source /etc/profile.d/proxy.sh; cd /home/agent/Ollo && $CMD" || status=$?
+for path in ${OUT[@]+"${OUT[@]}"}; do
+    docker exec ollo-test tar -cf - -C /home/agent/Ollo "$path" | tar -xf - && echo "copied back: $path"
+done
+[ "$CLEAN" = no ] || docker rmi ollo-workbench:latest >/dev/null
+exit $status

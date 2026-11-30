@@ -1,0 +1,10 @@
+mutation SetAutoSync($input: SetAutoSyncInput!) {
+  dispatch {
+    setAutoSync(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

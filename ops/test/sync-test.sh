@@ -1,0 +1,220 @@
+#!/bin/bash
+# ---------------------------------------------------------------------------
+# Tests ops/mac/ollo-sync.sh in the workbench, as `agent`, against a real Release build of the app (real models)
+# on port 5401 with its own data folder, over HTTP as on the tailnet. Only 1Password is stubbed:
+#   op       prints the key in $TEST_KEY, and notes that it was asked
+#   bash ops/test/run.sh 'bash ops/test/sync-test.sh'
+# ---------------------------------------------------------------------------
+set -euo pipefail
+source /etc/profile.d/proxy.sh
+ROOT=~/Ollo
+T=$(mktemp -d /tmp/sync-test.XXXXXX)
+DATA=$T/data PORT=5401
+mkdir -p "$DATA/intake" "$T/bin"
+SYNC_KEY=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40)
+USER_KEY=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40)
+
+cat >"$T/bin/op" <<'EOF'
+#!/bin/bash
+[ "$1 $2" = "read --no-newline" ] || exit 2
+echo "$3" >>"$OP_ASKED"
+printf '%s' "$TEST_KEY"
+EOF
+chmod +x "$T/bin/op"
+
+echo "building the app"
+dotnet build "$ROOT/src/Ollo" -nologo -v q -c Release >/dev/null
+Ollo__DataRoot=$DATA Ollo__Keys__Sync=$SYNC_KEY Ollo__Keys__User=$USER_KEY Ollo__TimeZone=America/Denver \
+    ASPNETCORE_URLS=http://127.0.0.1:$PORT ASPNETCORE_ENVIRONMENT=Production \
+    dotnet "$ROOT/src/Ollo/bin/Release/net10.0/Ollo.dll" >"$T/host.log" 2>&1 &
+HOST=$!
+trap 'kill $HOST 2>/dev/null; wait $HOST 2>/dev/null' EXIT
+for _ in $(seq 60); do curl -fs "http://127.0.0.1:$PORT/trax/health" >/dev/null && break; sleep 1; done
+
+export PATH="$T/bin:$PATH" OP_ASKED=$T/op-asked TEST_KEY=$SYNC_KEY
+export OLLO_INBOX=$T/inbox OLLO_SENT=$T/sent OLLO_REFUSED=$T/refused OLLO_STATE=$T/state
+export OLLO_URL=http://127.0.0.1:$PORT/trax/graphql OLLO_SETTLE_SECONDS=0
+export OLLO_SYNC_KEY_REF='op://Private/Ollo sync key/password'
+export OLLO_NOTES=$T/notes OLLO_NOTE_SETTLE_SECONDS=0
+export OLLO_AUTO_SYNC=off # sections 1-10 sync only when asked; section 11 turns it on
+mkdir -p "$OLLO_INBOX"
+
+sync() { bash "$ROOT/ops/mac/ollo-sync.sh" 2>&1 | tee -a "$T/sync.log"; }
+pass=0 fail=0
+check() { # $1: description, then a command
+    local what=$1; shift
+    if "$@"; then echo "  ok    $what"; pass=$((pass + 1)); else echo "  FAIL  $what"; fail=$((fail + 1)); fi
+}
+state_of() { # $1: sha256 → the Meeting's state, read by announcing it again (the only read)
+    jq -n --arg q "mutation { dispatch { announceMeeting(input: { fileName: \"x.wav\", sizeBytes: 1, sha256: \"$1\" }) { output { state problem } } } }" '{query: $q}' |
+        curl -fsS "$OLLO_URL" -H "X-Api-Key: $SYNC_KEY" -H 'Content-Type: application/json' --data-binary @- |
+        jq -r .data.dispatch.announceMeeting.output.state
+}
+
+ffmpeg -v error -y -i /opt/stt/ami/IS1009c.wav -t 90 "$T/clip.wav"
+ffmpeg -v error -y -ss 300 -i /opt/stt/ami/IS1009c.wav -t 20 "$T/other.wav"
+SHA=$(sha256sum "$T/clip.wav" | cut -d' ' -f1)
+OTHER=$(sha256sum "$T/other.wav" | cut -d' ' -f1)
+
+echo "1. the key comes from 1Password by reference, and only when there is something to send"
+sync
+check "the first run asks 1Password once, to report the new vault" grep -qx "$OLLO_SYNC_KEY_REF" "$OP_ASKED"
+rm -f "$OP_ASKED"
+sync; sync
+check "idle runs after that never ask 1Password" test ! -e "$OP_ASKED"
+
+echo "2. a new recording waits one run, then is announced, copied and arrives"
+cp "$T/clip.wav" "$OLLO_INBOX/standup.wav"
+sync
+check "not sent on the run that first sees it" test ! -e "$DATA/intake/$SHA"
+check "op still not asked" test ! -e "$OP_ASKED"
+sync
+check "deleted here once the app had it" test ! -e "$OLLO_SENT/standup.wav"
+check "inbox empty" test -z "$(ls -A "$OLLO_INBOX")"
+check "the run logged Transcribing" grep -q "standup.wav: Transcribing" "$T/sync.log"
+for _ in $(seq 120); do s=$(state_of "$SHA"); [ "$s" = Transcribing ] || break; sleep 2; done
+check "the meeting reached Transcribed (was $s)" test "$s" = Transcribed
+check "its transcript was written" test -s "$DATA/transcripts/$SHA.md"
+check "and the app deleted its copy of the recording" test ! -e "$DATA/intake/$SHA"
+recorded=$(jq -n '{query: "query { discover { meetings { timeline { meetings { sha256 recordedAt } } } } }"}' |
+    curl -fsS "$OLLO_URL" -H "X-Api-Key: $USER_KEY" -H 'Content-Type: application/json' --data-binary @- |
+    jq -r --arg s "$SHA" '.data.discover.meetings.timeline.meetings[] | select(.sha256 == $s) | .recordedAt')
+check "the timeline has when it was recorded ($recorded)" test -n "$recorded" -a "$recorded" != null
+
+echo "3. the same audio again is recognised and not copied"
+cp "$T/clip.wav" "$OLLO_INBOX/standup copy.wav"
+rm -f "$DATA/intake/$SHA"
+sync; sync
+check "deleted here" test ! -e "$OLLO_INBOX/standup copy.wav" -a ! -e "$OLLO_SENT/standup copy.wav"
+check "not copied again" test ! -e "$DATA/intake/$SHA"
+check "logged as already in the app" grep -q "the app already has it (Transcribed)" "$T/sync.log"
+
+echo "4. the wrong key is refused, and the recording stays"
+cp "$T/other.wav" "$OLLO_INBOX/it's \"quoted\" & spaced.wav"
+TEST_KEY=$USER_KEY sync; TEST_KEY=$USER_KEY sync
+check "refused for authorization" grep -q "refused (TRAX_AUTHORIZATION)" "$T/sync.log"
+check "still in the inbox" test -f "$OLLO_INBOX/it's \"quoted\" & spaced.wav"
+
+echo "5. the app unreachable: the recording stays"
+OLLO_URL=http://127.0.0.1:5499/trax/graphql sync
+check "logged that the app did not answer" grep -q "the app did not answer" "$T/sync.log"
+check "still in the inbox" test -f "$OLLO_INBOX/it's \"quoted\" & spaced.wav"
+
+echo "6. a copy that fails after the announce is finished by the next run"
+OLLO_FILES_URL=http://127.0.0.1:5499 sync
+check "logged the failed upload" grep -q "it stays in the inbox for the next run" "$T/sync.log"
+check "stopped at the upload: it was not said to have arrived" test "$(grep -c "arrived .*refused" "$T/sync.log")" = 0
+check "the meeting waits in Announced" test "$(state_of "$OTHER")" = Announced
+OLLO_KEEP_RECORDINGS=1 sync
+check "the next run sent it" grep -q "spaced.wav: Transcribing" "$T/sync.log"
+check "and, with OLLO_KEEP_RECORDINGS=1, kept it in sent, name intact" test -f "$OLLO_SENT/it's \"quoted\" & spaced.wav"
+
+echo "7. a run already in progress makes another exit at once"
+mkdir "$OLLO_STATE/running"
+cp "$T/other.wav" "$OLLO_INBOX/late.wav"
+sync; sync
+check "late.wav untouched" test -f "$OLLO_INBOX/late.wav"
+rmdir "$OLLO_STATE/running"
+
+echo "8. hidden and partial files are ignored"
+rm -f "$OLLO_INBOX/late.wav"
+cp "$T/other.wav" "$OLLO_INBOX/.hidden.wav"; cp "$T/other.wav" "$OLLO_INBOX/rec.part"
+sync; sync
+check "both still in the inbox" test -f "$OLLO_INBOX/.hidden.wav" -a -f "$OLLO_INBOX/rec.part"
+
+for _ in $(seq 60); do s=$(state_of "$OTHER"); [ "$s" = Transcribing ] || break; sleep 2; done
+check "the second meeting reached Transcribed (was $s)" test "$s" = Transcribed
+
+echo "9. notes reach the vault, and an edit there files the meeting"
+notes=$OLLO_NOTES/Meetings
+for _ in $(seq 40); do sync >/dev/null; [ "$(ls "$notes" | grep -c '\.md$')" -ge 2 ] && break; sleep 3; done
+check "both meetings have a note in the vault" test "$(ls "$notes" | grep -c '\.md$')" -ge 2
+check "the Base was written" test -f "$OLLO_NOTES/Meetings.base"
+note=$(grep -l "^meeting: \"$SHA\"" "$notes"/*.md | head -1)
+check "the standup's note carries its meeting ($note)" test -n "$note"
+check "its date is in the Mac's time zone" grep -qE '^date: 20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$' "$note"
+sed -i 's/^title: .*/title: Standup, renamed/' "$note"
+touch -d '-2 min' "$note"
+for _ in $(seq 40); do sync >/dev/null; ls "$notes" | grep -q "Standup, renamed.md" && break; sleep 3; done
+check "the edit came back as the renamed note" bash -c "ls \"$notes\" | grep -q 'Standup, renamed.md'"
+check "the old file name is gone" test ! -e "$note"
+check "the run logged sending the edit" grep -q "sending your edits" "$T/sync.log"
+title=$(jq -n '{query: "query { discover { meetings { timeline { meetings { sha256 title } } } } }"}' |
+    curl -fsS "$OLLO_URL" -H "X-Api-Key: $USER_KEY" -H 'Content-Type: application/json' --data-binary @- |
+    jq -r --arg s "$SHA" '.data.discover.meetings.timeline.meetings[] | select(.sha256 == $s) | .title')
+check "the meeting is filed with the new title ($title)" test "$title" = "Standup, renamed"
+
+echo "10. the vault syncs with its git repo, and a colleague's edit comes back"
+export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.invalid
+user_gql() { jq -n --arg q "$1" '{query: $q}' | curl -fsS "$OLLO_URL" -H "X-Api-Key: $USER_KEY" -H 'Content-Type: application/json' --data-binary @-; }
+vault() { user_gql "query { discover { meetings { timeline { vault { state changedFiles syncedAt pulled pushed conflicts error } } } } }" | jq -c .data.discover.meetings.timeline.vault; }
+request_sync() { user_gql 'mutation { dispatch { requestSync(input: {}) { output { state problem } } } }' | jq -r '.data.dispatch.requestSync.output.problem // "-"'; }
+note_of() { grep -l "^meeting: \"$SHA\"" "$1"/Meetings/*.md | grep -v "(conflict " | head -1; }
+sync >/dev/null
+check "the vault is a git repo" test -d "$OLLO_NOTES/.git"
+check "the page sees no remote yet ($(vault))" test "$(vault | jq -r .state)" = NotSetUp
+check "Sync now is refused before there is a remote" test "$(request_sync)" = NOT_SET_UP
+git init -q --bare -b main "$T/remote.git"
+git -C "$OLLO_NOTES" remote add origin "$T/remote.git"
+sync >/dev/null
+check "with a remote it is Idle with changes waiting ($(vault))" test "$(vault | jq -r '.state + " " + (.changedFiles > 0 | tostring)')" = "Idle true"
+check "Sync now is taken" test "$(request_sync)" = -
+sync >/dev/null
+v=$(vault)
+check "the sync finished and pushed everything ($v)" test "$(jq -r '.state + " " + (.pushed > 0 | tostring) + " " + (.changedFiles | tostring) + " " + (.syncedAt != null | tostring)' <<<"$v")" = "Idle true 0 true"
+check "the remote has the notes" bash -c "git --git-dir='$T/remote.git' ls-tree -r --name-only main | grep -q '^Meetings/'"
+
+git clone -q "$T/remote.git" "$T/other"
+theirs=$(note_of "$T/other")
+sed -i "s/^%% Anything you write under My notes.*%%$/&\nFrom a colleague./" "$theirs"
+git -C "$T/other" commit -qam "a colleague's notes" && git -C "$T/other" push -q
+request_sync >/dev/null
+sync >/dev/null
+check "the sync pulled the colleague's commit ($(vault))" test "$(vault | jq -r .pulled)" = 1
+mine=$(note_of "$OLLO_NOTES")
+check "their words are in this vault" grep -q "From a colleague." "$mine"
+touch -d '-2 min' "$mine"
+for _ in $(seq 30); do
+    sync >/dev/null
+    notes_now=$(user_gql "query { discover { meetings { timeline { meetings { sha256 notes } } } } }" | jq -r --arg s "$SHA" '.data.discover.meetings.timeline.meetings[] | select(.sha256 == $s) | .notes // ""')
+    grep -q "From a colleague." <<<"$notes_now" && break
+    sleep 2
+done
+check "the app filed the colleague's edit as the meeting's notes" grep -q "From a colleague." <<<"$notes_now"
+
+request_sync >/dev/null; sync >/dev/null
+git -C "$T/other" pull -q
+theirs=$(note_of "$T/other")
+sed -i 's/^title: .*/title: "Their title"/' "$theirs"
+git -C "$T/other" commit -qam "their title" && git -C "$T/other" push -q
+mine=$(note_of "$OLLO_NOTES")
+sed -i 's/^title: .*/title: "My title"/' "$mine"
+touch -d '-2 min' "$mine"
+request_sync >/dev/null
+sync >/dev/null
+check "two edits to the same line keep a conflict copy ($(ls "$OLLO_NOTES/Meetings" | grep conflict | head -1))" bash -c "ls '$OLLO_NOTES/Meetings' | grep -q '(conflict '"
+check "and the page lists the conflict ($(vault | jq -c .conflicts))" test "$(vault | jq '.conflicts | length')" = 1
+check "this vault kept its own title" grep -q '^title: "My title"' "$(note_of "$OLLO_NOTES")"
+
+echo "11. auto-sync: a quiet change is synced without Sync now, and the page's switch turns it off"
+unset OLLO_AUTO_SYNC
+export OLLO_AUTO_SYNC_QUIET_SECONDS=60 OLLO_AUTO_SYNC_GAP_SECONDS=0
+echo "a scratch note" >"$OLLO_NOTES/scratch.md"
+sync >/dev/null
+check "a change younger than the quiet time waits ($(vault | jq -c '{state, changedFiles}'))" test "$(git -C "$OLLO_NOTES" status --porcelain | wc -l)" -gt 0
+touch -d '-2 min' "$OLLO_NOTES/scratch.md"
+sync >/dev/null
+v=$(user_gql "query { discover { meetings { timeline { vault { state changedFiles lastAuto } } } } }" | jq -c .data.discover.meetings.timeline.vault)
+check "once quiet it was synced on its own ($v)" test "$(jq -r '.state + " " + (.changedFiles | tostring) + " " + (.lastAuto | tostring)' <<<"$v")" = "Idle 0 true"
+check "the remote has it" bash -c "git --git-dir='$T/remote.git' ls-tree -r --name-only main | grep -qx scratch.md"
+check "the page's switch is taken" test "$(user_gql 'mutation { dispatch { setAutoSync(input: { enabled: false }) { output { problem } } } }' | jq -r '.data.dispatch.setAutoSync.output.problem // "-"')" = -
+echo "another" >>"$OLLO_NOTES/scratch.md"
+touch -d '-2 min' "$OLLO_NOTES/scratch.md"
+sync >/dev/null
+check "with the switch off nothing is synced on its own" test "$(git -C "$OLLO_NOTES" status --porcelain | wc -l)" -gt 0
+
+echo
+echo "$pass passed, $fail failed"
+grep -iE "\b(fail|exception)" "$T/host.log" | grep -v "FailedLogin\|test" | head -5 || true
+[ "$fail" = 0 ] && rm -rf "$T"
+[ "$fail" = 0 ]

@@ -1,0 +1,19 @@
+query Summary($input: SummaryInput!) {
+  discover {
+    meetings {
+      summary(input: $input) {
+        ready
+        gist
+        summary
+        decisions
+        actionItems {
+          owner
+          task
+        }
+        questions
+        model
+        madeAt
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+mutation EndLive($input: EndLiveInput!) {
+  dispatch {
+    endLive(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

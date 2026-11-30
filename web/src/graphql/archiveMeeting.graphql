@@ -1,0 +1,10 @@
+mutation ArchiveMeeting($input: ArchiveMeetingInput!) {
+  dispatch {
+    archiveMeeting(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

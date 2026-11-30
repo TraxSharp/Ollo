@@ -1,0 +1,20 @@
+query Notes {
+  discover {
+    meetings {
+      notes {
+        meetings {
+          sha256
+          gist
+          summary
+          decisions
+          actionItems {
+            owner
+            task
+            done
+          }
+          questions
+        }
+      }
+    }
+  }
+}

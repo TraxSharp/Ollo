@@ -1,0 +1,5 @@
+f165be24dd65c18532ead76e3368c53da30bdb94965ef886e87ed3ad2a6b663f  sherpa/bin/sherpa-onnx-offline
+3156ef63fd006ac0d91dab844f3896869f155665a3d25bcba5db6e8922357b67  sherpa/bin/sherpa-onnx-offline-speaker-diarization
+4b3607aebd1784b26b6f9b20e4bd974c7ab8287043e4d095cb7d2cb40b5e566e  sherpa/lib/libonnxruntime.so
+f45e3c716dcaaf910b344f834d96f362868c00a75898e0a14845410ab57fd853  sherpa/lib/libsherpa-onnx-c-api.so
+7a10a7fb107a09f5dab7e2e40001cf1bcf42128ef82c993209824b86bb5b09eb  sherpa/lib/libsherpa-onnx-cxx-api.so

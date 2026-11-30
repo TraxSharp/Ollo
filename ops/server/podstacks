@@ -1,0 +1,13 @@
+#!/bin/bash
+# ---------------------------------------------------------------------------
+# Runs a command as podstacks, the no-login system user that owns the rootless Podman stack, inside its systemd user
+# session (linger is on), so `podman` and `systemctl --user` work. Your account may do this (/etc/sudoers.d/podstacks);
+# podstacks can do nothing as you and cannot sudo. ops/server/deploy.sh installs it as ~/.local/bin/podstacks.
+#   podstacks systemctl --user status ollo
+#   podstacks podman logs -f ollo-app
+# ---------------------------------------------------------------------------
+set -euo pipefail
+u=$(id -u podstacks)
+cd /
+exec sudo -u podstacks env HOME=/var/lib/podstacks XDG_RUNTIME_DIR="/run/user/$u" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$u/bus" PATH=/usr/local/bin:/usr/bin:/bin "$@"

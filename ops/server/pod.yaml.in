@@ -1,0 +1,87 @@
+# Ollo, reachable on the tailnet only (https://@TS_HOSTNAME@.<tailnet>.ts.net). Run by ollo.kube (Quadlet).
+# A template: install.sh fills in the @NAMES@ from deploy/settings.env (written by ops/server/deploy.sh from your
+# server.env) and writes deploy/pod.yaml.
+#   ts     -> tailnet node "@TS_HOSTNAME@" (@TS_TAG@), TUN mode. `tailscale serve` (serve.json) terminates HTTPS on 443
+#             and proxies to the app on this pod's 127.0.0.1:5400. Its auth key: Secret ollo-ts.
+#   netfw  -> the pod's egress lockdown (netfw.sh), plus: the app's user (uid 1654) may use loopback only.
+#   app    -> the Ollo app (localhost/ollo-app:current, built here by build.sh). No network of its own: it is
+#             reached through the ts container's serve, and reaches the model server through a Unix socket (/run/llm),
+#             which the host's ollo-llm.socket forwards to 127.0.0.1:@LLM_PORT@. Keys: Secret ollo-keys, as files.
+# Nothing is published to the host. Images are never pulled (imagePullPolicy: Never).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ollo
+  annotations:
+    container.seccomp.security.alpha.kubernetes.io/app: localhost/apps-nouserns.json
+spec:
+  hostname: ollo
+  restartPolicy: Always
+  terminationGracePeriodSeconds: 30
+  dnsPolicy: None
+  dnsConfig:
+    nameservers: [1.1.1.1, 9.9.9.9]
+  containers:
+    - name: ts
+      image: docker.io/tailscale/tailscale@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+      imagePullPolicy: Never
+      env:
+        - {name: TS_EXTRA_ARGS, value: "--advertise-tags=@TS_TAG@"}
+        - {name: TS_HOSTNAME, value: "@TS_HOSTNAME@"}
+        - {name: TS_USERSPACE, value: "false"}
+        - {name: TS_DEBUG_FIREWALL_MODE, value: "nftables"}
+        - {name: TS_STATE_DIR, value: "/var/lib/tailscale"}
+        - {name: TS_SERVE_CONFIG, value: "/config/serve.json"}
+        - name: TS_AUTHKEY
+          valueFrom: {secretKeyRef: {name: ollo-ts, key: TS_AUTHKEY}}
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {"drop": ["ALL"], "add": ["NET_ADMIN"]}
+      volumeMounts:
+        - {name: tun, mountPath: /dev/net/tun}
+        - {name: ts-state, mountPath: /var/lib/tailscale}
+        - {name: serve, mountPath: /config/serve.json, readOnly: true}
+    - name: netfw
+      image: docker.io/tailscale/tailscale@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+      imagePullPolicy: Never
+      command: ["/bin/sh", "/netfw.sh"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {"drop": ["ALL"], "add": ["NET_ADMIN"]}
+      volumeMounts:
+        - {name: netfw, mountPath: /netfw.sh, readOnly: true}
+    - name: app
+      image: localhost/ollo-app:current
+      imagePullPolicy: Never
+      env:
+        - {name: ASPNETCORE_URLS, value: "http://127.0.0.1:5400"}
+        - {name: Ollo__KeysDir, value: "/keys"}
+        - {name: Ollo__TimeZone, value: "@TIMEZONE@"}
+        - {name: Ollo__ModelUrl, value: "http://llm/v1"}
+        - {name: Ollo__ModelSocket, value: "/run/llm/llm.sock"}
+        - {name: Ollo__Model, value: "@MODEL@"}
+        - {name: Ollo__Threads, value: "@THREADS@"}
+        - {name: Ollo__LiveThreads, value: "@LIVE_THREADS@"}
+      securityContext:
+        runAsUser: 1654
+        runAsGroup: 1654
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities: {"drop": ["ALL"]}
+      resources: {limits: {memory: 10Gi}}
+      volumeMounts:
+        - {name: data, mountPath: /data}
+        - {name: keys, mountPath: /keys, readOnly: true}
+        - {name: llm, mountPath: /run/llm}
+        - {name: tmp, mountPath: /tmp}
+        - {name: home, mountPath: /home/app}
+  volumes:
+    - {name: tun, hostPath: {path: /dev/net/tun, type: CharDevice}}
+    - {name: ts-state, persistentVolumeClaim: {claimName: ollo_ts-state}}
+    - {name: serve, hostPath: {path: ./deploy/serve.json, type: File}}
+    - {name: netfw, hostPath: {path: ./deploy/netfw.sh, type: File}}
+    - {name: data, persistentVolumeClaim: {claimName: ollo_data}}
+    - {name: keys, secret: {secretName: ollo-keys}}
+    - {name: llm, hostPath: {path: ./run, type: Directory}}
+    - {name: tmp, emptyDir: {medium: Memory}}
+    - {name: home, emptyDir: {medium: Memory}}

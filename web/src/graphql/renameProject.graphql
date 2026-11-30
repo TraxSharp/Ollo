@@ -1,0 +1,11 @@
+mutation RenameProject($input: RenameProjectCommandInput!) {
+  dispatch {
+    renameProject(input: $input) {
+      output {
+        key
+        state
+        problem
+      }
+    }
+  }
+}

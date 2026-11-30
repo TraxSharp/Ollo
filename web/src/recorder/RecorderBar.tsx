@@ -1,0 +1,351 @@
+import { useEffect, useRef, useState } from "react";
+import type { Snapshot } from "@traxsharp/state-machine";
+import { context, stateOf } from "./machine";
+import { isCallDevice, listInputs, preview, savedChoice, saveChoice, supported, type DeviceChoice, type Levels, type Preview } from "./capture";
+import type { Recorder } from "./useRecorder";
+
+/** The Record button, and while recording the clock, both sides' levels and Stop. */
+export function RecordButton({ recorder }: { recorder: Recorder }) {
+  const [choosing, setChoosing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!supported()) return <p className="muted rec-note">This browser can't record here.</p>;
+
+  const begin = async (choice: DeviceChoice) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await recorder.start(choice);
+      setChoosing(false);
+    } catch (e) {
+      setError(startError(e));
+      setChoosing(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (recorder.live) return <LiveBar recorder={recorder} live={recorder.live} />;
+
+  return (
+    <div className="split rec">
+      <button
+        className="split-main rec-start"
+        disabled={busy}
+        onClick={() => {
+          const saved = savedChoice();
+          if (saved) void begin(saved);
+          else setChoosing(true);
+        }}
+      >
+        <span className="rec-dot" aria-hidden /> {busy ? "Starting…" : "Record"}
+      </button>
+      <button className="split-more" aria-label="Choose what to record" title="Inputs" onClick={() => setChoosing(true)}>
+        ▾
+      </button>
+      {choosing && (
+        <DeviceDialog
+          error={error}
+          busy={busy}
+          onCancel={() => {
+            setChoosing(false);
+            setError(null);
+          }}
+          onStart={(choice) => {
+            saveChoice(choice);
+            void begin(choice);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function LiveBar({ recorder, live }: { recorder: Recorder; live: Snapshot }) {
+  const started = new Date(context(live).startedAt).getTime();
+  const [now, setNow] = useState(Date.now());
+  const [levels, setLevels] = useState({ you: 0, call: 0 });
+  const [stopping, setStopping] = useState(false);
+  const callHeard = useRef(false);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const l = recorder.levels();
+      if (l.call > 0.15) callHeard.current = true;
+      setLevels(l);
+      setNow(Date.now());
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [recorder]);
+
+  const seconds = Math.max(0, Math.floor((now - started) / 1000));
+  const quietCall = !callHeard.current && seconds >= 20;
+
+  return (
+    <div className="rec rec-live" role="status">
+      <span className="rec-dot on" aria-hidden />
+      <span className="rec-clock">{clock(seconds)}</span>
+      <Meter label="You" value={levels.you} />
+      <Meter label="Call" value={levels.call} />
+      <button
+        className="rec-stop"
+        disabled={stopping}
+        onClick={() => {
+          setStopping(true);
+          void recorder.stop().finally(() => setStopping(false));
+        }}
+      >
+        {stopping ? "Saving…" : "Stop"}
+      </button>
+      {quietCall && (
+        <p className="rec-hint">
+          Nothing heard from the call yet. Is your call app's output set to your Multi-Output Device?
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Meter({ label, value }: { label: string; value: number }) {
+  return (
+    <span className="meter" title={`${label} level`}>
+      <span className="meter-label">{label}</span>
+      <span className="meter-track">
+        <span className="meter-fill" style={{ width: `${Math.round(value * 100)}%` }} />
+      </span>
+    </span>
+  );
+}
+
+function DeviceDialog({
+  error,
+  busy,
+  onCancel,
+  onStart,
+}: {
+  error: string | null;
+  busy: boolean;
+  onCancel: () => void;
+  onStart: (choice: DeviceChoice) => void;
+}) {
+  const [inputs, setInputs] = useState<MediaDeviceInfo[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const saved = savedChoice();
+  const [mic, setMic] = useState(saved?.micId ?? "");
+  const [call, setCall] = useState(saved?.callId ?? "");
+
+  useEffect(() => {
+    listInputs()
+      .then((found) => {
+        setInputs(found);
+        const has = (id: string) => found.some((d) => d.deviceId === id);
+        const byLabel = (label: string | undefined) => found.find((d) => d.label === label)?.deviceId;
+        setMic((m) => (has(m) ? m : (byLabel(saved?.micLabel) ?? found.find((d) => !isCallDevice(d))?.deviceId ?? "")));
+        setCall((c) => (has(c) ? c : (byLabel(saved?.callLabel) ?? found.find(isCallDevice)?.deviceId ?? "")));
+      })
+      .catch((e) => setProblem(startError(e)));
+    // Once, when the dialog opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const label = (id: string) => inputs?.find((d) => d.deviceId === id)?.label ?? "";
+  const ready = !!mic && !!call && mic !== call;
+  const choice = (): DeviceChoice => ({ micId: mic, micLabel: label(mic), callId: call, callLabel: label(call) });
+
+  // Test: both inputs open, levels only, nothing recorded or sent.
+  const [testing, setTesting] = useState<Preview | null>(null);
+  const [levels, setLevels] = useState<Levels>({ you: 0, call: 0 });
+  const [loudest, setLoudest] = useState<Levels>({ you: 0, call: 0 });
+  useEffect(() => {
+    if (!testing) return;
+    const timer = window.setInterval(() => {
+      const l = testing.levels();
+      setLevels(l);
+      setLoudest((m) => ({ you: Math.max(m.you, l.you), call: Math.max(m.call, l.call) }));
+    }, 100);
+    return () => {
+      window.clearInterval(timer);
+      testing.stop();
+    };
+  }, [testing]);
+  const stopTest = () => setTesting(null);
+
+  return (
+    <div
+      className="dialog-backdrop"
+      onClick={() => {
+        stopTest();
+        onCancel();
+      }}
+    >
+      <form
+        className="dialog"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!ready) return;
+          stopTest();
+          onStart(choice());
+        }}
+      >
+        <h3>What to record</h3>
+        {inputs === null && !problem && <p className="muted">Asking the browser for your microphones…</p>}
+        {(problem ?? error) && <p className="problem">{problem ?? error}</p>}
+        {inputs && (
+          <>
+            <label>
+              Your microphone <span className="muted">(left channel, labelled “You”)</span>
+              <select value={mic} onChange={(e) => setMic(e.target.value)}>
+                <option value="">Choose…</option>
+                {inputs.filter((d) => !isCallDevice(d)).map((d) => (
+                  <option key={d.deviceId} value={d.deviceId}>
+                    {d.label || "Unnamed microphone"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              The call <span className="muted">(right channel)</span>
+              <select value={call} onChange={(e) => setCall(e.target.value)}>
+                <option value="">Choose…</option>
+                {inputs.map((d) => (
+                  <option key={d.deviceId} value={d.deviceId}>
+                    {d.label || "Unnamed input"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {call && !isCallDevice(inputs.find((d) => d.deviceId === call) ?? ({ label: "" } as MediaDeviceInfo)) && (
+              <p className="problem">
+                The call is usually <strong>BlackHole 2ch</strong>: that's where your call app's sound arrives. Anything else
+                records silence on the call side.
+              </p>
+            )}
+            <div className="test-row">
+              <button
+                type="button"
+                disabled={!ready}
+                onClick={() => {
+                  if (testing) return stopTest();
+                  setLoudest({ you: 0, call: 0 });
+                  preview(choice())
+                    .then(setTesting)
+                    .catch((e) => setProblem(startError(e)));
+                }}
+              >
+                {testing ? "Stop test" : "Test"}
+              </button>
+              {testing && (
+                <>
+                  <Meter label="You" value={levels.you} />
+                  <Meter label="Call" value={levels.call} />
+                </>
+              )}
+            </div>
+            {testing && loudest.call < 0.05 && (
+              <p className="muted small">
+                The call side is silent. Play something in your call app, with its output on your Multi-Output Device: this
+                meter should move.
+              </p>
+            )}
+            {!inputs.some(isCallDevice) && (
+              <p className="problem">BlackHole isn't showing up. Restart the browser after installing it.</p>
+            )}
+            <p className="muted small">
+              The call is whatever your call app plays into BlackHole: set its output to a Multi-Output Device of your
+              speakers and BlackHole (Audio MIDI Setup). When the browser asks to use a microphone, let it remember the
+              choice so it doesn't ask every time.
+            </p>
+          </>
+        )}
+        <div className="dialog-actions">
+          <button
+            type="button"
+            onClick={() => {
+              stopTest();
+              onCancel();
+            }}
+          >
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={!ready || busy}>
+            {busy ? "Starting…" : "Start recording"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** Recordings this browser still holds: uploading, or waiting for a retry. */
+export function UploadList({ recorder }: { recorder: Recorder }) {
+  const shown = recorder.recordings.filter((s) => s.state !== "Recording");
+  if (shown.length === 0 && recorder.durable) return null;
+  return (
+    <ul className="uploads">
+      {!recorder.durable && (
+        <li className="upload bad">This browser isn't keeping recordings on disk: closing the tab mid-recording loses it.</li>
+      )}
+      {shown.map((s) => {
+        const ctx = context(s);
+        const state = stateOf(s);
+        return (
+          <li key={ctx.id} className={`upload${state === "Failed" ? " bad" : state === "Sent" ? " done" : ""}`}>
+            <span className="upload-name">{ctx.fileName.replace(/\.[^.]+$/, "")}</span>
+            <span className="upload-state">{describe(s)}</span>
+            {state === "Failed" && (
+              <span className="upload-actions">
+                <button onClick={() => recorder.retry(ctx.id)}>Retry</button>
+                <button onClick={() => void recorder.save(ctx.id)}>Save file</button>
+                <button
+                  className="danger"
+                  onClick={() => {
+                    if (window.confirm("Delete this recording from the browser? It hasn't reached the app.")) void recorder.discard(ctx.id);
+                  }}
+                >
+                  Delete
+                </button>
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function describe(s: Snapshot): string {
+  const ctx = context(s);
+  const mb = (ctx.sizeBytes / 1_000_000).toFixed(1);
+  switch (stateOf(s)) {
+    case "Announcing":
+      return `Saving ${mb} MB…`;
+    case "Uploading":
+      return `Uploading ${mb} MB to the app…`;
+    case "Confirming":
+      return "Checking it arrived…";
+    case "Sent":
+      return "Sent, transcribing";
+    case "Failed":
+      return ctx.error ?? "Failed";
+    default:
+      return s.state;
+  }
+}
+
+function clock(total: number): string {
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${p(m)}:${p(s)}` : `${m}:${p(s)}`;
+}
+
+function startError(e: unknown): string {
+  const name = e instanceof DOMException ? e.name : "";
+  if (name === "NotAllowedError") return "The browser wasn't allowed to use the microphone. Allow it from the icon in the address bar.";
+  if (name === "NotFoundError" || name === "OverconstrainedError") return "One of the inputs isn't there any more. Choose again.";
+  if (name === "NotReadableError") return "Another app is holding that input. Close it and try again.";
+  return e instanceof Error ? e.message : String(e);
+}

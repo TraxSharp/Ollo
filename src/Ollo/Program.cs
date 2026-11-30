@@ -1,0 +1,168 @@
+// ---------------------------------------------------------------------------
+// Ollo: recordings in, speaker-labelled transcripts out, on the CPU.
+//
+// Every conversation with the outside is a move on a state machine (README, decision 9). The Mac's sync job
+// and the user call role-gated mutations under `dispatch`; each fires one trigger on a Meeting, which the
+// machine checks against its stored state and either applies or refuses with a typed reason. The Meeting's
+// Transcribing state invokes the Transcribe train, and the scheduler runs it.
+//
+// Configuration (appsettings.json, or OLLO__... in the environment):
+//   Ollo:DataRoot           intake/, work/, transcripts/ and meetings.db live here
+//   Ollo:Keys:Sync          the Mac sync job's API key (role Sync)
+//   Ollo:Keys:User          the user's API key (roles User and Operator)
+//   Ollo:KeysDir            optional: a folder with one file per key (Docker's ollo_keys volume)
+//   Ollo:ModelUrl, :Model   the model server for summaries (default http://localhost:1234/v1, qwen3.6-35b-a3b)
+//   Ollo:TimeZone           the Mac's time zone, for the Obsidian notes (set by ops/mac/install.sh)
+//   ConnectionStrings:Trax      optional; defaults to SQLite at <DataRoot>/meetings.db
+//
+//   http://127.0.0.1:5400/trax/graphql     send X-Api-Key with every operation
+//   http://127.0.0.1:5400/trax/dashboard   the operations console (paste the user key)
+//   http://127.0.0.1:5400/                  the Ollo page; its recorder uploads to PUT /recordings/<sha256>
+// ---------------------------------------------------------------------------
+
+using Ollo.Audio;
+using Ollo.Auth;
+using Ollo.Catalog;
+using Ollo.Intake;
+using Ollo.Live;
+using Ollo.Machines;
+using Ollo.Summaries;
+using Ollo.Trains.Health;
+using Ollo.Trains.Notes;
+using Trax.Api.Auth.ApiKey;
+using Trax.Api.Dashboard.Extensions;
+using Trax.Api.Extensions;
+using Trax.Api.GraphQL.Extensions;
+using Trax.Api.GraphQL.PersistedOperations.Extensions;
+using Trax.Effect.Data.Extensions;
+using Trax.Effect.Data.Sqlite.Extensions;
+using Trax.Effect.Extensions;
+using Trax.Effect.JunctionProvider.Progress.Extensions;
+using Trax.Effect.Provider.Parameter.Extensions;
+using Trax.Mediator.Extensions;
+using Trax.Scheduler.Extensions;
+using Trax.Scheduler.Services.Scheduling;
+using Trax.StateMachine.Persistence;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.Configure<OlloOptions>(builder.Configuration.GetSection(OlloOptions.Section));
+var options =
+    builder.Configuration.GetSection(OlloOptions.Section).Get<OlloOptions>()
+    ?? new OlloOptions();
+Directory.CreateDirectory(Path.Combine(options.DataRoot, "intake"));
+
+// -- Who may call --------------------------------------------------------------
+// Two keys, two roles. No key in configuration means nobody can call: the host still starts (the tests start
+// it that way), and every operation is refused.
+// In a container the keys are files in their own volume or secret (one per key, named like Ollo__Keys__Sync),
+// mounted read-only at Ollo:KeysDir: ops/docker/local.sh makes them, ops/server/keys.sh sends them from 1Password.
+var keysDir = builder.Configuration["Ollo:KeysDir"];
+if (!string.IsNullOrEmpty(keysDir))
+    builder.Configuration.AddKeyPerFile(keysDir, optional: true, reloadOnChange: false);
+var syncKey = builder.Configuration["Ollo:Keys:Sync"];
+var userKey = builder.Configuration["Ollo:Keys:User"];
+if (!string.IsNullOrEmpty(syncKey) || !string.IsNullOrEmpty(userKey))
+    builder.Services.AddTraxApiKeyAuth(keys =>
+    {
+        if (!string.IsNullOrEmpty(syncKey))
+            keys.Add(syncKey, id: "mac-sync", OlloRoles.Sync);
+        if (!string.IsNullOrEmpty(userKey))
+            keys.Add(userKey, id: "user", OlloRoles.User, OlloRoles.Operator);
+    });
+builder.Services.AddAuthentication();
+builder.Services.AddAuthorization();
+
+// -- Trax ------------------------------------------------------------------------
+// SQLite: one host, one file. It holds the runs, the work queue and every Meeting's snapshot.
+//   AddStateMachines comes after AddEffects and before AddMediator.
+//   MaxActiveJobs(1): one Transcribe at a time; it uses all 6 CPUs.
+var database =
+    builder.Configuration.GetConnectionString("Trax")
+    ?? $"Data Source={Path.Combine(options.DataRoot, "meetings.db")}";
+builder.Services.AddTrax(trax =>
+    trax.AddEffects(effects =>
+            effects.UseSqlite(database).SaveTrainParameters().AddJunctionProgress()
+        )
+        .AddStateMachines(typeof(MeetingMachine).Assembly)
+        .AddMediator(typeof(MeetingMachine).Assembly)
+        .AddScheduler(scheduler =>
+            scheduler
+                .MaxActiveJobs(1)
+                // ModelLink and summaries (Trains/Health). Each run leaves a metadata row; an hour of them is kept.
+                .Schedule<IHealthTrain>("health", new HealthInput(), Every.Seconds(30))
+                // Obsidian notes (Trains/Notes): written and offered when a meeting changes.
+                .Schedule<IExportNotesTrain>("export-notes", new ExportNotesInput(), Every.Seconds(20))
+                .AddMetadataCleanup(cleanup =>
+                {
+                    cleanup.AddTrainType<IHealthTrain>(TimeSpan.FromHours(1));
+                    cleanup.AddTrainType<IExportNotesTrain>(TimeSpan.FromHours(1));
+                })
+        )
+);
+
+builder.Services.AddScoped<ISnapshotPrincipal, TraxCallerSnapshotPrincipal>();
+builder.Services.AddSingleton<MeetingPaths>();
+builder.Services.AddSingleton<AudioHasher>();
+builder.Services.AddSingleton<IToolRunner, ProcessToolRunner>();
+
+builder.Services.AddScoped<MeetingCatalog>();
+
+// The model server (Summaries/). A long meeting's summary can take minutes.
+builder.Services
+    .AddHttpClient<ModelClient>(http => http.Timeout = TimeSpan.FromMinutes(30))
+    .ConfigurePrimaryHttpMessageHandler(services =>
+        ModelClient.Handler(services.GetRequiredService<Microsoft.Extensions.Options.IOptions<OlloOptions>>().Value)
+    );
+
+// Live transcription while the page records: sessions in memory, one decoding worker (Live/).
+builder.Services.AddSingleton<LiveSessions>();
+builder.Services.AddSingleton<LiveEngine>();
+builder.Services.AddHostedService(services => services.GetRequiredService<LiveEngine>());
+
+// The page's documents (web/src/graphql, registered from the client.documents.json trax client writes) run by id.
+// Inline documents still run, logged (shadow mode): the Mac's sync job and the ops scripts send them.
+builder.Services.AddTraxGraphQL(graphql =>
+    graphql
+        .ExposeOperationQueries()
+        .ExposeOperationMutations()
+        .GateOperations(roles: OlloRoles.Operator)
+        .UsePersistedOperations(persisted =>
+        {
+            persisted
+                .SingleNode()
+                .RequirePersisted(require: false)
+                .LogNonPersistedRequests(log: true)
+                .GateManagement(roles: OlloRoles.Operator);
+            var documents = Path.Combine(AppContext.BaseDirectory, "client.documents.json");
+            if (File.Exists(documents))
+                persisted.ClientDocuments(documents);
+        })
+);
+builder.Services.AddHealthChecks().AddTraxHealthCheck();
+
+var app = builder.Build();
+
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseTraxGraphQL();
+app.MapHealthChecks("/trax/health");
+
+// The console's page itself carries no data; everything it shows comes through the operations namespace,
+// which needs the Operator role. Nothing reaches the host but through the ingress (127.0.0.1:5400 on the Mac) or a
+// server's Tailscale sidecar.
+app.UseTraxApiDashboard(dashboard => dashboard.AllowAnonymousShell());
+
+// The page's recorder uploads here, with the user key, after startRecording (Intake/RecordingUpload.cs).
+app.MapRecordingUpload();
+app.MapLiveAudio();
+app.MapNoteFiles();
+
+// The Ollo page (web/, built into wwwroot). Like the console's shell it carries no data; it asks for the user
+// key and reads everything through GraphQL.
+app.UseDefaultFiles();
+app.UseStaticFiles();
+app.MapFallbackToFile("index.html");
+
+await app.RunTraxAsync(args).ConfigureAwait(false);
+
