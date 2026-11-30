@@ -7,3 +7,5 @@ TestResults/
 .env
 server.env
 secrets.yaml
+mac/.build/
+mac/build/

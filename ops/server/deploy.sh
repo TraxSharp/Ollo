@@ -21,6 +21,7 @@ HOST=$OLLO_SERVER
 ssh "$HOST" 'mkdir -p ~/.local/bin; cat > ~/.local/bin/podstacks; chmod 0755 ~/.local/bin/podstacks' <ops/server/podstacks
 COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --exclude bin --exclude obj --exclude node_modules \
     --exclude wwwroot --exclude .git --exclude TestResults --exclude .env --exclude server.env --exclude .DS_Store \
+    --exclude ./mac/.build --exclude ./mac/build \
     -cf - . |
     ssh "$HOST" "$P bash -c 'set -e; R=~/Ollo; mkdir -p \$R; rm -rf \$R/src.new; mkdir \$R/src.new; tar -xf - -C \$R/src.new; rm -rf \$R/src; mv \$R/src.new \$R/src'"
 printf '%s\n' "TS_TAG=$OLLO_TS_TAG" "TS_HOSTNAME=$OLLO_TS_HOSTNAME" "MODEL=$OLLO_MODEL" \

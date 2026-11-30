@@ -1,6 +1,19 @@
-// The user key, kept in this browser's storage for 127.0.0.1:5400. Storage can be unavailable (private window,
-// blocked site data), so every access is guarded and the page then just asks again.
+// The user key. In a browser it is kept in this browser's storage for the server's origin. Storage can be unavailable
+// (private window, blocked site data), so every access is guarded and the page then just asks again.
+// In the Mac app (mac/), the app reads the key from 1Password with `op read` and hands it over as window.olloApp
+// before this page runs; it is then never stored here, since 1Password is the only place the app keeps it.
 const STORAGE = "ollo.userKey";
+
+declare global {
+  interface Window {
+    olloApp?: { readonly userKey?: string };
+  }
+}
+
+/** Whether the page is running inside the Ollo Mac app. */
+export function inApp(): boolean {
+  return typeof window !== "undefined" && window.olloApp !== undefined;
+}
 
 // The key in use this visit, for the one call that is not GraphQL (the recorder's upload).
 let current: string | null = null;
@@ -14,6 +27,7 @@ export function useKeyForSession(key: string | null): void {
 }
 
 export function readKey(): string | null {
+  if (inApp()) return window.olloApp?.userKey ?? null;
   try {
     return window.localStorage.getItem(STORAGE);
   } catch {
@@ -22,6 +36,7 @@ export function readKey(): string | null {
 }
 
 export function saveKey(key: string): void {
+  if (inApp()) return;
   try {
     window.localStorage.setItem(STORAGE, key);
   } catch {
@@ -31,6 +46,7 @@ export function saveKey(key: string): void {
 
 export function forgetKey(): void {
   current = null;
+  if (inApp()) return;
   try {
     window.localStorage.removeItem(STORAGE);
   } catch {

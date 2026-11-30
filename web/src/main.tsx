@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { configureTrax } from "./trax/index.g";
 import { App } from "./App";
 import { Logo } from "./Logo";
-import { forgetKey, readKey, saveKey, useKeyForSession } from "./key";
+import { forgetKey, inApp, readKey, saveKey, useKeyForSession } from "./key";
 import "./styles.css";
 
 // The page is served by the host itself, so GraphQL is on this origin (127.0.0.1:5400 through the tunnel).
@@ -65,10 +65,17 @@ function KeyGate({ notice, onKey }: { notice: string | null; onKey: (key: string
         <h1>
           <Logo height={34} />
         </h1>
-        <p>
-          Paste your <strong>Ollo user key</strong>: the setup printed it, or it's in your password manager as
-          "Ollo user key". It stays in this browser only.
-        </p>
+        {inApp() ? (
+          <p>
+            The server didn't accept the <strong>Ollo user key</strong> from 1Password. Update it there, then choose
+            View → Reload (⌘R). Or paste it below for this session only.
+          </p>
+        ) : (
+          <p>
+            Paste your <strong>Ollo user key</strong>: the setup printed it, or it's in your password manager as
+            "Ollo user key". It stays in this browser only.
+          </p>
+        )}
         {notice && <p className="gate-notice">{notice}</p>}
         <input
           type="password"
