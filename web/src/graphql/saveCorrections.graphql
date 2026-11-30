@@ -1,0 +1,10 @@
+mutation SaveCorrections($input: SaveCorrectionsCommandInput!) {
+  dispatch {
+    saveCorrections(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

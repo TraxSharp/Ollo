@@ -4,7 +4,7 @@
 //   Uploading   PUT /recordings/<sha256>: the app takes the bytes only while that meeting is Announced
 //   Confirming  recordingUploaded: the app hashes what landed and the meeting moves to Transcribing
 import type { Snapshot } from "@traxsharp/state-machine";
-import { recordingUploaded, startRecording, TraxOperationError } from "../trax/index.g";
+import { recordingUploaded, saveMarks, startRecording, TraxOperationError } from "../trax/index.g";
 import { problemText } from "../format";
 import { sessionKey } from "../key";
 import { audioOf } from "./store";
@@ -42,8 +42,14 @@ async function announce(ctx: RecContext): Promise<StepResult> {
     sizeBytes: audio.size,
     sha256,
     recordedAt: ctx.startedAt,
+    imported: ctx.imported ?? false,
   });
   const { state, problem } = answer?.output ?? {};
+  // The notes made while recording go to the meeting now that it exists (merged, so sending them twice is harmless).
+  if ((!problem || problem === "DUPLICATE") && ctx.marks?.length) {
+    const saved = (await saveMarks({ sha256, marks: ctx.marks, merge: true }))?.output?.problem;
+    if (saved) return fail(problemText(saved));
+  }
   if (!problem) return { trigger: "Announced", input: { sha256, sizeBytes: audio.size } };
   // The same audio again: upload it if the app is still waiting for it, otherwise it is already there.
   if (problem === "DUPLICATE")

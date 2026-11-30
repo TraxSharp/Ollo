@@ -30,10 +30,13 @@ TIMEZONE=$(setting TIMEZONE '^[A-Za-z0-9_+/-]+$')
 THREADS=$(setting THREADS '^[0-9]+$')
 LIVE_THREADS=$(setting LIVE_THREADS '^[0-9]+$')
 LLM_PORT=$(setting LLM_PORT '^[0-9]+$')
+# Added later than the rest: a settings.env from an older deploy has none, which means off.
+KEEP_AUDIO=$(setting KEEP_AUDIO '^(true|false)?$')
+KEEP_AUDIO=${KEEP_AUDIO:-false}
 fill() {
     sed -e "s|@TS_TAG@|$TS_TAG|g" -e "s|@TS_HOSTNAME@|$TS_HOSTNAME|g" -e "s|@MODEL@|$MODEL|g" \
         -e "s|@TIMEZONE@|$TIMEZONE|g" -e "s|@THREADS@|$THREADS|g" -e "s|@LIVE_THREADS@|$LIVE_THREADS|g" \
-        -e "s|@LLM_PORT@|$LLM_PORT|g" "$1"
+        -e "s|@LLM_PORT@|$LLM_PORT|g" -e "s|@KEEP_AUDIO@|$KEEP_AUDIO|g" "$1"
 }
 fill "$SRC/pod.yaml.in" >"$D/pod.yaml"
 fill "$SRC/ollo-llm.service" >"$D/ollo-llm.service"

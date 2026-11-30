@@ -1,0 +1,12 @@
+query Corrections {
+  discover {
+    app {
+      corrections {
+        rules {
+          from
+          to
+        }
+      }
+    }
+  }
+}

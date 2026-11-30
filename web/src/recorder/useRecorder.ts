@@ -9,6 +9,8 @@ import { runStep } from "./steps";
 import { LiveLink } from "./live";
 
 const SENT_SHOWN_MS = 6000;
+/** The app's upload limit (Intake/RecordingUpload.cs). */
+const MAX_IMPORT_BYTES = 1 << 30;
 const STEPPING = new Set(["Announcing", "Uploading", "Confirming"]);
 
 export interface Recorder {
@@ -22,6 +24,13 @@ export interface Recorder {
   dismissLive: () => void;
   durable: boolean;
   start: (choice: DeviceChoice) => Promise<void>;
+  /** Whether your microphone is silenced in the recording now (the call still records). */
+  muted: boolean;
+  toggleMute: () => void;
+  /** Adds a note to the recording now under way, at a second into it. */
+  addMark: (at: number, text: string) => void;
+  /** Sends an audio or video file from disk the same way as a recording: kept here until the app has it. */
+  importFile: (file: File) => Promise<void>;
   stop: () => Promise<void>;
   retry: (id: string) => void;
   discard: (id: string) => Promise<void>;
@@ -38,6 +47,7 @@ export function useRecorder(onSent: () => void): Recorder {
   const inFlight = useRef(new Set<string>());
   const link = useRef<LiveLink | null>(null);
   const [, setLiveTick] = useState(0);
+  const [muted, setMuted] = useState(false);
   const onSentRef = useRef(onSent);
   onSentRef.current = onSent;
 
@@ -163,6 +173,7 @@ export function useRecorder(onSent: () => void): Recorder {
       );
       capture.current = running;
       link.current = live;
+      setMuted(false);
       void live.open();
       const next = fire(newRecording(), "Start", {
         id,
@@ -174,6 +185,63 @@ export function useRecorder(onSent: () => void): Recorder {
     },
     [commit, stop],
   );
+
+  const importFile = useCallback(
+    async (file: File) => {
+      if (file.size === 0) throw new Error(`“${file.name}” is empty.`);
+      if (file.size > MAX_IMPORT_BYTES) throw new Error(`“${file.name}” is over 1 GB, the most the app takes.`);
+      const id = crypto.randomUUID();
+      await addPiece(id, 0, file);
+      const started = fire(newRecording(), "Start", {
+        id,
+        // The file's own date is the best guess at when the meeting happened.
+        startedAt: new Date(file.lastModified || Date.now()).toISOString(),
+        mime: file.type || "application/octet-stream",
+        fileName: file.name,
+        imported: true,
+      });
+      const next = started && fire(started, "Stop", { sizeBytes: file.size });
+      if (next) commit(next);
+    },
+    [commit],
+  );
+
+  const toggleMute = useCallback(() => {
+    const running = capture.current;
+    if (!running) return;
+    setMuted((m) => {
+      running.setMuted(!m);
+      return !m;
+    });
+  }, []);
+
+  const addMark = useCallback(
+    (at: number, text: string) => {
+      const snapshot = Object.values(itemsRef.current).find((s) => s.state === "Recording");
+      const t = text.trim();
+      if (snapshot && t) move(context(snapshot).id, "Mark", { at: Math.max(0, at), text: t } as unknown as Partial<RecContext>);
+    },
+    [move],
+  );
+
+  // Chrome's media controls (and some headsets) offer a microphone button for pages that are capturing.
+  useEffect(() => {
+    if (!live || !("mediaSession" in navigator)) return;
+    const session = navigator.mediaSession as MediaSession & { setMicrophoneActive?: (active: boolean) => Promise<void> };
+    try {
+      session.setActionHandler("togglemicrophone" as MediaSessionAction, toggleMute);
+      void session.setMicrophoneActive?.(!muted).catch(() => undefined);
+    } catch {
+      // Not offered by this browser.
+    }
+    return () => {
+      try {
+        session.setActionHandler("togglemicrophone" as MediaSessionAction, null);
+      } catch {
+        // Not offered by this browser.
+      }
+    };
+  }, [live, muted, toggleMute]);
 
   const save = useCallback(async (id: string) => {
     const snapshot = itemsRef.current[id];
@@ -198,6 +266,10 @@ export function useRecorder(onSent: () => void): Recorder {
     },
     durable: isDurable,
     start,
+    muted,
+    toggleMute,
+    addMark,
+    importFile,
     stop,
     retry: (id) => move(id, "Retry"),
     discard: async (id) => move(id, "Discard"),

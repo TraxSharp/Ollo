@@ -17,6 +17,16 @@ export interface ArchiveProjectInput {
   archived: boolean;
 }
 
+export interface AskInput {
+  question: string;
+  projectKey?: string | null;
+}
+
+export interface CorrectionRuleInput {
+  from: string;
+  to: string;
+}
+
 export interface CreateProjectInput {
   name: string;
 }
@@ -38,8 +48,18 @@ export interface EndLiveInput {
   id: string;
 }
 
+export interface MarkInput {
+  at: number;
+  text: string;
+}
+
 export interface MeetingArrivedInput {
   sha256: string;
+}
+
+export interface NameSpeakersCommandInput {
+  sha256: string;
+  names: Array<SpeakerNameInput>;
 }
 
 export interface NoteEditedInput {
@@ -79,6 +99,16 @@ export interface RetryMeetingInput {
   sha256: string;
 }
 
+export interface SaveCorrectionsCommandInput {
+  rules: Array<CorrectionRuleInput>;
+}
+
+export interface SaveMarksCommandInput {
+  sha256: string;
+  marks: Array<MarkInput>;
+  merge?: boolean | null;
+}
+
 export interface SearchInput {
   text: string;
 }
@@ -93,6 +123,11 @@ export interface SetAutoSyncInput {
   enabled: boolean;
 }
 
+export interface SpeakerNameInput {
+  label: string;
+  name: string;
+}
+
 export interface StartLiveInput {
   id: string;
 }
@@ -102,6 +137,7 @@ export interface StartRecordingInput {
   sizeBytes: number;
   sha256: string;
   recordedAt: string;
+  imported?: boolean | null;
 }
 
 export interface SummarizeMeetingInput {

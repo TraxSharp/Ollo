@@ -37,6 +37,10 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
 
     private static readonly Reduction KeepDone = Set((EntryContext c) => c.Done).FromInput((SetDoneInput i) => i.Done);
 
+    private static readonly Reduction KeepSpeakerNames = Set((EntryContext c) => c.SpeakerNames).FromInput((NameSpeakersInput i) => i.Names);
+
+    private static readonly Reduction KeepMarks = Set((EntryContext c) => c.Marks).FromInput((SetMarksInput i) => i.Marks);
+
     public static MachineKey KeyFor(string sha256) => MachineKey.Of(sha256);
 
     public static JsonObject ContextFor(string sha256, string? recordedAt) =>
@@ -68,6 +72,14 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
             .WithInput<AutoTagInput>()
             .Reduce(KeepAutoTags)
             .To(EntryState.Filed)
+            .On(EntryTrigger.NameSpeakers)
+            .WithInput<NameSpeakersInput>()
+            .Reduce(KeepSpeakerNames)
+            .To(EntryState.Filed)
+            .On(EntryTrigger.SetMarks)
+            .WithInput<SetMarksInput>()
+            .Reduce(KeepMarks)
+            .To(EntryState.Filed)
             .On(EntryTrigger.Archive)
             .To(EntryState.Archived);
 
@@ -84,6 +96,14 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
             .On(EntryTrigger.AutoTag)
             .WithInput<AutoTagInput>()
             .Reduce(KeepAutoTags)
+            .To(EntryState.Archived)
+            .On(EntryTrigger.NameSpeakers)
+            .WithInput<NameSpeakersInput>()
+            .Reduce(KeepSpeakerNames)
+            .To(EntryState.Archived)
+            .On(EntryTrigger.SetMarks)
+            .WithInput<SetMarksInput>()
+            .Reduce(KeepMarks)
             .To(EntryState.Archived)
             .On(EntryTrigger.Restore)
             .To(EntryState.Filed);

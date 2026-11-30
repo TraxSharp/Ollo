@@ -23,7 +23,7 @@ public static class LiveAudio
         app.MapGet("/live/{id}/lines", Get).RequireUserKey();
     }
 
-    private static async Task<IResult> Post(string id, int? after, HttpRequest request, LiveSessions sessions, LiveEngine engine, CancellationToken ct)
+    private static async Task<IResult> Post(string id, int? after, HttpRequest request, LiveSessions sessions, LiveEngine engine, Catalog.MeetingCatalog catalog, CancellationToken ct)
     {
         if (sessions.Find(LiveIds.Normal(id) ?? "") is not { } session)
             return Problem(StatusCodes.Status404NotFound, "NO_SESSION");
@@ -36,16 +36,21 @@ public static class LiveAudio
         await request.Body.ReadExactlyAsync(bytes, ct).ConfigureAwait(false);
         var half = bytes.Length / 2;
         engine.Enqueue(session.Accept(Samples(bytes.AsSpan(0, half)), Samples(bytes.AsSpan(half))));
-        return Lines(session, after);
+        return await Lines(session, after, catalog, ct).ConfigureAwait(false);
     }
 
-    private static IResult Get(string id, int? after, LiveSessions sessions) =>
+    private static async Task<IResult> Get(string id, int? after, LiveSessions sessions, Catalog.MeetingCatalog catalog, CancellationToken ct) =>
         sessions.Find(LiveIds.Normal(id) ?? "") is { } session
-            ? Lines(session, after)
+            ? await Lines(session, after, catalog, ct).ConfigureAwait(false)
             : Problem(StatusCodes.Status404NotFound, "NO_SESSION");
 
-    private static IResult Lines(LiveSession session, int? after) =>
-        Results.Json(new { lines = session.Since(after ?? 0), ended = session.Ended });
+    /// <summary>The lines since <paramref name="after"/>, with your corrections applied like everywhere else.</summary>
+    private static async Task<IResult> Lines(LiveSession session, int? after, Catalog.MeetingCatalog catalog, CancellationToken ct)
+    {
+        var corrector = await catalog.Corrector(ct).ConfigureAwait(false);
+        var lines = session.Since(after ?? 0).Select(l => l with { Text = corrector.Fix(l.Text) }).ToList();
+        return Results.Json(new { lines, ended = session.Ended });
+    }
 
     private static float[] Samples(ReadOnlySpan<byte> pcm)
     {

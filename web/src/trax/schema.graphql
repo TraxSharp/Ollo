@@ -5,10 +5,17 @@ type TraxQuery {
 }
 
 type TraxQueryDiscover {
+  app: TraxQueryDiscoverApp
   meetings: TraxQueryDiscoverMeetings
 }
 
+type TraxQueryDiscoverApp {
+  corrections: CorrectionsView!
+  settings: SettingsView!
+}
+
 type TraxQueryDiscoverMeetings {
+  ask(input: AskInput!): AskView!
   notes: NotesView!
   pendingNotes: PendingNotesView!
   search(input: SearchInput!): SearchView!
@@ -30,6 +37,7 @@ type TraxMutationDispatch {
   editMeeting(input: EditMeetingInput!): EditMeetingResponse
   endLive(input: EndLiveInput!): EndLiveResponse
   meetingArrived(input: MeetingArrivedInput!): MeetingArrivedResponse
+  nameSpeakers(input: NameSpeakersCommandInput!): NameSpeakersResponse
   noteEdited(input: NoteEditedInput!): NoteEditedResponse
   noteFetched(input: NoteFetchedInput!): NoteFetchedResponse
   recordingUploaded(input: RecordingUploadedInput!): RecordingUploadedResponse
@@ -38,6 +46,8 @@ type TraxMutationDispatch {
   requestAutoSync(input: RequestAutoSyncInput!): RequestAutoSyncResponse
   requestSync(input: RequestSyncInput!): RequestSyncResponse
   retryMeeting(input: RetryMeetingInput!): RetryMeetingResponse
+  saveCorrections(input: SaveCorrectionsCommandInput!): SaveCorrectionsResponse
+  saveMarks(input: SaveMarksCommandInput!): SaveMarksResponse
   setActionDone(input: SetActionDoneInput!): SetActionDoneResponse
   setAutoSync(input: SetAutoSyncInput!): SetAutoSyncResponse
   startLive(input: StartLiveInput!): StartLiveResponse
@@ -100,6 +110,36 @@ type ArchiveProjectResponse {
   output: ProjectAnswer
 }
 
+input AskInput {
+  question: String!
+  projectKey: String
+}
+
+type AskSourceView {
+  sha256: String!
+  title: String!
+}
+
+type AskView {
+  answer: String
+  sources: [AskSourceView!]!
+  problem: String
+}
+
+type CorrectionRule {
+  from: String!
+  to: String!
+}
+
+input CorrectionRuleInput {
+  from: String!
+  to: String!
+}
+
+type CorrectionsView {
+  rules: [CorrectionRule!]!
+}
+
 input CreateProjectInput {
   name: String!
 }
@@ -157,6 +197,16 @@ type EndLiveResponse {
 scalar Long
 
 
+type Mark {
+  at: Float!
+  text: String!
+}
+
+input MarkInput {
+  at: Float!
+  text: String!
+}
+
 type MeetingAnswer {
   state: String
   problem: String
@@ -180,6 +230,18 @@ type MeetingNotesView {
   decisions: [String!]!
   actionItems: [ActionView!]!
   questions: [String!]!
+}
+
+input NameSpeakersCommandInput {
+  sha256: String!
+  names: [SpeakerNameInput!]!
+}
+
+type NameSpeakersResponse {
+  externalId: String!
+  metadataId: Long
+  workQueueId: Long
+  output: MeetingAnswer
 }
 
 input NoteEditedInput {
@@ -302,6 +364,30 @@ type RetryMeetingResponse {
   output: MeetingAnswer
 }
 
+input SaveCorrectionsCommandInput {
+  rules: [CorrectionRuleInput!]!
+}
+
+type SaveCorrectionsResponse {
+  externalId: String!
+  metadataId: Long
+  workQueueId: Long
+  output: MeetingAnswer
+}
+
+input SaveMarksCommandInput {
+  sha256: String!
+  marks: [MarkInput!]!
+  merge: Boolean
+}
+
+type SaveMarksResponse {
+  externalId: String!
+  metadataId: Long
+  workQueueId: Long
+  output: MeetingAnswer
+}
+
 type SearchHitView {
   sha256: String!
   where: String!
@@ -343,6 +429,31 @@ type SetAutoSyncResponse {
   output: MeetingAnswer
 }
 
+type SettingView {
+  name: String!
+  variable: String!
+  value: String
+  default: String
+  changed: Boolean!
+  secret: Boolean!
+  description: String!
+}
+
+type SettingsView {
+  settings: [SettingView!]!
+  keepAudio: Boolean!
+}
+
+type SpeakerName {
+  label: String!
+  name: String!
+}
+
+input SpeakerNameInput {
+  label: String!
+  name: String!
+}
+
 input StartLiveInput {
   id: String!
 }
@@ -359,6 +470,7 @@ input StartRecordingInput {
   sizeBytes: Long!
   sha256: String!
   recordedAt: DateTime!
+  imported: Boolean
 }
 
 type StartRecordingResponse {
@@ -428,6 +540,8 @@ type TimelineMeeting {
   tags: [String!]!
   notes: String
   done: [String!]!
+  speakerNames: [SpeakerName!]!
+  marks: [Mark!]!
   autoTagged: [String!]!
   archived: Boolean!
 }

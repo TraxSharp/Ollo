@@ -1,15 +1,20 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { editMeeting, notes as readNotes, timeline, TraxOperationError, type NotesResult, type TimelineResult } from "./trax/index.g";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from "react";
+import { editMeeting, notes as readNotes, settings as readSettings, timeline, TraxOperationError, type NotesResult, type TimelineResult } from "./trax/index.g";
 import { Sidebar, type Filter } from "./Sidebar";
 import { Timeline } from "./Timeline";
 import { MeetingPanel } from "./MeetingPanel";
 import { problemText, title, type Meeting } from "./format";
 import { ActionsView, DecisionsView, NotesView, SearchView, TagsView, VIEWS, type View } from "./Views";
-import { RecordButton, UploadList } from "./recorder/RecorderBar";
+import { ImportButton, NOTE_EVENT, RecordButton, UploadList } from "./recorder/RecorderBar";
 import { useRecorder } from "./recorder/useRecorder";
 import { LivePanel } from "./recorder/LivePanel";
 import { SyncControl } from "./VaultPanel";
 import { usePanelWidth } from "./PanelResizer";
+import { AskView } from "./Ask";
+import { SettingsView, ShortcutList } from "./Settings";
+import { SetupChecklist, setupDismissed, showSetupAgain } from "./Setup";
+import { useShortcuts } from "./shortcuts";
+import { notifyChanges, notifyOn } from "./notify";
 
 const REFRESH_MS = 4000;
 const AUTH_CODES = new Set(["TRAX_AUTHORIZATION", "AUTH_NOT_AUTHENTICATED", "AUTH_NOT_AUTHORIZED", "UNAUTHENTICATED", "FORBIDDEN"]);
@@ -23,13 +28,31 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
   const [view, setView] = useState<View>(() => {
     try {
       const v = window.localStorage.getItem("ollo.view") as View | null;
-      return v && VIEWS.some(([k]) => k === v) ? v : "timeline";
+      return v && (VIEWS.some(([k]) => k === v) || v === "settings") ? v : "timeline";
     } catch {
       return "timeline";
     }
   });
   const [notes, setNotes] = useState<Map<string, NonNullable<NotesResult>["meetings"][number]>>(new Map());
   const [toast, setToast] = useState<string | null>(null);
+  /** Where to open the selected meeting's transcript (a search hit's time). */
+  const [focusAt, setFocusAt] = useState<number | null>(null);
+  const [keepAudio, setKeepAudio] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(() => !setupDismissed());
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  const searchBox = useRef<HTMLInputElement>(null);
+  const states = useRef<Map<string, string> | null>(null);
+
+  const say = useCallback((text: string) => {
+    setToast(text);
+    window.setTimeout(() => setToast((t) => (t === text ? null : t)), 3500);
+  }, []);
+
+  const select = useCallback((sha: string | null, at: number | null = null) => {
+    setSelected(sha);
+    setFocusAt(at);
+  }, []);
 
   const pickView = (v: View) => {
     setView(v);
@@ -42,7 +65,13 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
 
   const refresh = useCallback(async () => {
     try {
-      setData(await timeline());
+      const next = await timeline();
+      // Tell the user (if they asked) about meetings that finished while the tab was in the background.
+      if (next) {
+        if (states.current) notifyChanges(states.current, next.meetings, (sha) => select(sha));
+        states.current = new Map(next.meetings.map((m) => [m.sha256, m.state]));
+      }
+      setData(next);
       setOffline(null);
     } catch (e) {
       if (e instanceof TraxOperationError && e.code && AUTH_CODES.has(e.code)) {
@@ -51,7 +80,13 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
       }
       setOffline(e instanceof Error ? e.message : String(e));
     }
-  }, [onSignOut]);
+  }, [onSignOut, select]);
+
+  useEffect(() => {
+    readSettings()
+      .then((s) => setKeepAudio(!!s?.keepAudio))
+      .catch(() => setKeepAudio(false));
+  }, []);
 
   const recorder = useRecorder(() => void refresh());
   const [panelWidth, setPanelWidth] = usePanelWidth();
@@ -59,7 +94,8 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
   useEffect(() => {
     void refresh();
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
+      // In the background only when notifications are on: that's how they hear a meeting is ready.
+      if (document.visibilityState === "visible" || notifyOn()) void refresh();
     }, REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [refresh]);
@@ -127,17 +163,71 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
         })
       )?.output?.problem;
       const name = projectKey ? projects.find((x) => x.key === projectKey)?.name : null;
-      setToast(p ? problemText(p) : name ? `Moved “${title(m)}” to ${name}` : `Took “${title(m)}” out of its project`);
+      say(p ? problemText(p) : name ? `Moved “${title(m)}” to ${name}` : `Took “${title(m)}” out of its project`);
       await refresh();
     } catch (e) {
-      setToast(e instanceof Error ? e.message : String(e));
+      say(e instanceof Error ? e.message : String(e));
     }
-    window.setTimeout(() => setToast(null), 3500);
   };
   const searching = search.trim().length >= 2;
 
+  // The list j and k move through: what the current view shows, newest first.
+  const order = view === "timeline" && !searching ? shown : filtered;
+  useShortcuts({
+    search: () => searchBox.current?.focus(),
+    ask: () => (setSearch(""), pickView("ask")),
+    record: () => {
+      if (recorder.live) void recorder.stop();
+      else document.querySelector<HTMLButtonElement>(".rec-start")?.click();
+    },
+    mute: () => recorder.live && recorder.toggleMute(),
+    note: () => recorder.live && window.dispatchEvent(new Event(NOTE_EVENT)),
+    step: (by) => {
+      if (order.length === 0) return;
+      const at = order.findIndex((m) => m.sha256 === selected);
+      const next = at < 0 ? 0 : Math.min(order.length - 1, Math.max(0, at + by));
+      select(order[next].sha256);
+    },
+    escape: () => {
+      if (helpOpen) setHelpOpen(false);
+      else if (selected) select(null);
+      else if (search) setSearch("");
+    },
+    view: (n) => {
+      const v = VIEWS[n - 1];
+      if (v) (setSearch(""), pickView(v[0]));
+    },
+    help: () => setHelpOpen((o) => !o),
+  });
+
+  // An audio or video file dropped anywhere on the page is imported (meetings dragged onto projects are not files).
+  const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
+  const dragEnd = useRef<number | undefined>(undefined);
+  const drop = {
+    // dragover repeats every few hundred ms while a file is over the page; when it stops, the file has left.
+    onDragOver: (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setDropping(true);
+      window.clearTimeout(dragEnd.current);
+      dragEnd.current = window.setTimeout(() => setDropping(false), 400);
+    },
+    onDrop: (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setDropping(false);
+      const files = [...e.dataTransfer.files].filter((f) => /^(audio|video)\//.test(f.type) || /\.(m4a|mp3|wav|ogg|opus|webm|flac|aac|mp4|mov)$/i.test(f.name));
+      if (files.length === 0) return say("Drop an audio or video file to transcribe it.");
+      for (const f of files) void recorder.importFile(f).then(() => say(`Importing “${f.name}”`), (why: unknown) => say(why instanceof Error ? why.message : String(why)));
+    },
+  };
+
   return (
-    <div className={`shell${current ? " has-panel" : ""}`} style={{ "--panel-w": `${panelWidth}px` } as CSSProperties}>
+    <div
+      className={`shell${current ? " has-panel" : ""}${dropping ? " dropping" : ""}`}
+      style={{ "--panel-w": `${panelWidth}px` } as CSSProperties}
+      {...drop}
+    >
       <Sidebar
         meetings={meetings}
         projects={projects}
@@ -146,6 +236,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
         toolbar={
           <>
             <RecordButton recorder={recorder} />
+            <ImportButton recorder={recorder} onProblem={say} />
             {data && <SyncControl vault={data.vault} onChanged={refresh} />}
           </>
         }
@@ -153,11 +244,13 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
         onFilter={setFilter}
         onChanged={refresh}
         onSignOut={() => onSignOut()}
+        onSettings={() => (setSearch(""), pickView("settings"))}
+        onShortcuts={() => setHelpOpen(true)}
       />
       <main className="main">
         <header className="main-head">
           <div>
-            <h1>{heading(filter, projects)}</h1>
+            <h1>{view === "settings" && !searching ? "Settings" : heading(filter, projects)}</h1>
             <p className="muted">
               {(view === "timeline" ? shown : filtered).length === 1 ? "1 meeting" : `${(view === "timeline" ? shown : filtered).length} meetings`}
               {offline && <span className="offline"> · can't reach the app ({offline})</span>}
@@ -171,6 +264,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               aria-label="Search meetings"
+              ref={searchBox}
             />
           </div>
         </header>
@@ -187,16 +281,17 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
             {toast}
           </div>
         )}
+        {setupOpen && data && !searching && view === "timeline" && <SetupChecklist data={data} onClose={() => setSetupOpen(false)} />}
         <UploadList recorder={recorder} />
         {recorder.liveText && <LivePanel link={recorder.liveText} recording={!!recorder.live} onDismiss={recorder.dismissLive} />}
         {data === null ? (
           <p className="empty">{offline ? "Waiting for the app…" : "Loading…"}</p>
         ) : searching ? (
-          <SearchView text={search.trim()} meetings={filtered} onSelect={setSelected} />
+          <SearchView text={search.trim()} meetings={filtered} onSelect={select} onOpenAt={(sha, at) => select(sha, at)} />
         ) : view === "notes" ? (
-          <NotesView meetings={filtered} notes={notes} projects={projects} onSelect={setSelected} onChanged={changed} />
+          <NotesView meetings={filtered} notes={notes} projects={projects} onSelect={select} onChanged={changed} />
         ) : view === "actions" ? (
-          <ActionsView meetings={filtered} notes={notes} projects={projects} onSelect={setSelected} onChanged={changed} />
+          <ActionsView meetings={filtered} notes={notes} projects={projects} onSelect={select} onChanged={changed} />
         ) : view === "tags" ? (
           <TagsView
             meetings={filtered}
@@ -205,14 +300,28 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
               pickView("notes");
             }}
           />
+        ) : view === "ask" ? (
+          <AskView
+            project={filter.project !== "all" && filter.project !== "unfiled" ? (projects.find((p) => p.key === filter.project) ?? null) : null}
+            model={data.model}
+            onSelect={select}
+          />
+        ) : view === "settings" ? (
+          <SettingsView
+            onSetup={() => {
+              showSetupAgain();
+              setSetupOpen(true);
+              pickView("timeline");
+            }}
+          />
         ) : view === "decisions" ? (
-          <DecisionsView meetings={filtered} notes={notes} projects={projects} onSelect={setSelected} onChanged={changed} />
+          <DecisionsView meetings={filtered} notes={notes} projects={projects} onSelect={select} onChanged={changed} />
         ) : (
           <Timeline
             meetings={shown}
             projects={projects}
             selected={selected}
-            onSelect={setSelected}
+            onSelect={select}
             unsynced={data.vault.state === "NotSetUp" || data.vault.state === "Unknown" ? undefined : new Set(data.vault.changed)}
           />
         )}
@@ -222,10 +331,30 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
           key={current.sha256}
           meeting={current}
           projects={projects}
-          onClose={() => setSelected(null)}
+          onClose={() => select(null)}
           onChanged={refresh}
           onResize={setPanelWidth}
+          focusAt={focusAt}
+          keepAudio={keepAudio}
         />
+      )}
+      {helpOpen && (
+        <div className="dialog-backdrop" onClick={() => setHelpOpen(false)}>
+          <div className="dialog" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={(e) => e.stopPropagation()}>
+            <div className="section-head">
+              <h2>Keyboard shortcuts</h2>
+              <button className="icon" aria-label="Close" onClick={() => setHelpOpen(false)}>
+                ×
+              </button>
+            </div>
+            <ShortcutList />
+          </div>
+        </div>
+      )}
+      {dropping && (
+        <div className="drop-hint" aria-hidden>
+          Drop to transcribe
+        </div>
       )}
     </div>
   );

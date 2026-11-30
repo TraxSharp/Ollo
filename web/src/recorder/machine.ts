@@ -22,7 +22,8 @@ export type RecTrigger =
   | "Uploaded"
   | "Confirmed"
   | "Fail"
-  | "Retry";
+  | "Retry"
+  | "Mark";
 
 export interface RecContext {
   id: string;
@@ -34,6 +35,15 @@ export interface RecContext {
   sha256: string | null;
   /** Why the last step failed, in words for the page. */
   error: string | null;
+  /** A file chosen from disk rather than recorded here: its channels aren't you and the call. */
+  imported?: boolean;
+  /** Notes made while recording, each at its second into the recording; sent once the app has the meeting. */
+  marks?: RecMark[];
+}
+
+export interface RecMark {
+  at: number;
+  text: string;
 }
 
 const SHA = /^[0-9a-f]{64}$/;
@@ -52,6 +62,12 @@ const definition: MachineDefinition<RecState, RecTrigger> = {
     { from: "Recording", trigger: "Stop", to: "Announcing", guard: hasAudio, guardMessage: "Nothing was recorded.", reduce: merge },
     { from: "Recording", trigger: "Interrupted", to: "Announcing", guard: hasAudio, guardMessage: "Nothing was recorded.", reduce: merge },
     { from: "Recording", trigger: "Discard", to: "Idle" },
+    {
+      from: "Recording",
+      trigger: "Mark",
+      to: "Recording",
+      reduce: (ctx, input) => ({ ...ctx, marks: [...((ctx.marks as RecMark[] | undefined) ?? []), input as RecMark] }),
+    },
     { from: "Announcing", trigger: "Announced", to: "Uploading", reduce: merge },
     { from: "Announcing", trigger: "AlreadyThere", to: "Sent", reduce: merge },
     { from: "Uploading", trigger: "Uploaded", to: "Confirming" },

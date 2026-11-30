@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   archiveMeeting,
   createProject,
   discardMeeting,
   editMeeting,
+  nameSpeakers,
+  saveMarks,
   retryMeeting,
   summarizeMeeting,
   summary as readSummary,
@@ -11,8 +13,11 @@ import {
   type SummaryResult,
   type TranscriptResult,
 } from "./trax/index.g";
-import { Markdown } from "./markdown";
+import { Linkify, Markdown } from "./markdown";
 import { PanelResizer } from "./PanelResizer";
+import { useMeetingAudio } from "./audio";
+import { FixWordForm, useCorrectionsVersion } from "./Corrections";
+import { actionsMarkdown, copyText, summaryMarkdown } from "./copy";
 import {
   clock,
   duration,
@@ -20,6 +25,7 @@ import {
   hasTranscript,
   hue,
   problemText,
+  speakerName,
   stateLabel,
   title,
   toLocalInput,
@@ -34,6 +40,10 @@ type Props = {
   onClose: () => void;
   onChanged: () => Promise<void>;
   onResize: (px: number) => void;
+  /** Seconds into the meeting to show in the transcript (a search hit); null for none. */
+  focusAt: number | null;
+  /** Whether the app keeps recordings, so this one may be played. */
+  keepAudio: boolean;
 };
 
 type Form = { title: string; at: string; project: string; tags: string[]; notes: string };
@@ -51,7 +61,16 @@ function formOf(m: Meeting): Form {
 const same = (a: Form, b: Form) =>
   a.title === b.title && a.at === b.at && a.project === b.project && a.notes === b.notes && a.tags.join("\n") === b.tags.join("\n");
 
-export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize }: Props) {
+export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, focusAt, keepAudio }: Props) {
+  const player = useRef<HTMLAudioElement | null>(null);
+  const [playingAt, setPlayingAt] = useState<number | null>(null);
+  const seek = (t: number) => {
+    const audio = player.current;
+    if (!audio) return false;
+    audio.currentTime = t;
+    void audio.play();
+    return true;
+  };
   const saved = useMemo(() => formOf(meeting), [meeting]);
   const [form, setForm] = useState<Form>(saved);
   const [base, setBase] = useState<Form>(saved);
@@ -239,7 +258,8 @@ export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize }
       </div>
 
       <Summary meeting={meeting} />
-      <Transcript meeting={meeting} />
+      {keepAudio && hasTranscript(meeting.state) && <Player meeting={meeting} player={player} onTime={setPlayingAt} />}
+      <Transcript meeting={meeting} focusAt={focusAt} playingAt={playingAt} onSeek={seek} onChanged={onChanged} />
     </aside>
   );
 }
@@ -341,10 +361,49 @@ function TagInput({ tags, onChange }: { tags: string[]; onChange: (tags: string[
   );
 }
 
-function Transcript({ meeting }: { meeting: Meeting }) {
+function Player({ meeting, player, onTime }: { meeting: Meeting; player: RefObject<HTMLAudioElement | null>; onTime: (t: number) => void }) {
+  const [wanted, setWanted] = useState(false);
+  const audio = useMeetingAudio(meeting.sha256, wanted);
+  if (!wanted)
+    return (
+      <div className="player">
+        <button onClick={() => setWanted(true)}>▶ Load the recording</button>
+        <span className="muted small">Then click any time in the transcript to hear it.</span>
+      </div>
+    );
+  return (
+    <div className="player">
+      {audio.state === "loading" && <span className="muted small">Loading the recording…</span>}
+      {audio.state === "none" && <span className="muted small">No recording was kept for this meeting.</span>}
+      {audio.state === "error" && <span className="problem small">Couldn't load the recording ({audio.error}).</span>}
+      {audio.url && <audio ref={player} src={audio.url} controls preload="auto" onTimeUpdate={(e) => onTime(e.currentTarget.currentTime)} />}
+    </div>
+  );
+}
+
+type Paragraph = { speaker: string; start: number; end: number; text: string };
+
+function Transcript({
+  meeting,
+  focusAt,
+  playingAt,
+  onSeek,
+  onChanged,
+}: {
+  meeting: Meeting;
+  focusAt: number | null;
+  playingAt: number | null;
+  onSeek: (t: number) => boolean;
+  onChanged: () => Promise<void>;
+}) {
   const [data, setData] = useState<TranscriptResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [naming, setNaming] = useState(false);
+  const [fixing, setFixing] = useState<string | null>(null);
+  const corrected = useCorrectionsVersion();
+  const [marked, setMarked] = useState<number | null>(focusAt);
   const ready = hasTranscript(meeting.state);
+  const list = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -359,23 +418,95 @@ function Transcript({ meeting }: { meeting: Meeting }) {
     return () => {
       live = false;
     };
-  }, [meeting.sha256, ready]);
+  }, [meeting.sha256, ready, corrected]);
 
   // Consecutive lines from one speaker read as one paragraph.
   const paragraphs = useMemo(() => {
-    const out: { speaker: string; start: number; text: string }[] = [];
+    const out: Paragraph[] = [];
     for (const l of data?.lines ?? []) {
       if (!l.text.trim()) continue;
       const last = out[out.length - 1];
-      if (last && last.speaker === l.speaker) last.text += " " + l.text.trim();
-      else out.push({ speaker: l.speaker, start: l.start, text: l.text.trim() });
+      if (last && last.speaker === l.speaker) {
+        last.text += " " + l.text.trim();
+        last.end = l.end;
+      } else out.push({ speaker: l.speaker, start: l.start, end: l.end, text: l.text.trim() });
     }
     return out;
   }, [data]);
+  const labels = useMemo(() => [...new Set(paragraphs.map((p) => p.speaker))], [paragraphs]);
+
+  // Each of your notes sits after the paragraph it was made in (before the first one, if made before anyone spoke).
+  const marksAfter = useMemo(() => {
+    const by = new Map<number, Mark[]>();
+    for (const m of meeting.marks) {
+      let i = -1;
+      for (let k = 0; k < paragraphs.length && paragraphs[k].start <= m.at; k++) i = k;
+      by.set(i, [...(by.get(i) ?? []), m]);
+    }
+    return by;
+  }, [meeting.marks, paragraphs]);
+  const [adding, setAdding] = useState<number | null>(null);
+  const [markProblem, setMarkProblem] = useState<string | null>(null);
+  const saveAll = async (marks: Mark[]) => {
+    setMarkProblem(null);
+    try {
+      const p = (await saveMarks({ sha256: meeting.sha256, marks: marks.map(({ at, text }) => ({ at, text })), merge: false }))?.output?.problem;
+      if (p) setMarkProblem(problemText(p));
+      await onChanged();
+      return !p;
+    } catch (e) {
+      setMarkProblem(e instanceof Error ? e.message : String(e));
+      return false;
+    }
+  };
+  const marksAt = (i: number) =>
+    (marksAfter.get(i) ?? []).map((m, k) => (
+      <MarkNote key={`m${i}-${k}`} mark={m} onRemove={() => void saveAll(meeting.marks.filter((x) => x !== m))} />
+    ));
+
+  const at = (t: number | null) => (t == null ? -1 : paragraphs.findIndex((p) => t >= p.start - 0.5 && t < p.end + 0.5));
+  const markedIndex = at(marked);
+  const playingIndex = at(playingAt);
+
+  // Opened at a time (a search hit, a shortcut): scroll the paragraph there into view.
+  useEffect(() => setMarked(focusAt), [focusAt]);
+  useEffect(() => {
+    if (markedIndex < 0) return;
+    list.current?.querySelector(`[data-p="${markedIndex}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [markedIndex]);
 
   return (
     <section className="transcript" aria-label="Transcript">
-      <h2>Transcript</h2>
+      <div className="section-head">
+        <h2>Transcript</h2>
+        {labels.length > 0 && (
+          <span className="copy-actions">
+            <button
+              className="link small"
+              title="Select the wrong words in the transcript first, then fix them in every meeting"
+              // Read the selection before the click moves it.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setFixing((f) => (f === null ? (window.getSelection()?.toString().trim().slice(0, 100) ?? "") : null))}
+            >
+              {fixing === null ? "Fix a word" : "Close"}
+            </button>
+            <button className="link small" onClick={() => setNaming((n) => !n)}>
+              {naming ? "Close" : "Name speakers"}
+            </button>
+          </span>
+        )}
+      </div>
+      {fixing !== null && <FixWordForm initial={fixing} onDone={() => setFixing(null)} />}
+      {naming && (
+        <SpeakerNames
+          meeting={meeting}
+          labels={labels}
+          onDone={() => {
+            setNaming(false);
+            void onChanged();
+          }}
+        />
+      )}
       {!ready && (
         <p className="muted">
           {meeting.state === "Transcribing" || meeting.state === "Announced"
@@ -385,22 +516,157 @@ function Transcript({ meeting }: { meeting: Meeting }) {
       )}
       {error && <p className="problem">{error}</p>}
       {ready && data && paragraphs.length === 0 && <p className="muted">No speech was found in this recording.</p>}
-      {paragraphs.map((p, i) => (
-        <p key={i} className="line">
-          <span className="speaker" style={{ color: `hsl(${hue(p.speaker)} 60% var(--speaker-l))` }}>
-            {p.speaker}
-          </span>
-          <span className="at">{clock(p.start)}</span>
-          <span className="text">{p.text}</span>
-        </p>
-      ))}
+      {markProblem && <p className="problem">{markProblem}</p>}
+      <div ref={list}>
+        {marksAt(-1)}
+        {paragraphs.map((p, i) => (
+          <Fragment key={i}>
+          <p data-p={i} className={`line${i === markedIndex ? " marked" : ""}${i === playingIndex ? " playing" : ""}`}>
+            <span className="speaker" style={{ color: `hsl(${hue(p.speaker)} 60% var(--speaker-l))` }}>
+              {speakerName(meeting, p.speaker)}
+            </span>
+            <button
+              className="at"
+              title="Jump here"
+              onClick={() => {
+                setMarked(p.start);
+                onSeek(p.start);
+              }}
+            >
+              {clock(p.start)}
+            </button>
+            <button className="add-mark" title="Write a note here, such as a link" onClick={() => setAdding(adding === i ? null : i)}>
+              + note
+            </button>
+            <span className="text">{p.text}</span>
+          </p>
+          {marksAt(i)}
+          {adding === i && (
+            <MarkForm
+              at={p.start}
+              onCancel={() => setAdding(null)}
+              onSave={async (text) => {
+                if (await saveAll([...meeting.marks, { at: p.start, text }])) setAdding(null);
+              }}
+            />
+          )}
+          </Fragment>
+        ))}
+      </div>
     </section>
+  );
+}
+
+type Mark = Meeting["marks"][number];
+
+/** One of your notes in the transcript, its links clickable. */
+function MarkNote({ mark, onRemove }: { mark: Mark; onRemove: () => void }) {
+  return (
+    <div className="mark-note">
+      <span className="mark-at">{clock(mark.at)}</span>
+      <span className="mark-text">
+        <Linkify text={mark.text} />
+      </span>
+      <button
+        className="icon"
+        aria-label="Delete this note"
+        onClick={() => {
+          if (window.confirm("Delete this note?")) onRemove();
+        }}
+      >
+        ×
+      </button>
+    </div>
+  );
+}
+
+function MarkForm({ at, onSave, onCancel }: { at: number; onSave: (text: string) => Promise<void>; onCancel: () => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="mark-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!text.trim()) return;
+        setBusy(true);
+        void onSave(text.trim()).finally(() => setBusy(false));
+      }}
+    >
+      <span className="mark-at">{clock(at)}</span>
+      <input
+        autoFocus
+        value={text}
+        maxLength={2000}
+        placeholder="A note or a link (github.com/…)"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            onCancel();
+          }
+        }}
+        aria-label="Note"
+      />
+      <button type="submit" className="primary" disabled={busy || !text.trim()}>
+        Add
+      </button>
+    </form>
+  );
+}
+
+/** Names for each speaker label in this meeting; the transcript, summary, note and next summary use them. */
+function SpeakerNames({ meeting, labels, onDone }: { meeting: Meeting; labels: string[]; onDone: () => void }) {
+  const [names, setNames] = useState<Record<string, string>>(() =>
+    Object.fromEntries(labels.map((l) => [l, meeting.speakerNames.find((n) => n.label === l)?.name ?? ""])),
+  );
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      const p = (
+        await nameSpeakers({ sha256: meeting.sha256, names: Object.entries(names).map(([label, name]) => ({ label, name })) })
+      )?.output?.problem;
+      if (p) setProblem(problemText(p));
+      else onDone();
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      className="speaker-names"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      {labels.map((l) => (
+        <label key={l}>
+          <span style={{ color: `hsl(${hue(l)} 60% var(--speaker-l))` }}>{l}</span>
+          <input maxLength={60} placeholder={l} value={names[l] ?? ""} onChange={(e) => setNames({ ...names, [l]: e.target.value })} />
+        </label>
+      ))}
+      <div className="form-actions">
+        <button type="submit" className="primary" disabled={busy}>
+          Save names
+        </button>
+        <span className="muted small">Summarize again for the summary's own wording to use them.</span>
+        {problem && <span className="problem">{problem}</span>}
+      </div>
+    </form>
   );
 }
 
 function Summary({ meeting }: { meeting: Meeting }) {
   const [data, setData] = useState<SummaryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const corrected = useCorrectionsVersion();
   const ready = meeting.state === "Summarized";
 
   // Read again whenever the meeting moves (a new summary replaces the old one).
@@ -414,12 +680,35 @@ function Summary({ meeting }: { meeting: Meeting }) {
     return () => {
       live = false;
     };
-  }, [meeting.sha256, meeting.updatedAt, ready]);
+  }, [meeting.sha256, meeting.updatedAt, ready, corrected]);
+
+  const copy = async (what: string, text: string) => {
+    setCopied((await copyText(text)) ? `Copied ${what}` : "The browser didn't allow copying");
+    window.setTimeout(() => setCopied(null), 2500);
+  };
 
   if (!hasTranscript(meeting.state)) return null;
   return (
     <section className="summary" aria-label="Summary">
-      <h2>Summary</h2>
+      <div className="section-head">
+        <h2>Summary</h2>
+        {ready && data?.ready && (
+          <span className="copy-actions">
+            {copied && <span className="muted small">{copied}</span>}
+            <button className="link small" onClick={() => void copy("the summary", summaryMarkdown(meeting, data))}>
+              Copy summary
+            </button>
+            {data.actionItems.length > 0 && (
+              <button
+                className="link small"
+                onClick={() => void copy("the action items", actionsMarkdown(meeting, data, new Set(meeting.done.map((d) => d.toLowerCase()))))}
+              >
+                Copy action items
+              </button>
+            )}
+          </span>
+        )}
+      </div>
       {meeting.state === "Summarizing" && <p className="muted">Summarizing with the local model… usually under a minute.</p>}
       {meeting.state === "Transcribed" && (
         <p className="muted">Waiting for the model. It starts on its own once the model server answers.</p>
@@ -438,7 +727,7 @@ function Summary({ meeting }: { meeting: Meeting }) {
                 {data.actionItems.map((a, i) => (
                   <li key={i}>
                     <span className="owner" style={{ color: `hsl(${hue(a.owner)} 60% var(--speaker-l))` }}>
-                      {a.owner}
+                      {speakerName(meeting, a.owner)}
                     </span>{" "}
                     {a.task}
                   </li>

@@ -40,6 +40,7 @@ public class OfferChangedNotes(IMachineInstances instances, MeetingCatalog catal
             .GroupBy(n => n.Note.Sha256, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First().Note, StringComparer.Ordinal);
         var projects = view.Projects.ToDictionary(p => p.Key, p => p.Name, StringComparer.Ordinal);
+        var corrector = await catalog.Corrector(CancellationToken).ConfigureAwait(false);
 
         var offered = 0;
         var meetings = view.Meetings.Where(m => WithTranscript.Contains(m.State)).ToList();
@@ -49,8 +50,8 @@ public class OfferChangedNotes(IMachineInstances instances, MeetingCatalog catal
             var source = new NoteSource(
                 m,
                 m.ProjectKey is { } key && projects.TryGetValue(key, out var name) ? name : null,
-                await Read<MeetingSummary>(paths.Summary(m.Sha256)).ConfigureAwait(false),
-                await Read<List<TranscriptLine>>(paths.TranscriptJson(m.Sha256)).ConfigureAwait(false) ?? []
+                corrector.Fix(await Read<MeetingSummary>(paths.Summary(m.Sha256)).ConfigureAwait(false)),
+                corrector.Fix(await Read<List<TranscriptLine>>(paths.TranscriptJson(m.Sha256)).ConfigureAwait(false) ?? [])
             );
             var text = NoteWriter.Render(source, zone);
             var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));

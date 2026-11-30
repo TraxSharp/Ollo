@@ -25,7 +25,7 @@ COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --exclude bin --exclude obj
     ssh "$HOST" "$P bash -c 'set -e; R=~/Ollo; mkdir -p \$R; rm -rf \$R/src.new; mkdir \$R/src.new; tar -xf - -C \$R/src.new; rm -rf \$R/src; mv \$R/src.new \$R/src'"
 printf '%s\n' "TS_TAG=$OLLO_TS_TAG" "TS_HOSTNAME=$OLLO_TS_HOSTNAME" "MODEL=$OLLO_MODEL" \
     "TIMEZONE=$OLLO_TIMEZONE" "THREADS=$OLLO_THREADS" "LIVE_THREADS=$OLLO_LIVE_THREADS" \
-    "LLM_PORT=$OLLO_LLM_PORT" |
+    "LLM_PORT=$OLLO_LLM_PORT" "KEEP_AUDIO=$OLLO_KEEP_AUDIO" |
     ssh "$HOST" "$P bash -c 'umask 077; mkdir -p ~/Ollo/deploy; cat > ~/Ollo/deploy/settings.env'"
 echo "copied the source and settings to $HOST:~podstacks/Ollo"
 [ "${1:-}" = --no-build ] || ssh "$HOST" "$P bash /var/lib/podstacks/Ollo/src/ops/server/build.sh" </dev/null

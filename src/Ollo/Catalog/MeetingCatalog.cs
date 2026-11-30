@@ -57,6 +57,8 @@ public sealed class MeetingCatalog(IDataContextProviderFactory trax)
                     Tags = e.Tags,
                     Notes = e.Notes,
                     Done = e.Done ?? [],
+                    SpeakerNames = e.SpeakerNames ?? [],
+                    Marks = e.Marks ?? [],
                     AutoTagged = e.AutoTagged ?? [],
                     Archived = found && string.Equals(entry.State, nameof(EntryState.Archived), StringComparison.Ordinal),
                 };
@@ -110,7 +112,10 @@ public sealed class MeetingCatalog(IDataContextProviderFactory trax)
                 .Select(d => new { d.State, d.Context })
                 .FirstOrDefaultAsync(ct)
                 .ConfigureAwait(false);
-            return row is null ? null : new MeetingFile(row.State, Parse<MeetingContext>(row.Context).SizeBytes);
+            if (row is null)
+                return null;
+            var meeting = Parse<MeetingContext>(row.Context);
+            return new MeetingFile(row.State, meeting.SizeBytes, meeting.FileName);
         }
     }
 
@@ -144,6 +149,23 @@ public sealed class MeetingCatalog(IDataContextProviderFactory trax)
                 .FirstOrDefaultAsync(ct)
                 .ConfigureAwait(false);
             return row is null ? null : (row.State, Parse<VaultContext>(row.Context));
+        }
+    }
+
+    /// <summary>The correction rules, applied to transcripts and summaries as they're read (none until the page sets some).</summary>
+    public async Task<Summaries.Corrector> Corrector(CancellationToken ct)
+    {
+        var id = MachineInstanceId.For(CorrectionsMachine.MachineId, CorrectionsMachine.Key);
+        var db = await trax.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using (db.ConfigureAwait(false))
+        {
+            var context = await db
+                .SnapshotDrafts.AsNoTracking()
+                .Where(d => d.Machine == CorrectionsMachine.MachineId && d.OwnerKind == SnapshotOwnerKind.System && d.Id == id)
+                .Select(d => d.Context)
+                .FirstOrDefaultAsync(ct)
+                .ConfigureAwait(false);
+            return context is null ? Summaries.Corrector.None : new Summaries.Corrector(Parse<CorrectionsContext>(context).Rules);
         }
     }
 

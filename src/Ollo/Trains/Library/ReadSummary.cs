@@ -5,7 +5,7 @@ using Trax.Core.Junction;
 
 namespace Ollo.Trains.Library;
 
-public class ReadSummary(MeetingPaths paths) : Junction<SummaryInput, SummaryView>
+public class ReadSummary(MeetingPaths paths, Catalog.MeetingCatalog catalog) : Junction<SummaryInput, SummaryView>
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true };
 
@@ -21,7 +21,8 @@ public class ReadSummary(MeetingPaths paths) : Junction<SummaryInput, SummaryVie
         var stream = File.OpenRead(path);
         await using (stream.ConfigureAwait(false))
         {
-            var summary = await JsonSerializer.DeserializeAsync<MeetingSummary>(stream, Json, CancellationToken).ConfigureAwait(false);
+            var corrector = await catalog.Corrector(CancellationToken).ConfigureAwait(false);
+            var summary = corrector.Fix(await JsonSerializer.DeserializeAsync<MeetingSummary>(stream, Json, CancellationToken).ConfigureAwait(false));
             if (summary is null)
                 return NotReady;
             var n = summary.Notes;

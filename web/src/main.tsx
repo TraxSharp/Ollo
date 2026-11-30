@@ -2,6 +2,7 @@ import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { configureTrax } from "./trax/index.g";
 import { App } from "./App";
+import { Logo } from "./Logo";
 import { forgetKey, readKey, saveKey, useKeyForSession } from "./key";
 import "./styles.css";
 
@@ -61,7 +62,9 @@ function KeyGate({ notice, onKey }: { notice: string | null; onKey: (key: string
           if (trimmed.length >= 32) onKey(trimmed);
         }}
       >
-        <h1>Ollo</h1>
+        <h1>
+          <Logo height={34} />
+        </h1>
         <p>
           Paste your <strong>Ollo user key</strong>: the setup printed it, or it's in your password manager as
           "Ollo user key". It stays in this browser only.

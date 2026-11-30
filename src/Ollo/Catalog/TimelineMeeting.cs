@@ -1,3 +1,5 @@
+using Ollo.Machines;
+
 namespace Ollo.Catalog;
 
 public sealed record TimelineMeeting
@@ -32,6 +34,12 @@ public sealed record TimelineMeeting
 
     /// <summary>The action items ticked done, by their text.</summary>
     public IReadOnlyList<string> Done { get; init; } = [];
+
+    /// <summary>The names you gave the transcript's speakers.</summary>
+    public IReadOnlyList<SpeakerName> SpeakerNames { get; init; } = [];
+
+    /// <summary>Your notes at moments in the meeting, in time order.</summary>
+    public IReadOnlyList<Mark> Marks { get; init; } = [];
 
     /// <summary>The tags the summarizer has ever added (a removed one is not added again).</summary>
     public IReadOnlyList<string> AutoTagged { get; init; } = [];

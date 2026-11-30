@@ -46,6 +46,7 @@ services:
       Ollo__TimeZone: ${OLLO_TIMEZONE:-UTC}
       Ollo__ModelUrl: ${OLLO_MODEL_URL:-http://host.docker.internal:1234/v1}
       Ollo__Model: ${OLLO_MODEL:-qwen3.6-35b-a3b}
+      Ollo__KeepAudio: ${OLLO_KEEP_AUDIO:-false}
       HTTP_PROXY: http://egress:3128
       HTTPS_PROXY: http://egress:3128
       NO_PROXY: localhost,127.0.0.1

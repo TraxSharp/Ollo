@@ -13,7 +13,7 @@ public class StartRecording(IMachineInstances instances) : EffectJunction<StartR
             input.SizeBytes,
             input.Sha256,
             input.RecordedAt,
-            youOnLeft: true,
+            youOnLeft: input.Imported != true,
             CancellationToken
         );
 }

@@ -1,0 +1,10 @@
+mutation NameSpeakers($input: NameSpeakersCommandInput!) {
+  dispatch {
+    nameSpeakers(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

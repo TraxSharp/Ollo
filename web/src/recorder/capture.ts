@@ -17,6 +17,11 @@ export interface Capture {
   levels(): Levels;
   /** Stops recording; resolves once the last piece has been handed over. */
   stop(): Promise<void>;
+  /**
+   * Silences your side (the call goes on being recorded). Silence rather than a cut, so the recording's times still
+   * match the clock. Your call app's own mute can't be seen from the browser, so this is a separate switch.
+   */
+  setMuted(muted: boolean): void;
 }
 
 export interface Preview {
@@ -76,6 +81,8 @@ interface Graph {
   ctx: AudioContext;
   streams: MediaStream[];
   merger: ChannelMergerNode;
+  /** Between your microphone and the recording: 1 to record you, 0 when muted. The meter reads before it. */
+  gate: GainNode;
   levels(): Levels;
   close(): Promise<void>;
 }
@@ -93,9 +100,12 @@ async function openGraph(choice: DeviceChoice): Promise<Graph> {
   const streams = [mic, call];
   const ctx = new AudioContext();
   const merger = ctx.createChannelMerger(2);
+  const gate = ctx.createGain();
+  gate.connect(merger, 0, 0);
   const meters = streams.map((stream, side) => {
     const source = ctx.createMediaStreamSource(stream);
-    source.connect(merger, 0, side);
+    if (side === 0) source.connect(gate);
+    else source.connect(merger, 0, side);
     const meter = ctx.createAnalyser();
     meter.fftSize = 1024;
     source.connect(meter);
@@ -114,6 +124,7 @@ async function openGraph(choice: DeviceChoice): Promise<Graph> {
     ctx,
     streams,
     merger,
+    gate,
     levels: () => (closed ? { you: 0, call: 0 } : { you: level(meters[0]), call: level(meters[1]) }),
     async close() {
       if (closed) return;
@@ -194,6 +205,10 @@ export async function startCapture(
   return {
     mime: recorder.mimeType || mime || "audio/ogg",
     levels: graph.levels,
+    setMuted(muted: boolean) {
+      // A short ramp, so muting doesn't click.
+      graph.gate.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.015);
+    },
     async stop() {
       if (ended) return;
       ended = true;

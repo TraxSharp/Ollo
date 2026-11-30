@@ -35,7 +35,7 @@ public static class NoteWriter
         if (source.ProjectName is { } project)
             Property(sb, "project", $"[[{project}]]");
         List(sb, "tags", [Tag, .. m.Tags.Where(t => !string.Equals(t, Tag, StringComparison.OrdinalIgnoreCase))]);
-        List(sb, "speakers", source.Lines.Select(l => l.Speaker).Distinct(StringComparer.Ordinal).ToList());
+        List(sb, "speakers", source.Lines.Select(l => Named(m, l.Speaker)).Distinct(StringComparer.Ordinal).ToList());
         Property(sb, "status", m.Archived ? "Archived" : m.State);
         sb.Append("---\n");
 
@@ -54,7 +54,7 @@ public static class NoteWriter
                 sb.Append(ActionsHeading).Append('\n');
                 var done = new HashSet<string>(m.Done, StringComparer.OrdinalIgnoreCase);
                 foreach (var a in notes.ActionItems)
-                    sb.Append(done.Contains(OneLine(a.Task)) ? "- [x] **" : "- [ ] **").Append(OneLine(a.Owner)).Append("**: ").Append(OneLine(a.Task)).Append('\n');
+                    sb.Append(done.Contains(OneLine(a.Task)) ? "- [x] **" : "- [ ] **").Append(OneLine(Named(m, a.Owner))).Append("**: ").Append(OneLine(a.Task)).Append('\n');
                 sb.Append('\n');
             }
             Bullets(sb, "## Open questions", notes.Questions);
@@ -73,14 +73,24 @@ public static class NoteWriter
     {
         sb.Append("## Transcript\n");
         string? speaker = null;
+        var marks = new Queue<Machines.Mark>(source.Meeting.Marks.OrderBy(m => m.At));
         foreach (var line in source.Lines.Where(l => l.Text.Length > 0))
         {
+            // Your notes at moments sit in the transcript where they were made, as Obsidian callouts.
+            if (marks.Count > 0 && marks.Peek().At <= line.Start)
+            {
+                if (speaker is not null)
+                    sb.Append("\n\n");
+                while (marks.Count > 0 && marks.Peek().At <= line.Start)
+                    Callout(sb, marks.Dequeue());
+                speaker = null;
+            }
             if (!string.Equals(line.Speaker, speaker, StringComparison.Ordinal))
             {
                 if (speaker is not null)
                     sb.Append("\n\n");
                 var t = TimeSpan.FromSeconds(Math.Floor(line.Start));
-                sb.Append(CultureInfo.InvariantCulture, $"**{line.Speaker}** [{(int)t.TotalMinutes}:{t.Seconds:00}] ");
+                sb.Append(CultureInfo.InvariantCulture, $"**{Named(source.Meeting, line.Speaker)}** [{(int)t.TotalMinutes}:{t.Seconds:00}] ");
                 speaker = line.Speaker;
             }
             else
@@ -89,6 +99,20 @@ public static class NoteWriter
             }
             sb.Append(line.Text);
         }
+        if (marks.Count > 0 && speaker is not null)
+            sb.Append("\n\n");
+        while (marks.Count > 0)
+            Callout(sb, marks.Dequeue());
+    }
+
+    /// <summary><c>&gt; [!note] 12:34</c>, then the note's text, each line quoted.</summary>
+    private static void Callout(StringBuilder sb, Machines.Mark mark)
+    {
+        var t = TimeSpan.FromSeconds(Math.Floor(mark.At));
+        sb.Append(CultureInfo.InvariantCulture, $"> [!note] {(int)t.TotalMinutes}:{t.Seconds:00}\n");
+        foreach (var text in mark.Text.Split('\n'))
+            sb.Append("> ").Append(text).Append('\n');
+        sb.Append('\n');
     }
 
     /// <summary><c>2026-11-29 10.24 Kickoff with Client X.md</c>: sorts by date in the folder, readable as a link.</summary>
@@ -117,6 +141,9 @@ public static class NoteWriter
             StringComparer.Ordinal
         );
     }
+
+    /// <summary>A speaker label (or an action item's owner) as you named it.</summary>
+    private static string Named(TimelineMeeting m, string label) => Machines.SpeakerName.For(m.SpeakerNames, label);
 
     public static string Title(TimelineMeeting m) => m.Title ?? Path.GetFileNameWithoutExtension(m.FileName);
 

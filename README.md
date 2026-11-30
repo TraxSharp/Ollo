@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/brand/lockup-on-dark.svg">
-    <img src=".github/brand/lockup.svg" width="360" alt="Meetings">
+    <img src=".github/brand/lockup.svg" width="360" alt="Ollo">
   </picture>
 </h1>
 
@@ -120,7 +120,32 @@ The volume keys don't control a Multi-Output Device, so set the volume in the ca
    summary, decisions, action items as checkboxes, your own notes, and the transcript.
 
 You can also drop audio or video files into `~/Ollo/inbox`: anything ffmpeg reads, such as `.m4a`, `.mp3`,
-`.wav`, `.mp4` or `.mov`. They're picked up within a minute.
+`.wav`, `.mp4` or `.mov`. They're picked up within a minute. On the page, **Import a file** (or dropping a file
+anywhere on it) does the same.
+
+### On the page
+
+- **Name the speakers:** in a meeting's transcript, **Name speakers** turns "Speaker 1" into a name everywhere: the
+  transcript, the action items, the Obsidian note, and the next summary.
+- **Notes at a moment:** while recording, **Note** (or `n`) writes a note at that second, such as a link to the PR
+  someone says they're working on. Afterwards, **+ note** beside any paragraph does the same. Notes show in the
+  transcript with their links clickable (GitHub links shortened to `owner/repo#12`), sit in the Obsidian note as
+  callouts, and are searched, asked about, and given to the summary.
+- **Mute yourself:** while recording, **Mute me** (or `m`) leaves your voice out; the call is still recorded. Your call
+  app's own mute (Discord, Zoom…) can't be seen from the browser, so mute here too.
+- **Fix words:** select wrong words in a transcript and **Fix a word**, or add rules in **Settings → Corrections**
+  ("K 8 S" → "Kubernetes"). They're fixed everywhere you read them, past meetings included, and summaries are told the
+  right spelling. The original transcript is kept, so removing a rule undoes it.
+- **Copy:** **Copy summary** and **Copy action items** put Markdown on the clipboard, ready for chat or email.
+- **Jump to a moment:** click a time in the transcript, or in a search result, to go straight there. With
+  `OLLO_KEEP_AUDIO=true`, **Load the recording** lets you hear it from that point.
+- **Ask:** the Ask tab answers questions across your meetings ("What did we decide about pricing?") with your own
+  model, and links the meetings it used.
+- **Action items:** **Only mine** shows just yours; done items are hidden until you ask for them.
+- **Notifications:** in **Settings**, turn on a browser notification for when a transcript or summary is ready.
+- **Settings** also lists every setting the app is running with, and shows the setup checklist again.
+- **Keyboard:** `/` search, `a` ask, `r` record or stop, `m` mute, `n` note, `j`/`k` next and previous meeting, `1`–`5` the views, `?`
+  all of them.
 
 <table>
   <tr>
@@ -141,7 +166,7 @@ The screenshots show made-up meetings: the voices are macOS's text-to-speech, an
 |---|---|---|
 | A recording in progress | Your browser's storage (IndexedDB), in pieces | Until it's uploaded, then deleted |
 | A file you dropped in `~/Ollo/inbox` | That folder | Until the app has it, then deleted (`OLLO_KEEP_RECORDINGS=1` keeps it in `~/Ollo/sent`) |
-| The recording in the app | The `ollo_data` Docker volume | Until its transcript is written, then deleted (`Ollo__KeepAudio=true` keeps it) |
+| The recording in the app | The `ollo_data` Docker volume | Until its transcript is written, then deleted (`OLLO_KEEP_AUDIO=true` in `.env` keeps it, so the page can play it back) |
 | Transcripts, summaries, the database | `ollo_data` | Until you delete them |
 | Notes | `~/Ollo/notes`, and `ollo_data` | Yours |
 | The two keys | The `ollo_keys` and `ollo_synckey` volumes; the user key also in your browser | Until you rotate them |
@@ -167,7 +192,7 @@ Then clear the site's data for 127.0.0.1:5400 in your browser. **To rotate the k
 | Start it again | `bash ops/docker/local.sh --no-build` (Docker Desktop also restarts it when it starts) |
 | Update | `git pull && bash ops/docker/local.sh` |
 | Logs | Docker Desktop, or `docker logs ollo-app` and `docker logs ollo-sync` |
-| Settings | `.env` in the repository's folder: `OLLO_TIMEZONE`, `OLLO_MODEL_URL`, `OLLO_MODEL`, `OLLO_HOME` (default `~/Ollo`) |
+| Settings | `.env` in the repository's folder: `OLLO_TIMEZONE`, `OLLO_MODEL_URL`, `OLLO_MODEL`, `OLLO_HOME` (default `~/Ollo`), `OLLO_KEEP_AUDIO` (default `false`). The page's **Settings** shows what the app is running with. |
 
 ## Troubleshooting
 

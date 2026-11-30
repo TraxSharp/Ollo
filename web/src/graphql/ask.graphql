@@ -1,0 +1,14 @@
+query Ask($input: AskInput!) {
+  discover {
+    meetings {
+      ask(input: $input) {
+        answer
+        problem
+        sources {
+          sha256
+          title
+        }
+      }
+    }
+  }
+}

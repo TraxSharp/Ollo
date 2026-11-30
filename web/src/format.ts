@@ -8,6 +8,11 @@ export function when(m: Meeting): Date {
   return new Date(m.recordedAt ?? m.announcedAt);
 }
 
+/** A transcript's speaker label (or an action item's owner) as the user named it in this meeting. */
+export function speakerName(m: Pick<Meeting, "speakerNames"> | undefined, label: string): string {
+  return m?.speakerNames.find((n) => n.label === label)?.name ?? label;
+}
+
 export function title(m: Meeting): string {
   return m.title ?? m.fileName.replace(/\.[^.]+$/, "");
 }
@@ -143,6 +148,15 @@ const problems: Record<string, string> = {
   HASH_MISMATCH: "The upload arrived damaged. Retry.",
   NOT_IN_INTAKE: "The app doesn't have the upload. Retry.",
   TRAX_AUTHORIZATION: "The app refused the key. Sign in again.",
+  BAD_SPEAKER: "A speaker's name can be 60 characters at most, without * [ or ].",
+  TOO_MANY_SPEAKERS: "A meeting can have 30 named speakers at most.",
+  BAD_RULE: "A correction's words can be 100 characters at most.",
+  TOO_MANY_RULES: "There can be 200 corrections at most.",
+  BAD_MARK: "A note can be 2,000 characters at most.",
+  TOO_MANY_MARKS: "A meeting can have 200 notes at most.",
+  BAD_QUESTION: "Ask a question of 3 to 500 characters.",
+  NO_MEETINGS: "There are no transcribed meetings to answer from yet.",
+  MODEL_FAILED: "The model server couldn't answer. Try again, or check it's running.",
 };
 
 export function problemText(code: string): string {

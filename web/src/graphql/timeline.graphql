@@ -17,6 +17,15 @@ query Timeline {
           tags
           notes
           archived
+          done
+          speakerNames {
+            label
+            name
+          }
+          marks {
+            at
+            text
+          }
         }
         model
         vault {

@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { archiveProject, createProject, renameProject } from "./trax/index.g";
 import { dropTarget } from "./drag";
+import { Logo } from "./Logo";
 import { hue, problemText, type Meeting, type Project, modelLabel } from "./format";
 
 export type Filter = { project: "all" | "unfiled" | string; tag: string | null; archived: boolean };
@@ -18,9 +19,11 @@ type Props = {
   onFilter: (f: Filter) => void;
   onChanged: () => Promise<void>;
   onSignOut: () => void;
+  onSettings: () => void;
+  onShortcuts: () => void;
 };
 
-export function Sidebar({ meetings, projects, filter, model, toolbar, onFile, onFilter, onChanged, onSignOut }: Props) {
+export function Sidebar({ meetings, projects, filter, model, toolbar, onFile, onFilter, onChanged, onSignOut, onSettings, onShortcuts }: Props) {
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -58,7 +61,9 @@ export function Sidebar({ meetings, projects, filter, model, toolbar, onFile, on
 
   return (
     <nav className="sidebar" aria-label="Filters">
-      <div className="brand">Ollo</div>
+      <div className="brand">
+        <Logo />
+      </div>
       {toolbar && <div className="toolbar">{toolbar}</div>}
 
       <ul className="nav-list">
@@ -172,6 +177,12 @@ export function Sidebar({ meetings, projects, filter, model, toolbar, onFile, on
           <input type="checkbox" checked={filter.archived} onChange={(e) => onFilter({ ...filter, archived: e.target.checked })} />
           Show archived meetings
         </label>
+        <button className="link foot-button" onClick={onSettings}>
+          Settings
+        </button>
+        <button className="link foot-button" onClick={onShortcuts}>
+          Keyboard shortcuts <kbd>?</kbd>
+        </button>
         <a className="foot-link" href="/trax/dashboard" target="_blank" rel="noreferrer">
           Trax console
         </a>

@@ -62,6 +62,7 @@ spec:
         - {name: Ollo__Model, value: "@MODEL@"}
         - {name: Ollo__Threads, value: "@THREADS@"}
         - {name: Ollo__LiveThreads, value: "@LIVE_THREADS@"}
+        - {name: Ollo__KeepAudio, value: "@KEEP_AUDIO@"}
       securityContext:
         runAsUser: 1654
         runAsGroup: 1654

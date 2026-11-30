@@ -24,6 +24,7 @@ public class RunSearch(MeetingCatalog catalog, MeetingPaths paths) : Junction<Se
             return new SearchView { Hits = [], More = false };
         var hits = new List<SearchHitView>();
         var view = await catalog.Timeline(CancellationToken).ConfigureAwait(false);
+        var corrector = await catalog.Corrector(CancellationToken).ConfigureAwait(false);
         foreach (var m in view.Meetings.Where(m => !string.Equals(m.State, "Discarded", StringComparison.Ordinal)))
         {
             void Add(string where, string? value, double? start = null, string? speaker = null)
@@ -33,7 +34,9 @@ public class RunSearch(MeetingCatalog catalog, MeetingPaths paths) : Junction<Se
             }
             Add("title", m.Title ?? m.FileName);
             Add("notes", m.Notes);
-            if (await Stored.Read(paths.Summary(m.Sha256), CancellationToken).ConfigureAwait(false) is { } s)
+            foreach (var mark in m.Marks)
+                Add("mark", mark.Text, mark.At);
+            if (corrector.Fix(await Stored.Read(paths.Summary(m.Sha256), CancellationToken).ConfigureAwait(false)) is { } s)
             {
                 Add("summary", s.Notes.Gist + " " + s.Notes.Summary);
                 foreach (var d in s.Notes.Decisions)
@@ -41,7 +44,7 @@ public class RunSearch(MeetingCatalog catalog, MeetingPaths paths) : Junction<Se
                 foreach (var a in s.Notes.ActionItems)
                     Add("action", $"{a.Owner}: {a.Task}");
             }
-            foreach (var line in await Lines(m.Sha256).ConfigureAwait(false))
+            foreach (var line in corrector.Fix(await Lines(m.Sha256).ConfigureAwait(false)))
                 Add("transcript", line.Text, line.Start, line.Speaker);
             if (hits.Count > Limit)
                 break;

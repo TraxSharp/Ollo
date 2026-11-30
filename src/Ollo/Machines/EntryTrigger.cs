@@ -17,4 +17,10 @@ public enum EntryTrigger
 
     /// <summary>Health: adds the summarizer's topic tags you have not seen before.</summary>
     AutoTag,
+
+    /// <summary>Names the transcript's speakers.</summary>
+    NameSpeakers,
+
+    /// <summary>Sets your notes at moments in the meeting.</summary>
+    SetMarks,
 }

@@ -17,7 +17,8 @@
 //
 //   http://127.0.0.1:5400/trax/graphql     send X-Api-Key with every operation
 //   http://127.0.0.1:5400/trax/dashboard   the operations console (paste the user key)
-//   http://127.0.0.1:5400/                  the Ollo page; its recorder uploads to PUT /recordings/<sha256>
+//   http://127.0.0.1:5400/                  the Ollo page; its recorder uploads to PUT /recordings/<sha256>,
+//                                           and plays kept audio from GET /recordings/<sha256>/audio
 // ---------------------------------------------------------------------------
 
 using Ollo.Audio;
@@ -155,6 +156,7 @@ app.UseTraxApiDashboard(dashboard => dashboard.AllowAnonymousShell());
 
 // The page's recorder uploads here, with the user key, after startRecording (Intake/RecordingUpload.cs).
 app.MapRecordingUpload();
+app.MapRecordingAudio();
 app.MapLiveAudio();
 app.MapNoteFiles();
 

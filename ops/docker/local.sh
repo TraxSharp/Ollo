@@ -18,6 +18,7 @@
 #                       http://host.docker.internal:1234/v1; Ollama: http://host.docker.internal:11434/v1)
 #   OLLO_MODEL      the model's name there (default qwen3.6-35b-a3b)
 #   OLLO_HOME       the folder for the inbox and the Obsidian notes (default ~/Ollo)
+#   OLLO_KEEP_AUDIO true to keep each recording after it is transcribed, so the page can play it (default false)
 # ---------------------------------------------------------------------------
 set -euo pipefail
 cd "$(dirname "$0")/../.."

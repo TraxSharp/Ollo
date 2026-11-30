@@ -36,6 +36,14 @@ public sealed record EntryContext
     [MaxLength(EntryLimits.Done)]
     public string[]? Done { get; init; }
 
+    /// <summary>The names you gave the transcript's speakers ("Speaker 1" is Dana). Absent on older entries.</summary>
+    [MaxLength(EntryLimits.Speakers)]
+    public SpeakerName[]? SpeakerNames { get; init; }
+
+    /// <summary>Your notes at moments in the meeting (a link to what someone said they're working on). Absent on older entries.</summary>
+    [MaxLength(EntryLimits.Marks)]
+    public Mark[]? Marks { get; init; }
+
     /// <summary>Every tag the summarizer ever added, so a tag you removed is not added again.</summary>
     [MaxLength(100)]
     public string[]? AutoTagged { get; init; }

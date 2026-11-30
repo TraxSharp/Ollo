@@ -4,6 +4,9 @@ import { context, stateOf } from "./machine";
 import { isCallDevice, listInputs, preview, savedChoice, saveChoice, supported, type DeviceChoice, type Levels, type Preview } from "./capture";
 import type { Recorder } from "./useRecorder";
 
+/** Fired (by the N shortcut) to open the note field while recording. */
+export const NOTE_EVENT = "ollo:note";
+
 /** The Record button, and while recording the clock, both sides' levels and Stop. */
 export function RecordButton({ recorder }: { recorder: Recorder }) {
   const [choosing, setChoosing] = useState(false);
@@ -82,12 +85,35 @@ function LiveBar({ recorder, live }: { recorder: Recorder; live: Snapshot }) {
   const seconds = Math.max(0, Math.floor((now - started) / 1000));
   const quietCall = !callHeard.current && seconds >= 20;
 
+  // A note at this moment: its time is taken when you start writing it, not when you press Enter.
+  const [noteAt, setNoteAt] = useState<number | null>(null);
+  const [note, setNote] = useState("");
+  const marks = context(live).marks ?? [];
+  const openNote = () => setNoteAt((at) => at ?? Math.max(0, (Date.now() - started) / 1000));
+  useEffect(() => {
+    window.addEventListener(NOTE_EVENT, openNote);
+    return () => window.removeEventListener(NOTE_EVENT, openNote);
+  });
+
   return (
-    <div className="rec rec-live" role="status">
+    <div className={`rec rec-live${recorder.muted ? " muted" : ""}`} role="status">
       <span className="rec-dot on" aria-hidden />
       <span className="rec-clock">{clock(seconds)}</span>
-      <Meter label="You" value={levels.you} />
+      <Meter label={recorder.muted ? "You (muted)" : "You"} value={recorder.muted ? 0 : levels.you} />
       <Meter label="Call" value={levels.call} />
+      <span className="rec-controls">
+        <button
+          className={`rec-mute${recorder.muted ? " on" : ""}`}
+          aria-pressed={recorder.muted}
+          title="Leave your voice out of the recording (M). The call is still recorded."
+          onClick={recorder.toggleMute}
+        >
+          {recorder.muted ? "Unmute" : "Mute me"}
+        </button>
+        <button className="rec-mark-button" title="Write a note at this moment, such as a link (N)" onClick={openNote}>
+          Note{marks.length > 0 && ` · ${marks.length}`}
+        </button>
+      </span>
       <button
         className="rec-stop"
         disabled={stopping}
@@ -98,6 +124,35 @@ function LiveBar({ recorder, live }: { recorder: Recorder; live: Snapshot }) {
       >
         {stopping ? "Saving…" : "Stop"}
       </button>
+      {noteAt !== null && (
+        <form
+          className="rec-mark"
+          onSubmit={(e) => {
+            e.preventDefault();
+            recorder.addMark(noteAt, note);
+            setNote("");
+            setNoteAt(null);
+          }}
+        >
+          <span className="rec-mark-at">{clock(Math.floor(noteAt))}</span>
+          <input
+            autoFocus
+            value={note}
+            maxLength={2000}
+            placeholder="A note or a link, then Enter"
+            onChange={(e) => setNote(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                setNote("");
+                setNoteAt(null);
+              }
+            }}
+            aria-label="Note at this moment"
+          />
+        </form>
+      )}
+      {recorder.muted && <p className="rec-hint quiet">You're muted here: only the call is being recorded.</p>}
       {quietCall && (
         <p className="rec-hint">
           Nothing heard from the call yet. Is your call app's output set to your Multi-Output Device?
@@ -275,6 +330,29 @@ function DeviceDialog({
         </div>
       </form>
     </div>
+  );
+}
+
+/** Picks an audio or video file from disk and sends it like a recording. */
+export function ImportButton({ recorder, onProblem }: { recorder: Recorder; onProblem: (why: string) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <button className="import" title="Transcribe an audio or video file (or drop one on the page)" onClick={() => input.current?.click()}>
+        Import a file
+      </button>
+      <input
+        ref={input}
+        type="file"
+        hidden
+        multiple
+        accept="audio/*,video/*,.m4a,.mp3,.wav,.ogg,.opus,.webm,.flac,.aac,.mp4,.mov"
+        onChange={(e) => {
+          for (const file of e.target.files ?? []) void recorder.importFile(file).catch((why: unknown) => onProblem(String(why instanceof Error ? why.message : why)));
+          e.target.value = "";
+        }}
+      />
+    </>
   );
 }
 

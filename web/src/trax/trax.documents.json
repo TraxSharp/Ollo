@@ -12,6 +12,16 @@
       "text": "mutation ArchiveProject($input: ArchiveProjectInput!) {\n  dispatch {\n    archiveProject(input: $input) {\n      output {\n        key\n        state\n        problem\n      }\n    }\n  }\n}\n"
     },
     {
+      "name": "Ask",
+      "source": "web/src/graphql/ask.graphql",
+      "text": "query Ask($input: AskInput!) {\n  discover {\n    meetings {\n      ask(input: $input) {\n        answer\n        problem\n        sources {\n          sha256\n          title\n        }\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "Corrections",
+      "source": "web/src/graphql/corrections.graphql",
+      "text": "query Corrections {\n  discover {\n    app {\n      corrections {\n        rules {\n          from\n          to\n        }\n      }\n    }\n  }\n}\n"
+    },
+    {
       "name": "CreateProject",
       "source": "web/src/graphql/createProject.graphql",
       "text": "mutation CreateProject($input: CreateProjectInput!) {\n  dispatch {\n    createProject(input: $input) {\n      output {\n        key\n        state\n        problem\n      }\n    }\n  }\n}\n"
@@ -30,6 +40,11 @@
       "name": "EndLive",
       "source": "web/src/graphql/endLive.graphql",
       "text": "mutation EndLive($input: EndLiveInput!) {\n  dispatch {\n    endLive(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "NameSpeakers",
+      "source": "web/src/graphql/nameSpeakers.graphql",
+      "text": "mutation NameSpeakers($input: NameSpeakersCommandInput!) {\n  dispatch {\n    nameSpeakers(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
     },
     {
       "name": "Notes",
@@ -57,6 +72,16 @@
       "text": "mutation RetryMeeting($input: RetryMeetingInput!) {\n  dispatch {\n    retryMeeting(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
     },
     {
+      "name": "SaveCorrections",
+      "source": "web/src/graphql/saveCorrections.graphql",
+      "text": "mutation SaveCorrections($input: SaveCorrectionsCommandInput!) {\n  dispatch {\n    saveCorrections(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "SaveMarks",
+      "source": "web/src/graphql/saveMarks.graphql",
+      "text": "mutation SaveMarks($input: SaveMarksCommandInput!) {\n  dispatch {\n    saveMarks(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
       "name": "Search",
       "source": "web/src/graphql/search.graphql",
       "text": "query Search($input: SearchInput!) {\n  discover {\n    meetings {\n      search(input: $input) {\n        hits {\n          sha256\n          where\n          start\n          speaker\n          snippet\n        }\n        more\n      }\n    }\n  }\n}\n"
@@ -70,6 +95,11 @@
       "name": "SetAutoSync",
       "source": "web/src/graphql/setAutoSync.graphql",
       "text": "mutation SetAutoSync($input: SetAutoSyncInput!) {\n  dispatch {\n    setAutoSync(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "Settings",
+      "source": "web/src/graphql/settings.graphql",
+      "text": "query Settings {\n  discover {\n    app {\n      settings {\n        keepAudio\n        settings {\n          name\n          variable\n          value\n          default\n          changed\n          secret\n          description\n        }\n      }\n    }\n  }\n}\n"
     },
     {
       "name": "StartLive",
@@ -94,7 +124,7 @@
     {
       "name": "Timeline",
       "source": "web/src/graphql/timeline.graphql",
-      "text": "query Timeline {\n  discover {\n    meetings {\n      timeline {\n        meetings {\n          sha256\n          fileName\n          state\n          audioSeconds\n          speakers\n          gist\n          announcedAt\n          updatedAt\n          recordedAt\n          title\n          projectKey\n          tags\n          notes\n          archived\n        }\n        model\n        vault {\n          state\n          remote\n          checkedAt\n          syncedAt\n          requestedAt\n          failedAt\n          changed\n          changedFiles\n          pulled\n          pushed\n          conflicts\n          error\n          autoSync\n          lastAuto\n        }\n        projects {\n          key\n          name\n          archived\n        }\n      }\n    }\n  }\n}\n"
+      "text": "query Timeline {\n  discover {\n    meetings {\n      timeline {\n        meetings {\n          sha256\n          fileName\n          state\n          audioSeconds\n          speakers\n          gist\n          announcedAt\n          updatedAt\n          recordedAt\n          title\n          projectKey\n          tags\n          notes\n          archived\n          done\n          speakerNames {\n            label\n            name\n          }\n          marks {\n            at\n            text\n          }\n        }\n        model\n        vault {\n          state\n          remote\n          checkedAt\n          syncedAt\n          requestedAt\n          failedAt\n          changed\n          changedFiles\n          pulled\n          pushed\n          conflicts\n          error\n          autoSync\n          lastAuto\n        }\n        projects {\n          key\n          name\n          archived\n        }\n      }\n    }\n  }\n}\n"
     },
     {
       "name": "Transcript",

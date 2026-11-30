@@ -9,7 +9,7 @@ using Trax.Effect.Services.ServiceTrain;
 
 namespace Ollo.Trains.Library;
 
-public class ReadTranscript(MeetingPaths paths) : Junction<TranscriptInput, TranscriptView>
+public class ReadTranscript(MeetingPaths paths, Catalog.MeetingCatalog catalog) : Junction<TranscriptInput, TranscriptView>
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -33,10 +33,11 @@ public class ReadTranscript(MeetingPaths paths) : Junction<TranscriptInput, Tran
                 await JsonSerializer
                     .DeserializeAsync<List<TranscriptLine>>(stream, Json, CancellationToken)
                     .ConfigureAwait(false) ?? [];
+            var corrector = await catalog.Corrector(CancellationToken).ConfigureAwait(false);
             return new TranscriptView
             {
                 Ready = true,
-                Lines = lines
+                Lines = corrector.Fix(lines)
                     .Select(l => new TranscriptLineView
                     {
                         Start = l.Start,

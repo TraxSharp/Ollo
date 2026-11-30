@@ -1,0 +1,18 @@
+query Settings {
+  discover {
+    app {
+      settings {
+        keepAudio
+        settings {
+          name
+          variable
+          value
+          default
+          changed
+          secret
+          description
+        }
+      }
+    }
+  }
+}

@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { search as runSearch, setActionDone, type NotesResult, type SearchResult } from "./trax/index.g";
 import { Markdown } from "./markdown";
 import { draggable } from "./drag";
-import { clock, hue, problemText, title, when, type Meeting, type Project } from "./format";
+import { clock, hue, problemText, speakerName, title, when, type Meeting, type Project } from "./format";
 
-export type View = "timeline" | "notes" | "actions" | "tags" | "decisions";
+export type View = "timeline" | "notes" | "actions" | "tags" | "decisions" | "ask" | "settings";
 
 export const VIEWS: [View, string][] = [
   ["timeline", "Timeline"],
@@ -12,6 +12,7 @@ export const VIEWS: [View, string][] = [
   ["actions", "Action items"],
   ["tags", "Tags"],
   ["decisions", "Decisions"],
+  ["ask", "Ask"],
 ];
 
 type Notes = NonNullable<NotesResult>["meetings"][number];
@@ -42,6 +43,28 @@ function ProjectChip({ m, projects }: { m: Meeting; projects: Project[] }) {
       {p.name}
     </span>
   );
+}
+
+/** A switch remembered in this browser. */
+function useRemembered(key: string): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(() => {
+    try {
+      return window.localStorage.getItem(key) === "on";
+    } catch {
+      return false;
+    }
+  });
+  return [
+    on,
+    (next) => {
+      setOn(next);
+      try {
+        window.localStorage.setItem(key, next ? "on" : "off");
+      } catch {
+        // Not remembered.
+      }
+    },
+  ];
 }
 
 function useTick(onChanged: () => Promise<void>) {
@@ -138,7 +161,7 @@ function NoteCard({
                 <label>
                   <input type="checkbox" checked={a.done} onChange={(e) => void onTick(m.sha256, a.task, e.target.checked)} />
                   <span>
-                    <strong style={{ color: `hsl(${hue(a.owner)} 60% var(--speaker-l))` }}>{a.owner}</strong> {a.task}
+                    <strong style={{ color: `hsl(${hue(a.owner)} 60% var(--speaker-l))` }}>{speakerName(m, a.owner)}</strong> {a.task}
                   </span>
                 </label>
               </li>
@@ -154,21 +177,28 @@ function NoteCard({
 export function ActionsView({ meetings, notes, onSelect, onChanged }: Shared) {
   const { tick, problem } = useTick(onChanged);
   const [showDone, setShowDone] = useState(false);
+  const [mine, setMine] = useRemembered("ollo.actions.mine");
   const groups = useMemo(() => {
+    // Grouped by the name you gave the speaker, so one person's items across meetings land together.
     const by = new Map<string, { m: Meeting; task: string; done: boolean }[]>();
     for (const m of meetings)
       for (const a of notes.get(m.sha256)?.actionItems ?? []) {
-        const list = by.get(a.owner) ?? [];
+        if (mine && a.owner !== "You") continue;
+        const owner = a.owner === "You" ? "You" : speakerName(m, a.owner);
+        const list = by.get(owner) ?? [];
         list.push({ m, task: a.task, done: a.done });
-        by.set(a.owner, list);
+        by.set(owner, list);
       }
     return [...by.entries()].sort(([a], [b]) => (a === "You" ? -1 : b === "You" ? 1 : a.localeCompare(b)));
-  }, [meetings, notes]);
+  }, [meetings, notes, mine]);
   const open = groups.reduce((n, [, items]) => n + items.filter((i) => !i.done).length, 0);
   return (
     <>
       <div className="view-bar">
         <span className="muted">{open === 1 ? "1 open" : `${open} open`}</span>
+        <label className="toggle">
+          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Only mine
+        </label>
         <label className="toggle">
           <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show done
         </label>
@@ -276,6 +306,7 @@ export function DecisionsView({ meetings, notes, onSelect }: Shared) {
 const WHERE: Record<string, string> = {
   title: "Title",
   notes: "Your notes",
+  mark: "Your note",
   summary: "Summary",
   decision: "Decision",
   action: "Action item",
@@ -283,7 +314,17 @@ const WHERE: Record<string, string> = {
 };
 
 /** Matches in titles, your notes, summaries, decisions, action items and transcripts, by meeting. */
-export function SearchView({ text, meetings, onSelect }: { text: string; meetings: Meeting[]; onSelect: (sha: string) => void }) {
+export function SearchView({
+  text,
+  meetings,
+  onSelect,
+  onOpenAt,
+}: {
+  text: string;
+  meetings: Meeting[];
+  onSelect: (sha: string) => void;
+  onOpenAt: (sha: string, seconds: number) => void;
+}) {
   const [result, setResult] = useState<SearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -320,8 +361,15 @@ export function SearchView({ text, meetings, onSelect }: { text: string; meeting
               <li key={i}>
                 <span className="where">
                   {WHERE[h.where] ?? h.where}
-                  {h.speaker && ` · ${h.speaker}`}
-                  {h.start != null && ` · ${clock(h.start)}`}
+                  {h.speaker && ` · ${speakerName(m, h.speaker)}`}
+                  {h.start != null && (
+                    <>
+                      {" · "}
+                      <button className="link at-link" title="Open the transcript here" onClick={() => onOpenAt(m.sha256, h.start!)}>
+                        {clock(h.start)}
+                      </button>
+                    </>
+                  )}
                 </span>
                 <Highlight text={h.snippet} match={text} />
               </li>

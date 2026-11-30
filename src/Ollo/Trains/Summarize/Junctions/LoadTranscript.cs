@@ -32,6 +32,16 @@ public class LoadTranscript(MeetingPaths paths, MeetingCatalog catalog, IOptions
         if (!string.IsNullOrWhiteSpace(entry?.Notes))
             about.Append("\nThe recorder's own notes on it: ").Append(entry.Notes.Trim());
 
+        if (entry?.Marks is { Length: > 0 } marks)
+        {
+            about.Append("\nThe recorder's notes at moments in the meeting (use them, and keep any links):");
+            foreach (var m in marks)
+            {
+                var t = TimeSpan.FromSeconds(Math.Floor(m.At));
+                about.Append(CultureInfo.InvariantCulture, $"\n[{(int)t.TotalMinutes}:{t.Seconds:00}] {m.Text.Replace('\n', ' ')}");
+            }
+        }
+
         // No words (a recording of silence) is no parts: AskModel then writes that, without asking the model.
         var used = (await catalog.Timeline(CancellationToken).ConfigureAwait(false))
             .Meetings.SelectMany(m => m.Tags)
@@ -43,6 +53,16 @@ public class LoadTranscript(MeetingPaths paths, MeetingCatalog catalog, IOptions
         if (used.Count > 0)
             about.Append("\nExisting tags: ").AppendJoin(", ", used);
 
+        // Corrected before the model reads them, and the corrected spellings named, so the notes spell them right too.
+        var corrector = await catalog.Corrector(CancellationToken).ConfigureAwait(false);
+        lines = [.. corrector.Fix(lines)];
+        var terms = corrector.Rules.Select(r => r.To).Where(t => t.Length > 0).Distinct(StringComparer.Ordinal).Take(60).ToList();
+        if (terms.Count > 0)
+            about.Append("\nNames and terms spelled this way: ").AppendJoin(", ", terms);
+
+        // Speakers you named are named for the model too, so the action items' owners come back as names.
+        if (entry?.SpeakerNames is { Length: > 0 } names)
+            lines = lines.Select(l => l with { Speaker = Machines.SpeakerName.For(names, l.Speaker) }).ToList();
         var turns = NotesPrompt.Turns(lines);
         return new TranscriptForModel(input.Sha256, about.ToString(), NotesPrompt.Parts(turns, options.Value.SummaryPartChars));
     }

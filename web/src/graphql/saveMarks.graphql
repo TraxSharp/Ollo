@@ -1,0 +1,10 @@
+mutation SaveMarks($input: SaveMarksCommandInput!) {
+  dispatch {
+    saveMarks(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

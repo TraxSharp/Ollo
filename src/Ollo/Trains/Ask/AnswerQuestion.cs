@@ -1,0 +1,103 @@
+using System.Text;
+using System.Text.Json;
+using Ollo.Audio;
+using Ollo.Catalog;
+using Ollo.Machines;
+using Ollo.Summaries;
+using Ollo.Trains.Transcribe;
+using Microsoft.Extensions.Options;
+using Trax.Core.Junction;
+
+namespace Ollo.Trains.Ask;
+
+/// <summary>
+/// Picks the meetings that best match the question's words (the newest ones when none match), writes each as notes
+/// and matching transcript lines within the model's budget, and asks the model, which answers and cites them.
+/// </summary>
+public class AnswerQuestion(MeetingCatalog catalog, MeetingPaths paths, ModelClient model, IOptions<OlloOptions> options)
+    : Junction<AskInput, AskView>
+{
+    private const int MaxMeetings = 8;
+    private const int MaxQuestion = 500;
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        RespectNullableAnnotations = false,
+        RespectRequiredConstructorParameters = false,
+    };
+
+    private static readonly HashSet<string> Usable = new(StringComparer.Ordinal)
+    {
+        nameof(MeetingState.Transcribed), nameof(MeetingState.Summarizing), nameof(MeetingState.Summarized), nameof(MeetingState.SummarizeFailed),
+    };
+
+    private sealed record Candidate(TimelineMeeting Meeting, MeetingSummary? Summary, IReadOnlyList<TranscriptLine> Lines, int Score);
+
+    public override async Task<AskView> Run(AskInput input)
+    {
+        var question = input.Question.Trim();
+        if (question.Length is < 3 or > MaxQuestion || question.Any(char.IsControl))
+            return AskView.Refused("BAD_QUESTION");
+        var link = await catalog.StateOfModelLink(CancellationToken).ConfigureAwait(false);
+        if (link is not (nameof(ModelLinkState.Available) or nameof(ModelLinkState.Busy)))
+            return AskView.Refused("MODEL_UNAVAILABLE");
+
+        var words = QuestionWords.Of(question);
+        var chosen = await Choose(input.ProjectKey, words).ConfigureAwait(false);
+        if (chosen.Count == 0)
+            return AskView.Refused("NO_MEETINGS");
+
+        var budget = options.Value.SummaryPartChars;
+        var context = new StringBuilder();
+        var used = new List<TimelineMeeting>();
+        foreach (var c in chosen)
+        {
+            var excerpt = MeetingExcerpt.Write(used.Count + 1, c.Meeting, c.Summary, c.Lines, words);
+            if (used.Count > 0 && context.Length + excerpt.Length > budget)
+                break;
+            context.Append(excerpt.Length > budget ? excerpt[..budget] : excerpt);
+            used.Add(c.Meeting);
+        }
+
+        try
+        {
+            var answer = await model
+                .Ask<ModelAnswer>(AskPrompt.System, $"Meetings:\n\n{context}\nQuestion: {question}", AskPrompt.Schema, 2048, CancellationToken)
+                .ConfigureAwait(false);
+            var sources = answer.Sources.Where(n => n >= 1 && n <= used.Count).Distinct().Select(n => used[n - 1])
+                .Select(m => new AskSourceView { Sha256 = m.Sha256, Title = m.Title ?? Path.GetFileNameWithoutExtension(m.FileName) })
+                .ToList();
+            return new AskView { Answer = answer.Answer.Trim(), Sources = sources };
+        }
+        catch (Exception e) when (e is HttpRequestException or InvalidDataException or JsonException or TaskCanceledException)
+        {
+            return AskView.Refused("MODEL_FAILED");
+        }
+    }
+
+    private async Task<List<Candidate>> Choose(string? projectKey, IReadOnlyList<string> words)
+    {
+        var view = await catalog.Timeline(CancellationToken).ConfigureAwait(false);
+        var corrector = await catalog.Corrector(CancellationToken).ConfigureAwait(false);
+        var candidates = new List<Candidate>();
+        foreach (var m in view.Meetings.Where(m => Usable.Contains(m.State) && (projectKey is null || string.Equals(m.ProjectKey, projectKey, StringComparison.Ordinal))))
+        {
+            var summary = corrector.Fix(await Stored.Read(paths.Summary(m.Sha256), CancellationToken).ConfigureAwait(false));
+            var lines = corrector.Fix(await Lines(m.Sha256).ConfigureAwait(false));
+            candidates.Add(new Candidate(m, summary, lines, MeetingExcerpt.Score(m, summary, lines, words)));
+        }
+        // Timeline order is newest first, so equal scores (or none) keep the newest meetings.
+        var matching = candidates.Where(c => c.Score > 0).OrderByDescending(c => c.Score).ToList();
+        return (matching.Count > 0 ? matching : candidates).Take(MaxMeetings).ToList();
+    }
+
+    private async Task<IReadOnlyList<TranscriptLine>> Lines(string sha)
+    {
+        var path = paths.TranscriptJson(sha);
+        if (!File.Exists(path))
+            return [];
+        var stream = File.OpenRead(path);
+        await using (stream.ConfigureAwait(false))
+            return await JsonSerializer.DeserializeAsync<List<TranscriptLine>>(stream, Json, CancellationToken).ConfigureAwait(false) ?? [];
+    }
+}
