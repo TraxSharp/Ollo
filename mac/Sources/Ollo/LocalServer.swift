@@ -1,0 +1,161 @@
+import Darwin
+import Foundation
+
+/// The Ollo server, run by the app as its child in "This Mac" mode: the same host as on a server, listening only on
+/// 127.0.0.1. Its two keys come from 1Password (`op read`) and are written to its stdin, never to its command line, its
+/// environment or a file. It is restarted if it stops on its own, and stopped when the app quits.
+@MainActor
+final class LocalServer {
+    struct Failure: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    private var process: Process?
+    private var stopping = false
+    private var restarts: [Date] = []
+    /// Called when the server stopped on its own and couldn't be brought back.
+    var onFailure: ((String) -> Void)?
+
+    var url: URL { Config.localURL }
+    var isRunning: Bool { process?.isRunning == true }
+
+    /// Starts the server with these keys and waits until it answers its health check.
+    func start(userKey: String, syncKey: String) async throws {
+        stopping = false
+        try launch(userKey: userKey, syncKey: syncKey)
+        try await waitUntilHealthy()
+    }
+
+    private func launch(userKey: String, syncKey: String) throws {
+        let exe = Paths.server.appendingPathComponent("Ollo")
+        guard FileManager.default.isExecutableFile(atPath: exe.path) else {
+            throw Failure(message: "This copy of Ollo was built without its server. Build it with mac/build-server.sh, then mac/build.sh.")
+        }
+        Self.stopLeftover()
+        try FileManager.default.createDirectory(at: Paths.data, withIntermediateDirectories: true)
+        guard Self.portIsFree(Config.localPort) else {
+            throw Failure(message: "Port \(Config.localPort) on this Mac is already in use. Quit what uses it, or pick another port: defaults write net.ollo.app LocalPort 5411")
+        }
+
+        let p = Process()
+        p.executableURL = exe
+        p.currentDirectoryURL = Paths.server
+        var args = [
+            "--urls=\(url.absoluteString)",
+            "--contentRoot=\(Paths.server.path)",
+            "--Ollo:KeysFromStdin=true",
+            "--Ollo:DataRoot=\(Paths.data.path)",
+            "--Ollo:SttRoot=\(Paths.stt.path)",
+            "--Ollo:SherpaDir=sherpa",
+            "--Ollo:TimeZone=\(TimeZone.current.identifier)",
+            "--Ollo:Threads=\(Self.performanceCores())",
+        ]
+        if let modelURL = Config.modelURL { args.append("--Ollo:ModelUrl=\(modelURL)") }
+        if let model = Config.model { args.append("--Ollo:Model=\(model)") }
+        p.arguments = args
+        // ffmpeg and ffprobe are found on PATH (ConvertToWav, DecodeWords).
+        p.environment = [
+            "PATH": "\(Paths.stt.appendingPathComponent("ffmpeg").path):/usr/bin:/bin:/usr/sbin:/sbin",
+            "HOME": FileManager.default.homeDirectoryForCurrentUser.path,
+            "TMPDIR": FileManager.default.temporaryDirectory.path,
+            "ASPNETCORE_ENVIRONMENT": "Production",
+            "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+            "DOTNET_NOLOGO": "1",
+        ]
+        let input = Pipe()
+        p.standardInput = input
+        let log = Paths.log("server.log")
+        p.standardOutput = log
+        p.standardError = log
+        p.terminationHandler = { [weak self] proc in
+            let status = proc.terminationStatus
+            Task { @MainActor in self?.ended(status: status, userKey: userKey, syncKey: syncKey) }
+        }
+        try p.run()
+        process = p
+        try? "\(p.processIdentifier)".write(to: Paths.serverPid, atomically: true, encoding: .utf8)
+        let handover = "Sync=\(syncKey)\nUser=\(userKey)\n\n"
+        input.fileHandleForWriting.write(handover.data(using: .utf8)!)
+        try? input.fileHandleForWriting.close()
+    }
+
+    private func waitUntilHealthy() async throws {
+        let health = url.appendingPathComponent("trax/health")
+        let deadline = Date().addingTimeInterval(120) // the first start creates the database
+        while Date() < deadline {
+            guard isRunning else {
+                throw Failure(message: "Ollo's server stopped while starting.\n\n" + Paths.tail("server.log"))
+            }
+            var request = URLRequest(url: health)
+            request.timeoutInterval = 2
+            if let (_, response) = try? await URLSession.shared.data(for: request),
+               (response as? HTTPURLResponse)?.statusCode == 200 { return }
+            try await Task.sleep(for: .milliseconds(400))
+        }
+        throw Failure(message: "Ollo's server didn't answer within two minutes.\n\n" + Paths.tail("server.log"))
+    }
+
+    private func ended(status: Int32, userKey: String, syncKey: String) {
+        process = nil
+        try? FileManager.default.removeItem(at: Paths.serverPid)
+        guard !stopping else { return }
+        restarts = restarts.filter { $0.timeIntervalSinceNow > -300 } + [Date()]
+        guard restarts.count <= 3 else {
+            onFailure?("Ollo's server stopped (exit \(status)) and kept stopping, so it wasn't restarted again.\n\n" + Paths.tail("server.log"))
+            return
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            do { try await start(userKey: userKey, syncKey: syncKey) } catch { onFailure?(error.localizedDescription) }
+        }
+    }
+
+    /// Stops the server: asks it to (SIGTERM, which lets the host finish its work), then insists after 8 seconds.
+    func stop() async {
+        stopping = true
+        guard let p = process, p.isRunning else { return }
+        p.terminate()
+        for _ in 0..<40 where p.isRunning { try? await Task.sleep(for: .milliseconds(200)) }
+        if p.isRunning { kill(p.processIdentifier, SIGKILL) }
+        process = nil
+        try? FileManager.default.removeItem(at: Paths.serverPid)
+    }
+
+    /// A server left running by an earlier copy of the app that didn't get to stop it (a crash, a force quit). Only a
+    /// process that is this app's server is stopped.
+    private static func stopLeftover() {
+        guard let text = try? String(contentsOf: Paths.serverPid, encoding: .utf8), let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+        try? FileManager.default.removeItem(at: Paths.serverPid)
+        var buffer = [UInt8](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+        guard length > 0 else { return }
+        let running = String(decoding: buffer.prefix(Int(length)), as: UTF8.self)
+        let ours = Paths.server.appendingPathComponent("Ollo")
+        guard running == ours.path || running == ours.resolvingSymlinksInPath().path else { return }
+        kill(pid, SIGTERM)
+        for _ in 0..<40 where kill(pid, 0) == 0 { usleep(200_000) }
+        if kill(pid, 0) == 0 { kill(pid, SIGKILL) }
+    }
+
+    private static func portIsFree(_ port: Int) -> Bool {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        var addr = sockaddr_in()
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = in_port_t(UInt16(port).bigEndian)
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+        return withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0 }
+        }
+    }
+
+    /// Transcription threads: the performance cores (the efficiency cores would slow every batch down).
+    private static func performanceCores() -> Int {
+        var n: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        if sysctlbyname("hw.perflevel0.physicalcpu", &n, &size, nil, 0) == 0, n > 0 { return Int(n) }
+        return max(2, ProcessInfo.processInfo.activeProcessorCount / 2)
+    }
+}

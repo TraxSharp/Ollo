@@ -20,6 +20,18 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Ollo"
 cp "$HERE/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$HERE/Resources/MenuBar.svg" "$APP/Contents/Resources/MenuBar.svg"
+# What "This Mac" mode needs: the pins for the speech tools it downloads (the image's models.sha256 and the macOS
+# tools'), the sync script it runs, and the server (mac/build-server.sh, built in Docker).
+cp "$ROOT/ops/docker/models.sha256" "$HERE/Resources/stt-macos.sha256" "$APP/Contents/Resources/"
+cp "$ROOT/ops/mac/ollo-sync.sh" "$APP/Contents/Resources/ollo-sync.sh"
+if [ -x "$OUT/server/Ollo" ]; then
+    cp -R "$OUT/server" "$APP/Contents/Resources/server"
+    # Every Mach-O in it is signed before the app is (ad hoc; the .NET runtime JITs, so not with the hardened runtime).
+    find "$APP/Contents/Resources/server" -type f \( -name '*.dylib' -o -name Ollo -o -name createdump \) -print0 |
+        xargs -0 codesign --force --sign - --timestamp=none
+else
+    echo "note: no mac/build/server, so this app can only connect to a server. Run mac/build-server.sh first." >&2
+fi
 
 # The app icon, from the brand's SVG, drawn inset to the macOS icon grid, then made into an iconset.
 WORK=$(mktemp -d)

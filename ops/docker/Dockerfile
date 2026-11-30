@@ -42,6 +42,17 @@ FROM build AS publish
 COPY --from=web /out/wwwroot src/Ollo/wwwroot
 RUN dotnet publish src/Ollo -c Release --no-restore -o /app -v q
 
+# The Mac app's server (mac/build-server.sh): the same host and page, self-contained for Apple Silicon, restored from
+# packages.mac.lock.json. Only built when asked for (--target mac-server); the server image never runs these stages.
+# The macOS speech tools and models are not here: the app downloads them on first launch and checks every file.
+FROM build AS mac-publish
+COPY --from=web /out/wwwroot src/Ollo/wwwroot
+RUN dotnet restore src/Ollo -p:OlloMac=true --locked-mode -v q \
+    && dotnet publish src/Ollo -c Release -r osx-arm64 --self-contained -p:OlloMac=true --no-restore \
+       -p:DebugType=none -p:SatelliteResourceLanguages=en -o /mac -v q
+FROM scratch AS mac-server
+COPY --from=mac-publish /mac /
+
 FROM ${UBUNTU} AS models
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl bzip2 && rm -rf /var/lib/apt/lists/*

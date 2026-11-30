@@ -7,7 +7,13 @@ const STORAGE = "ollo.userKey";
 declare global {
   interface Window {
     olloApp?: { readonly userKey?: string };
+    webkit?: { messageHandlers?: { ollo?: { postMessage: (message: unknown) => void } } };
   }
+}
+
+/** Tells the Mac app something about the page (whether it is recording); nothing in a browser. */
+export function tellApp(message: { recording: boolean; muted: boolean }): void {
+  if (inApp()) window.webkit?.messageHandlers?.ollo?.postMessage(message);
 }
 
 /** Whether the page is running inside the Ollo Mac app. */

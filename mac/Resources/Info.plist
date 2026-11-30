@@ -13,6 +13,13 @@
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>net.ollo.app.commands</string>
+      <key>CFBundleURLSchemes</key><array><string>ollo</string></array>
+    </dict>
+  </array>
   <key>NSMicrophoneUsageDescription</key><string>Ollo records your meetings: your microphone, and the call through BlackHole.</string>
 </dict>
 </plist>

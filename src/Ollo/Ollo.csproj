@@ -9,6 +9,13 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
   </PropertyGroup>
 
+  <!-- The Mac app's server (mac/build-server.sh): self-contained for Apple Silicon, with its own lock file, so the
+       server image's restore (packages.lock.json) is unchanged and never fetches the macOS runtime. -->
+  <PropertyGroup Condition="'$(OlloMac)' == 'true'">
+    <RuntimeIdentifiers>osx-arm64</RuntimeIdentifiers>
+    <NuGetLockFilePath>packages.mac.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+
   <!-- Versions live in Directory.Packages.props, beside this file. -->
   <ItemGroup>
     <PackageReference Include="Trax.Core" />

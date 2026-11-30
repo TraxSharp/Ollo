@@ -1,36 +1,77 @@
 # Ollo for Mac
 
-The page in a window of its own, and an Ollo item in the menu bar. The browser keeps working as before; use
-either.
+One app: Ollo in a window of its own, an item in the menu bar, and shortcuts from any app. It runs Ollo in one
+of two ways, chosen on first launch and changed in Settings (⌘,):
+
+- **This Mac.** The app runs Ollo's own server, listening only on 127.0.0.1, and transcribes here. Summaries and Ask
+  use your model server (LM Studio, Ollama, llama-server: any OpenAI-compatible API). No server, Tailscale or Docker.
+- **A server.** The app shows the page of Ollo running on another machine on your tailnet ([docs/server.md](../docs/server.md)).
+
+The browser keeps working as before in both: the page is the same.
+
+## Build
 
 ```bash
-bash mac/build.sh             # → mac/build/Ollo.app
-bash mac/build.sh --install   # also copies it to /Applications and opens it
+bash mac/build-server.sh      # the server for "This Mac", built in Docker → mac/build/server (once per change to it)
+bash mac/build.sh --install   # → /Applications/Ollo.app, and opens it
 ```
 
-Needs only the Xcode command line tools. It is signed ad hoc, which is enough on your own Mac.
+The server is built in Docker through the egress proxy, like everything else here; only the Swift app is compiled on
+the Mac (Xcode command line tools). Without mac/build/server, the app can only connect to a server. Signed ad hoc,
+which is enough on your own Mac.
 
-- **The window** shows the page your server serves, so it is always the same version as in the browser. Closing it
-  only hides it: a recording goes on, and the app stays in the menu bar. Links that leave the server open in your
-  browser.
-- **The menu bar item** opens the window or the page in the browser, turns Open at Login on and off, and changes the
-  server.
-- **The user key comes from 1Password, and only from there.** At launch, and on View → Reload (⌘R), the app runs
-  `op read` on "Ollo user key" and hands the key to the page in memory. It is never written to disk: not to the
-  page's storage, not to the Keychain, not to a file. If 1Password says no, the window says so; fix it and press ⌘R.
+## What "This Mac" needs, and where it goes
+
+The app is about 190 MB (the server, self-contained). The speech tools and models are not inside it: the first start
+downloads them, about 700 MB, into `~/Library/Application Support/Ollo/stt`, from the same places the server image
+gets them (sherpa-onnx's GitHub releases; ffmpeg 9.1 from ffmpeg.martin-riedl.de). Every file is checked against a hash
+that ships with the app (`ops/docker/models.sha256`, `mac/Resources/stt-macos.sha256`); the folder is put in place only
+once all of them match, and anything that doesn't is thrown away, never run.
+
+| What | Where |
+|---|---|
+| Meetings (`meetings.db`, transcripts) | `~/Library/Application Support/Ollo/data` |
+| Speech tools and models | `~/Library/Application Support/Ollo/stt` |
+| Logs | `~/Library/Logs/Ollo/server.log`, `sync.log` |
+| Inbox and Obsidian notes | `~/Ollo`, as before |
+
+The notes and inbox sync is the same script as the sync job's (`ops/mac/ollo-sync.sh`), run by the app every 30
+seconds against 127.0.0.1. If the sync job for a server (`net.ollo.sync`) is on, the app offers to turn it off, so
+recordings and notes don't go to both; switching back to a server turns it on again.
+
+## Keys: 1Password only
+
+The app reads "Ollo user key" and "Ollo sync key" with `op read`, and nothing else: no Keychain, no file, no
+cache. The page gets the user key in memory. The server gets both on its stdin when the app starts it, never on its
+command line or in its environment, where another process could read them. View → Reload (⌘R) reads them again.
+
+## Shortcuts and links (Raycast, Alfred, Shortcuts)
+
+| Command | Link |
+|---|---|
+| Show or hide Ollo | `ollo://open` |
+| Record, or stop recording | `ollo://record` |
+| Note at this moment | `ollo://note` |
+| Mute or unmute me | `ollo://mute` |
+| Sync notes now | `ollo://sync` |
+| Search | `ollo://search` |
+| Ask your meetings | `ollo://ask` |
+
+- **Global shortcuts** are set in Settings, and none is set by default, so nothing clashes with Raycast, Alfred or
+  macOS. A shortcut another app already holds is reported in Settings rather than taken. They need no Accessibility
+  permission.
+- **Links** do the same from anything that opens a URL: a Raycast Quicklink (then give it a hotkey in Raycast), a
+  Shortcut, or `open ollo://record` in a script.
+- The menu bar icon turns red while recording, and orange while you're muted, even with the window closed.
 
 ## Settings
 
-The first launch takes the server from the sync job (`ops/mac/install.sh`) if it is installed, or asks for it. None
-of these is a secret:
+Settings (⌘,) has where Ollo runs, the model server and model for "This Mac", the shortcuts, and Open at Login.
+The rest is in defaults, and none of it is a secret:
 
 ```bash
-defaults write net.ollo.app ServerURL https://ollo.<tailnet>.ts.net
-defaults write net.ollo.app UserKeyRef "op://Private/Ollo user key/password"   # default: the sync job's vault
-defaults write net.ollo.app OpPath /opt/homebrew/bin/op                           # if op is somewhere else
+defaults write net.ollo.app LocalPort 5410                                         # "This Mac"
+defaults write net.ollo.app UserKeyRef "op://Private/Ollo user key/password"    # default: the sync job's vault
+defaults write net.ollo.app SyncKeyRef "op://Private/Ollo sync key/password"
+defaults write net.ollo.app OpPath /opt/homebrew/bin/op                            # if op is somewhere else
 ```
-
-## Not yet
-
-The sync job (`ops/mac/ollo-sync.sh`, every 30 s) still does the syncing. It moves into this app next, driven by
-the server's subscriptions in place of polling.

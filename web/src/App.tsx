@@ -16,6 +16,7 @@ import { Cheatsheet } from "./Cheatsheet";
 import { SetupChecklist, setupDismissed, showSetupAgain } from "./Setup";
 import { keyHint, useShortcuts } from "./shortcuts";
 import { notifyChanges, notifyOn } from "./notify";
+import { tellApp } from "./key";
 
 const REFRESH_MS = 4000;
 const AUTH_CODES = new Set(["TRAX_AUTHORIZATION", "AUTH_NOT_AUTHENTICATED", "AUTH_NOT_AUTHORIZED", "UNAUTHENTICATED", "FORBIDDEN"]);
@@ -90,6 +91,9 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
   }, []);
 
   const recorder = useRecorder(() => void refresh());
+  // In the Mac app, its menu bar item shows when a recording is going (and muted), even with the window closed.
+  const recording = !!recorder.live;
+  useEffect(() => tellApp({ recording, muted: recording && recorder.muted }), [recording, recorder.muted]);
   const [panelWidth, setPanelWidth] = usePanelWidth();
 
   useEffect(() => {

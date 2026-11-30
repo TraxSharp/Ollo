@@ -3,19 +3,24 @@ import UniformTypeIdentifiers
 import WebKit
 
 /// The page, served by the Ollo server, in a window of its own. Closing the window only hides it: the page keeps
-/// running (a recording in progress goes on) and the app stays in the menu bar.
+/// running (a recording in progress goes on, and the app's commands still reach it) and the app stays in the menu bar.
 @MainActor
-final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
-    let server: URL
+final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
+    /// The server whose page is shown; nil while a status page is.
+    private(set) var server: URL?
     private(set) var window: NSWindow!
     private var web: WKWebView!
-    private var loading = false
+    private var statusShown = false
+    /// View → Reload: the app reads the key again and calls load(server:userKey:).
+    var onReload: (() -> Void)?
+    /// The page reports whether it is recording (and muted), for the menu bar item.
+    var onRecording: ((Bool, Bool) -> Void)?
 
-    init(server: URL) {
-        self.server = server
+    override init() {
         super.init()
         let config = WKWebViewConfiguration()
         config.mediaTypesRequiringUserActionForPlayback = []
+        config.userContentController.add(WeakHandler(self), name: "ollo")
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -39,9 +44,13 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
 
     func show() {
         NSApp.setActivationPolicy(.regular) // a Dock icon while the window is open, as Tailscale's app does
-        if web.url == nil && !loading { Task { await load() } }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
+    }
+
+    func hide() {
+        window.orderOut(nil)
+        NSApp.setActivationPolicy(.accessory)
     }
 
     var isVisible: Bool { window.isVisible }
@@ -54,31 +63,36 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
 
     // MARK: Loading, with the user key from 1Password
 
-    /// Reads the user key with `op read`, hands it to the page in memory, and (re)loads the page. Also ⌘R, so a key
-    /// rotated in 1Password is picked up without restarting.
-    func load() async {
-        guard !loading else { return }
-        loading = true
-        defer { loading = false }
-        let key: String
-        do {
-            key = try await OnePassword.read(Config.userKeyRef)
-        } catch {
-            showProblem("Ollo couldn't get your user key from 1Password.", detail: error.localizedDescription)
-            return
-        }
-        guard key.count >= 32, key.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
-            showProblem("The user key in 1Password doesn't look right.",
-                        detail: "\(Config.userKeyRef) should be 40 letters and digits.")
-            return
-        }
+    /// Shows the page of `server`, handing it the user key (read by the app with `op read`) in memory.
+    func load(server: URL, userKey: String) {
+        self.server = server
+        statusShown = false
         let scripts = web.configuration.userContentController
         scripts.removeAllUserScripts()
-        scripts.addUserScript(WKUserScript(source: Self.handOver(key), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        scripts.addUserScript(WKUserScript(source: Self.handOver(userKey), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web.load(URLRequest(url: server))
     }
 
-    func reload() { Task { await load() } }
+    func reload() { onReload?() }
+
+    /// Runs one of the app's commands in the page (as its key or button would). Nothing happens if no page is shown.
+    func send(_ command: Command) {
+        guard server != nil, !statusShown else { return }
+        web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('ollo:command', { detail: '\(command.rawValue)' }))")
+    }
+
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any], isServer(message.frameInfo.request.url) else { return }
+        onRecording?(body["recording"] as? Bool ?? false, body["muted"] as? Bool ?? false)
+    }
+
+    /// Checks a user key read from 1Password before it is handed to anything.
+    static func checkKey(_ key: String, ref: String) throws -> String {
+        guard key.count >= 32, key.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
+            throw OnePassword.Failure(message: "The key in 1Password at \(ref) doesn't look right: it should be 40 letters and digits.")
+        }
+        return key
+    }
 
     /// Runs before the page's own scripts. The page (web/src/key.ts) takes the key from window.olloApp instead of
     /// asking for it, and never stores it. As a second guard, whatever the page's version, the key is never written
@@ -98,17 +112,34 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         """
     }
 
-    private func showProblem(_ title: String, detail: String) {
-        let escape = { (s: String) in
-            s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+    /// A page of the app's own: what it is doing (with a progress bar when `progress` is set), or what went wrong.
+    func showStatus(_ title: String, detail: String = "", progress: Double? = nil, problem: Bool = false) {
+        server = nil
+        let json = { (v: String) in String(data: try! JSONEncoder().encode(v), encoding: .utf8)! }
+        if statusShown {
+            web.evaluateJavaScript("update(\(json(title)), \(json(detail)), \(progress.map { String($0) } ?? "null"), \(problem))")
+            return
         }
+        statusShown = true
         let html = """
         <!doctype html><meta charset="utf-8"><style>
         :root { color-scheme: light dark; } body { font: 14px -apple-system; margin: 0; display: grid; place-items: center; height: 100vh; }
-        main { max-width: 520px; padding: 24px; } h1 { font-size: 18px; } pre { white-space: pre-wrap; opacity: .75; font: 12px ui-monospace, monospace; }
-        p.hint { opacity: .75; }
-        </style><main><h1>\(escape(title))</h1><pre>\(escape(detail))</pre>
-        <p class="hint">Fix it, then choose View → Reload (⌘R).</p></main>
+        main { width: min(560px, 90vw); padding: 24px; } h1 { font-size: 18px; font-weight: 600; }
+        pre { white-space: pre-wrap; opacity: .75; font: 12px ui-monospace, monospace; max-height: 50vh; overflow: auto; }
+        progress { width: 100%; } .hint { opacity: .75; } .problem .hint { display: block; } .hint { display: none; }
+        </style><main id="m"><h1 id="t"></h1><progress id="p" max="1"></progress><pre id="d"></pre>
+        <p class="hint">Fix it, then choose View → Reload (⌘R). The log is in ~/Library/Logs/Ollo.</p></main>
+        <script>
+        function update(title, detail, progress, problem) {
+          document.getElementById("t").textContent = title;
+          document.getElementById("d").textContent = detail;
+          const p = document.getElementById("p");
+          p.style.display = progress === null ? "none" : "block";
+          if (progress !== null) p.value = progress;
+          document.getElementById("m").className = problem ? "problem" : "";
+        }
+        update(\(json(title)), \(json(detail)), \(progress.map { String($0) } ?? "null"), \(problem));
+        </script>
         """
         web.loadHTMLString(html, baseURL: nil)
     }
@@ -116,7 +147,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     // MARK: Staying on the server; everything else opens in the browser
 
     private func isServer(_ url: URL?) -> Bool {
-        guard let url, let scheme = url.scheme?.lowercased() else { return false }
+        guard let server, let url, let scheme = url.scheme?.lowercased() else { return false }
         return scheme == server.scheme && url.host?.lowercased() == server.host?.lowercased() && url.port == server.port
     }
 
@@ -149,17 +180,19 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let code = (error as NSError).code
         guard code != NSURLErrorCancelled, code != 102 /* frame load interrupted: a download */ else { return }
-        showProblem("Ollo can't reach \(server.host ?? "the server").",
-                    detail: "\(error.localizedDescription)\n\nIs Tailscale connected?")
+        let host = server?.host ?? "the server"
+        showStatus("Ollo can't reach \(host).",
+                   detail: "\(error.localizedDescription)" + (Config.mode == .remote ? "\n\nIs Tailscale connected?" : ""), problem: true)
     }
 
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { reload() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if server != nil { reload() } }
 
     // MARK: The microphone, for the server's page only
 
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
                  decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
+        guard let server else { return decisionHandler(.deny) }
         let ours = origin.protocol == server.scheme && origin.host.lowercased() == server.host?.lowercased()
             && (origin.port == (server.port ?? 0) || (origin.port == 0 && server.port == nil))
         decisionHandler(ours && type == .microphone ? .grant : .deny)
@@ -219,5 +252,14 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
 
     func downloadDidFinish(_ download: WKDownload) {
         if let url = download.progress.fileURL { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+    }
+}
+
+/// The page's messages, without the content controller keeping the window alive.
+private final class WeakHandler: NSObject, WKScriptMessageHandler {
+    weak var target: (any WKScriptMessageHandler)?
+    init(_ target: any WKScriptMessageHandler) { self.target = target }
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(c, didReceive: message)
     }
 }

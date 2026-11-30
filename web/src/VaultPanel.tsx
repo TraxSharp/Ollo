@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { requestSync, setAutoSync, type TimelineResult } from "./trax/index.g";
 import { ago, problemText } from "./format";
+import { SYNC_EVENT } from "./shortcuts";
 
 type Vault = NonNullable<TimelineResult>["vault"];
 
@@ -76,6 +77,15 @@ export function SyncControl({ vault, onChanged }: { vault: Vault; onChanged: () 
       setBusy(false);
     }
   };
+
+  // The Mac app's Sync now (its menu, a global shortcut or ollo://sync) does what the button does.
+  const syncNow = useRef<() => Promise<void> | void>(sync);
+  syncNow.current = canSync && !busy ? sync : () => {};
+  useEffect(() => {
+    const run = () => void syncNow.current();
+    window.addEventListener(SYNC_EVENT, run);
+    return () => window.removeEventListener(SYNC_EVENT, run);
+  }, []);
 
   return (
     <div className={`split sync ${look.tone}`} ref={box}>

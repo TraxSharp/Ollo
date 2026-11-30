@@ -31,6 +31,15 @@ export function keyHint(id: ShortcutId): string {
   return s ? ` (${s.keys.map((k) => (k.length === 1 ? k.toUpperCase() : k)).join(" / ")})` : "";
 }
 
+/**
+ * Commands from the Mac app (mac/): its global shortcuts, menu bar items and ollo:// links reach the page as an
+ * `ollo:command` event whose detail names one, and run the same action as the key or button. Sync is passed on as
+ * SYNC_EVENT, which the Sync control answers.
+ */
+export const APP_COMMAND = "ollo:command";
+export const SYNC_EVENT = "ollo:sync";
+export type AppCommand = "record" | "mute" | "note" | "search" | "ask" | "sync";
+
 export type ShortcutActions = {
   search: () => void;
   ask: () => void;
@@ -78,7 +87,24 @@ export function useShortcuts(actions: ShortcutActions): void {
       e.preventDefault();
       fn();
     };
+    const onCommand = (e: Event) => {
+      const a = ref.current;
+      const run: Record<AppCommand, () => void> = {
+        record: a.record,
+        mute: a.mute,
+        note: a.note,
+        search: a.search,
+        ask: a.ask,
+        sync: () => window.dispatchEvent(new Event(SYNC_EVENT)),
+      };
+      const id = (e as CustomEvent<unknown>).detail;
+      if (typeof id === "string" && id in run) run[id as AppCommand]();
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener(APP_COMMAND, onCommand);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(APP_COMMAND, onCommand);
+    };
   }, []);
 }

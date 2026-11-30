@@ -1,0 +1,90 @@
+import Foundation
+
+/// The notes and inbox sync (ops/mac/ollo-sync.sh, bundled in the app). With a server, the LaunchAgent
+/// net.ollo.sync runs it every 30 seconds. With Ollo on this Mac, the app runs it instead, against 127.0.0.1, and
+/// the LaunchAgent is turned off so the two never send the same inbox or notes to different servers. The script reads
+/// the sync key with `op read` itself, only on a run that has something to send.
+@MainActor
+final class SyncJob {
+    static let label = "net.ollo.sync"
+    static let plist = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/\(label).plist")
+
+    private var timer: Timer?
+    private var running: Process?
+    private var again = false
+
+    func start() {
+        stop()
+        timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
+            MainActor.assumeIsolated { self.runNow() }
+        }
+        runNow()
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    /// One run now (also after Sync now, so it doesn't wait for the next tick). A run already going is never doubled.
+    func runNow() {
+        guard running == nil else { again = true; return }
+        guard let script = Bundle.main.url(forResource: "ollo-sync", withExtension: "sh") else { return }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/bash")
+        p.arguments = [script.path]
+        p.environment = [
+            "HOME": FileManager.default.homeDirectoryForCurrentUser.path,
+            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin",
+            "OLLO_URL": Config.localURL.appendingPathComponent("trax/graphql").absoluteString,
+            "OLLO_SYNC_KEY_REF": Config.syncKeyRef,
+            "LANG": "en_US.UTF-8",
+        ]
+        let log = Paths.log("sync.log")
+        p.standardOutput = log
+        p.standardError = log
+        p.standardInput = FileHandle.nullDevice
+        p.terminationHandler = { _ in
+            Task { @MainActor in
+                self.running = nil
+                if self.again { self.again = false; self.runNow() }
+            }
+        }
+        running = p
+        do { try p.run() } catch { running = nil }
+    }
+
+    // MARK: The LaunchAgent (the job for a server)
+
+    private static var domain: String { "gui/\(getuid())" }
+
+    /// Whether the LaunchAgent is installed and running right now.
+    static var agentLoaded: Bool {
+        FileManager.default.fileExists(atPath: plist.path) && launchctl(["print", "\(domain)/\(label)"]) == 0
+    }
+
+    /// Turns the LaunchAgent off, and keeps it off across logins (`launchctl disable`). Its files stay.
+    static func disableAgent() {
+        _ = launchctl(["disable", "\(domain)/\(label)"])
+        _ = launchctl(["bootout", "\(domain)/\(label)"])
+    }
+
+    /// Turns it back on, for a server.
+    static func enableAgent() {
+        guard FileManager.default.fileExists(atPath: plist.path) else { return }
+        _ = launchctl(["enable", "\(domain)/\(label)"])
+        _ = launchctl(["bootstrap", domain, plist.path])
+    }
+
+    @discardableResult
+    private static func launchctl(_ args: [String]) -> Int32 {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        p.arguments = args
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return -1 }
+        p.waitUntilExit()
+        return p.terminationStatus
+    }
+}

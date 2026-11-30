@@ -1,25 +1,66 @@
 import AppKit
 
+/// Where Ollo runs: on this Mac (the bundled server, LocalServer) or on a server over Tailscale.
+enum Mode: String {
+    case local, remote
+}
+
 /// The app's settings, in its defaults (net.ollo.app). None of them is a secret: the keys themselves are only ever
 /// read from 1Password (OnePassword.read), and these hold only where to find them.
+///   defaults write net.ollo.app Mode local|remote
 ///   defaults write net.ollo.app ServerURL https://ollo.<tailnet>.ts.net
 ///   defaults write net.ollo.app UserKeyRef "op://Private/Ollo user key/password"
+///   defaults write net.ollo.app SyncKeyRef "op://Private/Ollo sync key/password"
+///   defaults write net.ollo.app LocalPort 5410
+///   defaults write net.ollo.app ModelURL http://localhost:1234/v1     (This Mac: the summaries' model server)
+///   defaults write net.ollo.app Model qwen3.6-35b-a3b
 ///   defaults write net.ollo.app OpPath /opt/homebrew/bin/op
 enum Config {
     private static var defaults: UserDefaults { .standard }
 
     static var opPath: String? { defaults.string(forKey: "OpPath") }
 
-    /// The server, as scheme://host[:port]. Set once; on first launch it is taken from the sync job's LaunchAgent if
-    /// that is installed, or asked for.
+    static var mode: Mode? {
+        get { defaults.string(forKey: "Mode").flatMap(Mode.init(rawValue:)) }
+        set { defaults.set(newValue?.rawValue, forKey: "Mode") }
+    }
+
+    /// The remote server, as scheme://host[:port].
     static var serverURL: URL? {
         get { defaults.string(forKey: "ServerURL").flatMap(origin) }
         set { defaults.set(newValue?.absoluteString, forKey: "ServerURL") }
     }
 
+    static var localPort: Int {
+        let port = defaults.integer(forKey: "LocalPort")
+        return (1024...65535).contains(port) ? port : 5410
+    }
+
+    static var localURL: URL { URL(string: "http://127.0.0.1:\(localPort)")! }
+
+    /// The page's server in the current mode.
+    static var pageURL: URL? { mode == .local ? localURL : serverURL }
+
     static var userKeyRef: String {
-        defaults.string(forKey: "UserKeyRef") ?? syncJobKeyRef()?.replacingOccurrences(of: "Ollo sync key", with: "Ollo user key")
+        defaults.string(forKey: "UserKeyRef")
+            ?? syncJob()?["OLLO_SYNC_KEY_REF"]?.replacingOccurrences(of: "Ollo sync key", with: "Ollo user key")
             ?? "op://Private/Ollo user key/password"
+    }
+
+    static var syncKeyRef: String {
+        defaults.string(forKey: "SyncKeyRef") ?? syncJob()?["OLLO_SYNC_KEY_REF"] ?? "op://Private/Ollo sync key/password"
+    }
+
+    /// This Mac's model server for summaries and Ask (any OpenAI-compatible API: LM Studio, Ollama, llama-server).
+    /// Nil leaves the server's own default (LM Studio on localhost:1234).
+    static var modelURL: String? {
+        get { defaults.string(forKey: "ModelURL").flatMap { $0.isEmpty ? nil : $0 } }
+        set { defaults.set(newValue, forKey: "ModelURL") }
+    }
+
+    static var model: String? {
+        get { defaults.string(forKey: "Model").flatMap { $0.isEmpty ? nil : $0 } }
+        set { defaults.set(newValue, forKey: "Model") }
     }
 
     /// Accepts an https URL, or http only to this Mac, and keeps just its origin.
@@ -36,24 +77,46 @@ enum Config {
         return parts.url
     }
 
-    /// The installed sync job's settings (ops/mac/install.sh writes them), to start from on first launch.
-    private static func syncJob() -> [String: String]? {
+    /// The sync job's settings (ops/mac/install.sh writes them), to start from on first launch.
+    static func syncJob() -> [String: String]? {
         let plist = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/net.ollo.sync.plist")
         guard let dict = NSDictionary(contentsOf: plist) as? [String: Any] else { return nil }
         return dict["EnvironmentVariables"] as? [String: String]
     }
 
-    private static func syncJobKeyRef() -> String? { syncJob()?["OLLO_SYNC_KEY_REF"] }
+    /// The sync job's server, if it is installed.
+    static var syncJobServer: URL? {
+        syncJob()?["OLLO_URL"].flatMap { origin($0.replacingOccurrences(of: "/trax/graphql", with: "")) }
+    }
 
-    /// The server's address: the saved one, else the sync job's, else asked for. Nil if the person cancels.
+    /// First launch: where should Ollo run? Nil if the person quits instead.
     @MainActor
-    static func resolveServer() -> URL? {
-        if let saved = serverURL { return saved }
-        if let fromJob = syncJob()?["OLLO_URL"].flatMap({ origin($0.replacingOccurrences(of: "/trax/graphql", with: "")) }) {
-            serverURL = fromJob
-            return fromJob
+    static func chooseMode() -> Mode? {
+        let alert = NSAlert()
+        alert.messageText = "Where should Ollo run?"
+        let known = serverURL ?? syncJobServer
+        alert.informativeText = """
+        This Mac: transcribes and summarizes here, with your model server (LM Studio, Ollama). The first start \
+        downloads the speech models, about 700 MB.
+
+        A server: uses Ollo running on another machine on your tailnet\(known.map { ", such as \($0.host ?? "")" } ?? "").
+
+        You can change this later in Settings.
+        """
+        alert.addButton(withTitle: "This Mac")
+        alert.addButton(withTitle: "A Server…")
+        alert.addButton(withTitle: "Quit")
+        NSApp.activate()
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            mode = .local
+        case .alertSecondButtonReturn:
+            guard askForServer() != nil else { return nil }
+            mode = .remote
+        default:
+            return nil
         }
-        return askForServer()
+        return mode
     }
 
     @MainActor
@@ -63,7 +126,7 @@ enum Config {
         alert.informativeText = "Its address on your tailnet, such as https://ollo.example.ts.net"
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
         field.placeholderString = "https://ollo.example.ts.net"
-        field.stringValue = serverURL?.absoluteString ?? ""
+        field.stringValue = (serverURL ?? syncJobServer)?.absoluteString ?? ""
         alert.accessoryView = field
         alert.addButton(withTitle: "Connect")
         alert.addButton(withTitle: "Cancel")
