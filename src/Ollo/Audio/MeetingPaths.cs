@@ -26,6 +26,9 @@ public sealed class MeetingPaths(IOptions<OlloOptions> options)
     public string SummaryMarkdown(string sha256) =>
         Path.Combine(_options.DataRoot, "summaries", Checked(sha256) + ".md");
 
+    /// <summary>The meeting's search index: its transcript, decisions and action items as embedding vectors.</summary>
+    public string Index(string sha256) => Path.Combine(_options.DataRoot, "index", Checked(sha256) + ".json");
+
     /// <summary>The Obsidian note the app offers the Mac, named by the hash (the Mac names it by date and title).</summary>
     public string Note(string sha256) => Path.Combine(_options.DataRoot, "notes", Checked(sha256) + ".md");
 

@@ -48,16 +48,24 @@ public static class NoteWriter
         {
             if (notes.Summary.Trim().Length > 0)
                 sb.Append("## Summary\n").Append(notes.Summary.Trim()).Append("\n\n");
-            Bullets(sb, "## Decisions", notes.Decisions);
+            Bullets(sb, "## Decisions", notes.Decisions.Select((d, i) => Decision(d, notes.EvidenceOfDecision(i))).ToList());
             if (notes.ActionItems.Count > 0)
             {
                 sb.Append(ActionsHeading).Append('\n');
                 var done = new HashSet<string>(m.Done, StringComparer.OrdinalIgnoreCase);
+                // A "maybe" item says so beside its owner, so its task text (what a tick is matched by) stays as it is.
                 foreach (var a in notes.ActionItems)
-                    sb.Append(done.Contains(OneLine(a.Task)) ? "- [x] **" : "- [ ] **").Append(OneLine(Named(m, a.Owner))).Append("**: ").Append(OneLine(a.Task)).Append('\n');
+                    sb.Append(done.Contains(OneLine(a.Task)) ? "- [x] **" : "- [ ] **")
+                        .Append(OneLine(Named(m, a.Owner)))
+                        .Append(a.Evidence?.Maybe == true ? " (maybe)" : "")
+                        .Append("**: ")
+                        .Append(OneLine(a.Task))
+                        .Append('\n');
                 sb.Append('\n');
             }
             Bullets(sb, "## Open questions", notes.Questions);
+            if (source.Summary is { } summary)
+                Earlier(sb, summary);
         }
 
         sb.Append(MyNotesHeading).Append('\n').Append(MyNotesHint).Append('\n');
@@ -157,6 +165,30 @@ public static class NoteWriter
             "SummarizeFailed" => "The summary failed; summarize it again from the Ollo page.",
             _ => "Waiting for the summary (the model server).",
         };
+
+    /// <summary>A decision, with where it was made, and "maybe" when the transcript did not clearly back it up.</summary>
+    private static string Decision(string text, Summaries.Evidence? evidence)
+    {
+        var line = OneLine(text);
+        if (evidence?.At is { } at)
+            line += $" [{Clock(at)}]";
+        return evidence?.Maybe == true ? line + " *(maybe)*" : line;
+    }
+
+    /// <summary>What this meeting said about the project's earlier action items, and which earlier decisions it changed.</summary>
+    private static void Earlier(StringBuilder sb, Summaries.MeetingSummary summary)
+    {
+        Bullets(sb, "## Since last time", (summary.FollowUps ?? []).Select(f =>
+            string.Create(CultureInfo.InvariantCulture, $"**{OneLine(f.Owner)}**: {OneLine(f.Task)} — {f.Status.ToLowerInvariant()}{(f.Closed ? ", ticked" : "")} (from {OneLine(f.FromTitle)}, {f.FromDate:yyyy-MM-dd})")).ToList());
+        Bullets(sb, "## Changes earlier decisions", (summary.Reversals ?? []).Select(r =>
+            string.Create(CultureInfo.InvariantCulture, $"{OneLine(r.Decision)} — was: {OneLine(r.Earlier)} ({OneLine(r.EarlierTitle)}, {r.EarlierDate:yyyy-MM-dd})")).ToList());
+    }
+
+    private static string Clock(double seconds)
+    {
+        var t = TimeSpan.FromSeconds(Math.Floor(seconds));
+        return string.Create(CultureInfo.InvariantCulture, $"{(int)t.TotalMinutes}:{t.Seconds:00}");
+    }
 
     private static void Bullets(StringBuilder sb, string heading, IReadOnlyList<string> items)
     {

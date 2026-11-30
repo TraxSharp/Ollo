@@ -21,10 +21,14 @@ public sealed class CorrectionsMachine : Machine<CorrectionsState, CorrectionsTr
     public const string MachineId = "corrections";
     public const int MostRules = 200;
     public const int LongestPhrase = 100;
+    public const int MostDismissed = 300;
 
     public static readonly MachineKey Key = MachineKey.Of("rules");
 
-    private static readonly Reduction KeepRules = Set((CorrectionsContext c) => c.Rules).FromInput((SetCorrectionsInput i) => i.Rules);
+    private static readonly Reduction KeepRules = SetAll(
+        Set((CorrectionsContext c) => c.Rules).FromInput((SetCorrectionsInput i) => i.Rules),
+        Set((CorrectionsContext c) => c.Dismissed).FromInput((SetCorrectionsInput i) => i.Dismissed)
+    );
 
     public static JsonObject ContextFor() => new() { ["rules"] = new JsonArray() };
 

@@ -57,6 +57,8 @@ public class LoadTranscript(MeetingPaths paths, MeetingCatalog catalog, IOptions
         var corrector = await catalog.Corrector(CancellationToken).ConfigureAwait(false);
         lines = [.. corrector.Fix(lines)];
         var terms = corrector.Rules.Select(r => r.To).Where(t => t.Length > 0).Distinct(StringComparer.Ordinal).Take(60).ToList();
+        var projects = (await catalog.Timeline(CancellationToken).ConfigureAwait(false)).Projects.Select(p => p.Name);
+        terms = [.. terms.Concat(projects).Distinct(StringComparer.OrdinalIgnoreCase).Take(80)];
         if (terms.Count > 0)
             about.Append("\nNames and terms spelled this way: ").AppendJoin(", ", terms);
 
@@ -64,6 +66,7 @@ public class LoadTranscript(MeetingPaths paths, MeetingCatalog catalog, IOptions
         if (entry?.SpeakerNames is { Length: > 0 } names)
             lines = lines.Select(l => l with { Speaker = Machines.SpeakerName.For(names, l.Speaker) }).ToList();
         var turns = NotesPrompt.Turns(lines);
-        return new TranscriptForModel(input.Sha256, about.ToString(), NotesPrompt.Parts(turns, options.Value.SummaryPartChars));
+        var parts = NotesPrompt.Parts(turns.Select(t => t.Line).ToList(), options.Value.SummaryPartChars);
+        return new TranscriptForModel(input.Sha256, about.ToString(), parts, turns);
     }
 }

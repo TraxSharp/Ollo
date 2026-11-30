@@ -1,0 +1,21 @@
+query Brief($input: BriefInput!) {
+  discover {
+    meetings {
+      brief(input: $input) {
+        openItems {
+          sha256
+          title
+          date
+          owner
+          text
+        }
+        decisions {
+          sha256
+          title
+          date
+          text
+        }
+      }
+    }
+  }
+}

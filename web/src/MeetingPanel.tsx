@@ -68,6 +68,9 @@ const same = (a: Form, b: Form) =>
 export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, focusAt, keepAudio, onStep, canStep }: Props) {
   const player = useRef<HTMLAudioElement | null>(null);
   const [playingAt, setPlayingAt] = useState<number | null>(null);
+  // A citation in the summary that was clicked: the transcript scrolls there. Nudged by a hair each click, so clicking
+  // the same one again scrolls again.
+  const [cited, setCited] = useState<number | null>(null);
   const seek = (t: number) => {
     const audio = player.current;
     if (!audio) return false;
@@ -269,9 +272,9 @@ export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, 
         )}
       </div>
 
-      <Summary meeting={meeting} />
+      <Summary meeting={meeting} onCite={(t) => setCited((c) => (c === t ? t + 1e-6 : t))} />
       {keepAudio && hasTranscript(meeting.state) && <Player meeting={meeting} player={player} onTime={setPlayingAt} />}
-      <Transcript meeting={meeting} focusAt={focusAt} playingAt={playingAt} onSeek={seek} onChanged={onChanged} />
+      <Transcript meeting={meeting} focusAt={cited ?? focusAt} playingAt={playingAt} onSeek={seek} onChanged={onChanged} />
     </aside>
   );
 }
@@ -674,7 +677,7 @@ function SpeakerNames({ meeting, labels, onDone }: { meeting: Meeting; labels: s
   );
 }
 
-function Summary({ meeting }: { meeting: Meeting }) {
+function Summary({ meeting, onCite }: { meeting: Meeting; onCite: (t: number) => void }) {
   const [data, setData] = useState<SummaryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -731,23 +734,13 @@ function Summary({ meeting }: { meeting: Meeting }) {
         <>
           {data.gist && <p className="gist">{data.gist}</p>}
           {data.summary && <Markdown text={data.summary} />}
-          <List title="Decisions" items={data.decisions} />
-          {data.actionItems.length > 0 && (
-            <>
-              <h3>Action items</h3>
-              <ul className="actions">
-                {data.actionItems.map((a, i) => (
-                  <li key={i}>
-                    <span className="owner" style={{ color: `hsl(${hue(a.owner)} 60% var(--speaker-l))` }}>
-                      {speakerName(meeting, a.owner)}
-                    </span>{" "}
-                    {a.task}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+          <Decisions items={decisionsOf(data).filter((d) => !d.maybe)} onCite={onCite} />
+          <Actions meeting={meeting} items={data.actionItems.filter((a) => !a.maybe)} onCite={onCite} />
           <List title="Open questions" items={data.questions} />
+          <FollowUps items={data.followUps} />
+          <Reversals items={data.reversals} />
+          <Maybe meeting={meeting} data={data} onCite={onCite} />
+          {data.skipped.length > 0 && <p className="muted small">Not checked this time, the decision model didn't answer: {data.skipped.join("; ")}.</p>}
           <p className="muted small">
             {data.model}
             {data.madeAt && ` · ${new Date(data.madeAt).toLocaleString()}`}
@@ -755,6 +748,121 @@ function Summary({ meeting }: { meeting: Meeting }) {
         </>
       )}
     </section>
+  );
+}
+
+type Decision = { text: string; at: number | null; maybe: boolean };
+
+/** The decisions with where they were made; a summary from before citations has only their text. */
+function decisionsOf(data: SummaryResult): Decision[] {
+  return data.decisionNotes.length === data.decisions.length
+    ? data.decisionNotes.map((d) => ({ text: d.text, at: d.at ?? null, maybe: d.maybe }))
+    : data.decisions.map((text) => ({ text, at: null, maybe: false }));
+}
+
+/** Where in the transcript an item comes from: a time that scrolls the transcript there. */
+function Cite({ at, onCite }: { at: number | null | undefined; onCite: (t: number) => void }) {
+  if (at == null) return null;
+  return (
+    <button className="link cite" title="Show where this was said in the transcript" onClick={() => onCite(at)}>
+      {clock(at)}
+    </button>
+  );
+}
+
+function Decisions({ items, onCite, title = "Decisions" }: { items: Decision[]; onCite: (t: number) => void; title?: string }) {
+  if (items.length === 0) return null;
+  return (
+    <>
+      <h3>{title}</h3>
+      <ul>
+        {items.map((d, i) => (
+          <li key={i}>
+            {d.text} <Cite at={d.at} onCite={onCite} />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+type Action = SummaryResult["actionItems"][number];
+
+function Actions({ meeting, items, onCite, title = "Action items" }: { meeting: Meeting; items: readonly Action[]; onCite: (t: number) => void; title?: string }) {
+  if (items.length === 0) return null;
+  return (
+    <>
+      <h3>{title}</h3>
+      <ul className="actions">
+        {items.map((a, i) => (
+          <li key={i}>
+            <span className="owner" style={{ color: `hsl(${hue(a.owner)} 60% var(--speaker-l))` }}>
+              {speakerName(meeting, a.owner)}
+            </span>{" "}
+            {a.task} <Cite at={a.at} onCite={onCite} />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** What the decision model could not find in the transcript the summary cited. Kept, because it can miss a paraphrase. */
+function Maybe({ meeting, data, onCite }: { meeting: Meeting; data: SummaryResult; onCite: (t: number) => void }) {
+  const decisions = decisionsOf(data).filter((d) => d.maybe);
+  const actions = data.actionItems.filter((a) => a.maybe);
+  if (decisions.length === 0 && actions.length === 0) return null;
+  return (
+    <div className="maybe">
+      <p className="muted small">Maybe: the summary has these, but the transcript it cites doesn't clearly say so.</p>
+      <Decisions items={decisions} onCite={onCite} title="Decisions (maybe)" />
+      <Actions meeting={meeting} items={actions} onCite={onCite} title="Action items (maybe)" />
+    </div>
+  );
+}
+
+const statusText: Record<string, string> = { Done: "done", Progressed: "in progress", Blocked: "blocked" };
+
+/** Open action items of the project's earlier meetings that this one talked about. */
+function FollowUps({ items }: { items: SummaryResult["followUps"] }) {
+  if (items.length === 0) return null;
+  return (
+    <>
+      <h3>Since last time</h3>
+      <ul className="follow-ups">
+        {items.map((f, i) => (
+          <li key={i}>
+            <span className={`status ${f.status.toLowerCase()}`}>{statusText[f.status] ?? f.status}</span> <strong>{f.owner}</strong>: {f.task}
+            <span className="muted small">
+              {" "}
+              · from {f.fromTitle}, {new Date(f.fromDate).toLocaleDateString()}
+              {f.closed && " · ticked there"}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** Decisions here that change ones the project made earlier. */
+function Reversals({ items }: { items: SummaryResult["reversals"] }) {
+  if (items.length === 0) return null;
+  return (
+    <>
+      <h3>Changes earlier decisions</h3>
+      <ul className="reversals">
+        {items.map((r, i) => (
+          <li key={i}>
+            {r.decision}
+            <span className="muted small">
+              {" "}
+              · was “{r.earlier}” ({r.earlierTitle}, {new Date(r.earlierDate).toLocaleDateString()})
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

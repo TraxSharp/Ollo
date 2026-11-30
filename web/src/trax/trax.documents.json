@@ -17,9 +17,14 @@
       "text": "query Ask($input: AskInput!) {\n  discover {\n    meetings {\n      ask(input: $input) {\n        answer\n        problem\n        sources {\n          sha256\n          title\n        }\n      }\n    }\n  }\n}\n"
     },
     {
+      "name": "Brief",
+      "source": "web/src/graphql/brief.graphql",
+      "text": "query Brief($input: BriefInput!) {\n  discover {\n    meetings {\n      brief(input: $input) {\n        openItems {\n          sha256\n          title\n          date\n          owner\n          text\n        }\n        decisions {\n          sha256\n          title\n          date\n          text\n        }\n      }\n    }\n  }\n}\n"
+    },
+    {
       "name": "Corrections",
       "source": "web/src/graphql/corrections.graphql",
-      "text": "query Corrections {\n  discover {\n    app {\n      corrections {\n        rules {\n          from\n          to\n        }\n      }\n    }\n  }\n}\n"
+      "text": "query Corrections {\n  discover {\n    app {\n      corrections {\n        rules {\n          from\n          to\n        }\n        suggestions {\n          heard\n          meant\n          line\n          sha256\n          title\n        }\n        dismissed\n      }\n    }\n  }\n}\n"
     },
     {
       "name": "CreateProject",
@@ -49,7 +54,7 @@
     {
       "name": "Notes",
       "source": "web/src/graphql/notes.graphql",
-      "text": "query Notes {\n  discover {\n    meetings {\n      notes {\n        meetings {\n          sha256\n          gist\n          summary\n          decisions\n          actionItems {\n            owner\n            task\n            done\n          }\n          questions\n        }\n      }\n    }\n  }\n}\n"
+      "text": "query Notes {\n  discover {\n    meetings {\n      notes {\n        meetings {\n          sha256\n          gist\n          summary\n          decisions\n          decisionNotes {\n            text\n            at\n            maybe\n          }\n          actionItems {\n            owner\n            task\n            done\n            at\n            maybe\n          }\n          questions\n        }\n      }\n    }\n  }\n}\n"
     },
     {
       "name": "RecordingUploaded",
@@ -119,7 +124,7 @@
     {
       "name": "Summary",
       "source": "web/src/graphql/summary.graphql",
-      "text": "query Summary($input: SummaryInput!) {\n  discover {\n    meetings {\n      summary(input: $input) {\n        ready\n        gist\n        summary\n        decisions\n        actionItems {\n          owner\n          task\n        }\n        questions\n        model\n        madeAt\n      }\n    }\n  }\n}\n"
+      "text": "query Summary($input: SummaryInput!) {\n  discover {\n    meetings {\n      summary(input: $input) {\n        ready\n        gist\n        summary\n        decisions\n        decisionNotes {\n          text\n          at\n          maybe\n        }\n        actionItems {\n          owner\n          task\n          at\n          maybe\n        }\n        questions\n        model\n        madeAt\n        followUps {\n          fromSha256\n          fromTitle\n          fromDate\n          owner\n          task\n          status\n          at\n          closed\n        }\n        reversals {\n          decision\n          earlier\n          earlierSha256\n          earlierTitle\n          earlierDate\n        }\n        skipped\n      }\n    }\n  }\n}\n"
     },
     {
       "name": "Timeline",

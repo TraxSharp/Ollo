@@ -27,6 +27,7 @@
     <PackageVersion Include="Trax.Core" Version="1.72.0" />
     <PackageVersion Include="Trax.Effect.Data.Sqlite" Version="1.72.0" />
     <PackageVersion Include="Trax.Effect.Data" Version="1.72.0" />
+    <PackageVersion Include="Trax.Effect.Decisions.SystemOne" Version="1.72.0" />
     <PackageVersion Include="Trax.Effect.JunctionProvider.Progress" Version="1.72.0" />
     <PackageVersion Include="Trax.Effect.Provider.Parameter" Version="1.72.0" />
     <PackageVersion Include="Trax.Effect" Version="1.72.0" />

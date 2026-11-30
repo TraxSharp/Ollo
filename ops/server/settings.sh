@@ -13,6 +13,8 @@ server_setting OLLO_SERVER "" '^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$|^[A-Za-z0-9._-]
 server_setting OLLO_TS_TAG "" '^tag:[a-z0-9-]+$'
 server_setting OLLO_TS_HOSTNAME ollo '^[a-z0-9-]+$'
 server_setting OLLO_MODEL "" '^[A-Za-z0-9._:/-]+$'
+server_setting OLLO_DECISION_MODEL "" '^$|^[A-Za-z0-9._:/-]+$'
+server_setting OLLO_EMBEDDING_MODEL "" '^$|^[A-Za-z0-9._:/-]+$'
 server_setting OLLO_LLM_PORT 8080 '^[0-9]+$'
 server_setting OLLO_LLM_KEY_FILE "" '^$|^[A-Za-z0-9_./~-]+$'
 server_setting OLLO_TIMEZONE "$(readlink /etc/localtime | sed 's#.*/zoneinfo/##')" '^[A-Za-z0-9_+/-]+$'

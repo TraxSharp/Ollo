@@ -140,6 +140,37 @@ reads it from either field.
 
 <img src="images/decisions.png" width="800" alt="The Decisions view: every decision from every meeting, newest first, each linking back to its meeting.">
 
+The transcript the model reads is numbered by turn (`#12 [3:04] Dana: …`), and each decision and action item comes back
+with the turns it was made in. The page links each one to its place in the transcript.
+
+## Decisions
+
+The notes are checked after they are written, by small trains that each ask one typed question and route on the answer
+with Trax's `Decide`, `Gate` and `Switch`. The questions go to a decision model if one is configured
+(`Ollo:DecisionModel`, such as Nimble), through Trax's System One decider, or else to the chat model. Every answer is
+recorded against its run (`trax.decision`), so a retry replays it, and your edits afterwards are labelled data for
+tuning the bars.
+
+| Train | Asks | Then |
+|---|---|---|
+| `CheckClaim` | Do the cited turns back up this decision or action item? | Below 0.6 it is kept, but listed apart as "maybe". |
+| `CheckMisheard` | Did the speaker mean the suggested name where the transcript has these words? | At 0.6 the correction is offered in Settings, to add or dismiss. |
+| `FollowUpItem` | What does this meeting say about an open action item from the project's last six meetings: done, progressed, blocked, not mentioned? | Done (at 0.75) ticks it in its own meeting; the rest are listed under "Since last time". |
+| `CompareDecisions` | Does this decision reverse one from the project's last ten meetings? | At 0.7 it is listed under "Changes earlier decisions". |
+| `TagLive` | In the last lines of a live transcript, was something decided, a task taken on, a question left open? | At 0.85 the page notes the moment on the recording; from 0.5 it offers to. |
+
+Only meetings filed under the same project are compared. With an embedding model (`Ollo:EmbeddingModel`), each
+meeting also gets an index of its transcript, decisions and action items as vectors (`index/<sha256>.json`): it finds
+where a meeting talks about an earlier item or decision, and Ask uses it to pick meetings and passages by meaning.
+Without one, both go by shared words.
+
+A check the decision model doesn't answer is skipped and named in the summary. It never stops the notes from being
+written. While a summary holds the model, live tagging waits, because the model server has one card and asking would
+swap the summary's model out.
+
+Hotwords (biasing the recognizer toward your terms) were tried and dropped: sherpa-onnx 2.0.3 accepts a hotwords file
+for Parakeet TDT with modified beam search, but on test speech it changed nothing even at a score of 5.
+
 ## Obsidian notes
 
 Each meeting is one Markdown note: front matter (for Obsidian Bases), the gist, the summary, the decisions, the action

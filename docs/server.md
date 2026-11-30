@@ -71,6 +71,13 @@ Fill it in:
 - **`OLLO_MODEL`:** the model, as the model server lists it.
 - **`OLLO_LLM_PORT`:** the model server's port.
 - **`OLLO_LLM_KEY_FILE`:** optional; a file on the server whose first line is the model server's API key.
+- **`OLLO_DECISION_MODEL`:** optional; a decision model on the same server that answers `POST /v1/systemone`,
+  such as Nimble in llama-server (1.0 or later). See [Decisions](design.md#decisions).
+- **`OLLO_EMBEDDING_MODEL`:** optional; an embedding model on the same server, for search by meaning.
+
+With llama-server, one router process can serve all three models: give each a section in a `--models-preset` file
+and start it with `--models-memory-margin` so it unloads whichever ones the next model needs room for. Each section's
+name is the model id that goes in these settings.
 
 `server.env` is gitignored.
 

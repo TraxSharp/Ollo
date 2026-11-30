@@ -147,7 +147,10 @@ function NoteCard({
           <h3>Decisions</h3>
           <ul>
             {n.decisions.map((d, i) => (
-              <li key={i}>{d}</li>
+              <li key={i}>
+                {d}
+                {n.decisionNotes[i]?.maybe && <MaybeTag />}
+              </li>
             ))}
           </ul>
         </>
@@ -162,6 +165,7 @@ function NoteCard({
                   <input type="checkbox" checked={a.done} onChange={(e) => void onTick(m.sha256, a.task, e.target.checked)} />
                   <span>
                     <strong style={{ color: `hsl(${hue(a.owner)} 60% var(--speaker-l))` }}>{speakerName(m, a.owner)}</strong> {a.task}
+                    {a.maybe && <MaybeTag />}
                   </span>
                 </label>
               </li>
@@ -180,13 +184,13 @@ export function ActionsView({ meetings, notes, onSelect, onChanged }: Shared) {
   const [mine, setMine] = useRemembered("ollo.actions.mine");
   const groups = useMemo(() => {
     // Grouped by the name you gave the speaker, so one person's items across meetings land together.
-    const by = new Map<string, { m: Meeting; task: string; done: boolean }[]>();
+    const by = new Map<string, { m: Meeting; task: string; done: boolean; maybe: boolean }[]>();
     for (const m of meetings)
       for (const a of notes.get(m.sha256)?.actionItems ?? []) {
         if (mine && a.owner !== "You") continue;
         const owner = a.owner === "You" ? "You" : speakerName(m, a.owner);
         const list = by.get(owner) ?? [];
-        list.push({ m, task: a.task, done: a.done });
+        list.push({ m, task: a.task, done: a.done, maybe: a.maybe });
         by.set(owner, list);
       }
     return [...by.entries()].sort(([a], [b]) => (a === "You" ? -1 : b === "You" ? 1 : a.localeCompare(b)));
@@ -219,7 +223,10 @@ export function ActionsView({ meetings, notes, onSelect, onChanged }: Shared) {
                   <li key={k} className={i.done ? "done" : ""}>
                     <label>
                       <input type="checkbox" checked={i.done} onChange={(e) => void tick(i.m.sha256, i.task, e.target.checked)} />
-                      <span>{i.task}</span>
+                      <span>
+                        {i.task}
+                        {i.maybe && <MaybeTag />}
+                      </span>
                     </label>
                     <MeetingLink m={i.m} onSelect={onSelect} />
                   </li>
@@ -269,17 +276,27 @@ export function TagsView({ meetings, onPick }: { meetings: Meeting[]; onPick: (t
   );
 }
 
+/** Marks an item the transcript it cites doesn't clearly back up. */
+function MaybeTag() {
+  return (
+    <span className="maybe-tag" title="The summary has this, but the transcript it cites doesn't clearly say so">
+      maybe
+    </span>
+  );
+}
+
 /** Every decision, newest meeting first, grouped by month. */
 export function DecisionsView({ meetings, notes, onSelect }: Shared) {
   const months = useMemo(() => {
-    const out: { label: string; items: { m: Meeting; d: string }[] }[] = [];
+    const out: { label: string; items: { m: Meeting; d: string; maybe: boolean }[] }[] = [];
     for (const m of meetings) {
-      const ds = notes.get(m.sha256)?.decisions ?? [];
+      const n = notes.get(m.sha256);
+      const ds = n?.decisions ?? [];
       if (ds.length === 0) continue;
       const label = when(m).toLocaleDateString(undefined, { month: "long", year: "numeric" });
       let month = out[out.length - 1];
       if (!month || month.label !== label) out.push((month = { label, items: [] }));
-      for (const d of ds) month.items.push({ m, d });
+      ds.forEach((d, i) => month.items.push({ m, d, maybe: n?.decisionNotes[i]?.maybe ?? false }));
     }
     return out;
   }, [meetings, notes]);
@@ -292,7 +309,10 @@ export function DecisionsView({ meetings, notes, onSelect }: Shared) {
           <ul className="decisions">
             {month.items.map((i, k) => (
               <li key={k}>
-                <span className="decision">{i.d}</span>
+                <span className="decision">
+                  {i.d}
+                  {i.maybe && <MaybeTag />}
+                </span>
                 <MeetingLink m={i.m} onSelect={onSelect} />
               </li>
             ))}

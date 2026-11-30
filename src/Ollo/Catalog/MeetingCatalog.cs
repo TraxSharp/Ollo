@@ -153,7 +153,11 @@ public sealed class MeetingCatalog(IDataContextProviderFactory trax)
     }
 
     /// <summary>The correction rules, applied to transcripts and summaries as they're read (none until the page sets some).</summary>
-    public async Task<Summaries.Corrector> Corrector(CancellationToken ct)
+    public async Task<Summaries.Corrector> Corrector(CancellationToken ct) =>
+        new((await Corrections(ct).ConfigureAwait(false)).Rules);
+
+    /// <summary>The corrections machine's context: the rules and the dismissed suggestions (empty until the page sets some).</summary>
+    public async Task<CorrectionsContext> Corrections(CancellationToken ct)
     {
         var id = MachineInstanceId.For(CorrectionsMachine.MachineId, CorrectionsMachine.Key);
         var db = await trax.CreateDbContextAsync(ct).ConfigureAwait(false);
@@ -165,7 +169,7 @@ public sealed class MeetingCatalog(IDataContextProviderFactory trax)
                 .Select(d => d.Context)
                 .FirstOrDefaultAsync(ct)
                 .ConfigureAwait(false);
-            return context is null ? Summaries.Corrector.None : new Summaries.Corrector(Parse<CorrectionsContext>(context).Rules);
+            return context is null ? new CorrectionsContext() : Parse<CorrectionsContext>(context);
         }
     }
 

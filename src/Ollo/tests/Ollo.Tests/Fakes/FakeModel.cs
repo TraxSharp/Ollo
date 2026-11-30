@@ -7,17 +7,34 @@ using System.Text.Json.Nodes;
 namespace Ollo.Tests.Fakes;
 
 /// <summary>
-/// Stands in for LM Studio: lists the model while <see cref="Up"/>, and answers each chat completion with notes in
-/// <c>reasoning_content</c> (where the real one puts a structured answer), or with <see cref="Answer"/> when set.
+/// Stands in for the model server (llama-server's router, or LM Studio): lists the model while <see cref="Up"/>, answers
+/// each chat completion with notes in <c>reasoning_content</c> (where LM Studio puts a structured answer), or with
+/// <see cref="Answer"/> when set; answers <c>/systemone</c> as Nimble would, from <see cref="Decide"/>; and
+/// <c>/embeddings</c> with a vector of each text's words, so texts that share words come out alike.
 /// </summary>
 public sealed class FakeModel : HttpMessageHandler
 {
+    public const string DecisionModel = "nimble-test-1";
+    public const string EmbeddingModel = "embedding-test-1";
+
     public bool Up { get; set; } = true;
 
     /// <summary>Replaces the notes the model answers with (say, something that is not JSON).</summary>
     public string? Answer { get; set; }
 
+    /// <summary>The notes' decisions and action items cite these turns.</summary>
+    public int[] Cites { get; set; } = [1];
+
+    /// <summary>
+    /// Answers one System One question (its id, and the question as sent): a probability for a yes/no, an option for a
+    /// choice. By default every yes/no is 0.9 and every choice its first option, at 0.9.
+    /// </summary>
+    public Func<string, JsonObject, JsonObject>? Decide { get; set; }
+
     public ConcurrentQueue<string> Prompts { get; } = new();
+
+    /// <summary>The states and question ids of every System One request.</summary>
+    public ConcurrentQueue<(string State, string[] Questions)> Decisions { get; } = new();
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -27,17 +44,23 @@ public sealed class FakeModel : HttpMessageHandler
         if (path.EndsWith("/models", StringComparison.Ordinal))
             return Json(new JsonObject { ["data"] = new JsonArray(new JsonObject { ["id"] = "qwen3.6-35b-a3b" }) });
 
-        var body = JsonNode.Parse(await (request.Content?.ReadAsStringAsync(cancellationToken) ?? Task.FromResult("{}")).ConfigureAwait(false));
-        var user = body?["messages"]?[1]?["content"]?.GetValue<string>() ?? "";
+        var body = JsonNode.Parse(await (request.Content?.ReadAsStringAsync(cancellationToken) ?? Task.FromResult("{}")).ConfigureAwait(false))?.AsObject() ?? [];
+        if (path.EndsWith("/systemone", StringComparison.Ordinal))
+            return Json(SystemOne(body));
+        if (path.EndsWith("/embeddings", StringComparison.Ordinal))
+            return Json(Embeddings(body));
+
+        var user = body["messages"]?[1]?["content"]?.GetValue<string>() ?? "";
         Prompts.Enqueue(user);
         var notes = Answer ?? JsonSerializer.Serialize(new
         {
             gist = $"Notes {Prompts.Count}",
             summary = "They talked.",
-            decisions = new[] { "Ship it" },
-            actionItems = new[] { new { owner = "You", task = "Send the notes" } },
+            decisions = new[] { new { text = "Ship it", turns = Cites } },
+            actionItems = new[] { new { owner = "You", task = "Send the notes", turns = Cites } },
             questions = Array.Empty<string>(),
             tags = new[] { "Budget", "q3 roadmap" },
+            misheard = Array.Empty<object>(),
         });
         return Json(new JsonObject
         {
@@ -47,6 +70,48 @@ public sealed class FakeModel : HttpMessageHandler
                 ["message"] = new JsonObject { ["content"] = "", ["reasoning_content"] = notes },
             }),
         });
+    }
+
+    private JsonObject SystemOne(JsonObject body)
+    {
+        var questions = body["questions"]?.AsObject() ?? [];
+        var state = body["state"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : body["state"]?.ToJsonString() ?? "";
+        Decisions.Enqueue((state, questions.Select(q => q.Key).ToArray()));
+        var answers = new JsonObject();
+        foreach (var (key, question) in questions)
+            if (question is JsonObject q)
+                answers[key] = Decide?.Invoke(key, q) ?? Default(q);
+        return new JsonObject { ["model"] = body["model"]?.GetValue<string>(), ["answers"] = answers };
+    }
+
+    private static JsonObject Default(JsonObject question) =>
+        question["type"]?.GetValue<string>() switch
+        {
+            "noul" => new JsonObject { ["type"] = "noul", ["noul"] = 0.9 },
+            "choice" => new JsonObject
+            {
+                ["type"] = "choice",
+                ["choice"] = question["criteria"] is JsonObject options ? options.Select(o => o.Key).FirstOrDefault("") : "",
+                ["confidence"] = 0.9,
+            },
+            _ => new JsonObject { ["type"] = "score", ["score"] = 0, ["confidence"] = 0.9 },
+        };
+
+    /// <summary>A 64-wide bag of words per text (the instruction in front of a query is dropped), at length 1.</summary>
+    private static JsonObject Embeddings(JsonObject body)
+    {
+        var texts = body["input"]?.AsArray().Select(t => t?.GetValue<string>() ?? "").ToList() ?? [];
+        var data = new JsonArray();
+        for (var i = 0; i < texts.Count; i++)
+        {
+            var text = texts[i].Contains("\nQuery: ", StringComparison.Ordinal) ? texts[i][(texts[i].IndexOf("\nQuery: ", StringComparison.Ordinal) + 8)..] : texts[i];
+            var v = new double[64];
+            foreach (var word in text.ToLowerInvariant().Split([' ', '\n', '.', ',', ':', '#', '[', ']'], StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 3))
+                v[(word.Aggregate(17, (h, c) => (h * 31) + c) & int.MaxValue) % 64] += 1;
+            var length = Math.Sqrt(v.Sum(x => x * x));
+            data.Add(new JsonObject { ["index"] = i, ["embedding"] = new JsonArray([.. v.Select(x => (JsonNode)(length == 0 ? 0 : x / length))]) });
+        }
+        return new JsonObject { ["data"] = data };
     }
 
     private static HttpResponseMessage Json(JsonObject body) =>

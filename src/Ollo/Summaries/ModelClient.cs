@@ -114,5 +114,30 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options)
             ?? throw new InvalidDataException("The model's answer was not the notes it was asked for.");
     }
 
+    /// <summary>
+    /// One vector per text from <see cref="OlloOptions.EmbeddingModel"/>, each scaled to length 1, in order. Null when
+    /// no embedding model is configured.
+    /// </summary>
+    public async Task<float[][]?> Embed(IReadOnlyList<string> texts, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(options.Value.EmbeddingModel) || texts.Count == 0)
+            return string.IsNullOrWhiteSpace(options.Value.EmbeddingModel) ? null : [];
+        var body = new JsonObject
+        {
+            ["model"] = options.Value.EmbeddingModel,
+            ["input"] = new JsonArray([.. texts.Select(t => (JsonNode)t)]),
+        };
+        using var request = Request(HttpMethod.Post, "embeddings", JsonContent.Create(body));
+        using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        var answer = await response.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
+        if (answer?["data"] is not JsonArray data || data.Count != texts.Count)
+            throw new InvalidDataException("The embedding model answered with the wrong number of vectors.");
+        return data
+            .OrderBy(d => d?["index"]?.GetValue<int>() ?? 0)
+            .Select(d => Index.Vectors.Unit(d?["embedding"]?.AsArray().Select(v => v?.GetValue<float>() ?? 0F).ToArray() ?? []))
+            .ToArray();
+    }
+
     private Uri Url(string path) => new($"{options.Value.ModelUrl.TrimEnd('/')}/{path}");
 }

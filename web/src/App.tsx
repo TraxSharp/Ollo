@@ -9,7 +9,7 @@ import { ImportButton, NOTE_EVENT, RecordButton, UploadList } from "./recorder/R
 import { useRecorder } from "./recorder/useRecorder";
 import { LivePanel } from "./recorder/LivePanel";
 import { SyncControl } from "./VaultPanel";
-import { usePanelWidth } from "./PanelResizer";
+import { SidebarResizer, usePanelWidth, useSidebarWidth } from "./PanelResizer";
 import { AskView } from "./Ask";
 import { SettingsView } from "./Settings";
 import { Cheatsheet } from "./Cheatsheet";
@@ -91,6 +91,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
 
   const recorder = useRecorder(() => void refresh());
   const [panelWidth, setPanelWidth] = usePanelWidth();
+  const [sidebarWidth, setSidebarWidth] = useSidebarWidth();
 
   useEffect(() => {
     void refresh();
@@ -227,7 +228,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
   return (
     <div
       className={`shell${current ? " has-panel" : ""}${dropping ? " dropping" : ""}`}
-      style={{ "--panel-w": `${panelWidth}px` } as CSSProperties}
+      style={{ "--panel-w": `${panelWidth}px`, "--sidebar-w": `${sidebarWidth}px` } as CSSProperties}
       {...drop}
     >
       <Sidebar
@@ -249,6 +250,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
         onSettings={() => (setSearch(""), pickView("settings"))}
         onShortcuts={() => setHelpOpen(true)}
       />
+      <SidebarResizer width={sidebarWidth} onResize={setSidebarWidth} />
       <main className="main">
         <header className="main-head">
           <div>
@@ -301,7 +303,16 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
         )}
         {setupOpen && data && !searching && view === "timeline" && <SetupChecklist data={data} onClose={() => setSetupOpen(false)} />}
         <UploadList recorder={recorder} />
-        {recorder.liveText && <LivePanel link={recorder.liveText} recording={!!recorder.live} onDismiss={recorder.dismissLive} />}
+        {recorder.liveText && (
+          <LivePanel
+            link={recorder.liveText}
+            recording={!!recorder.live}
+            onDismiss={recorder.dismissLive}
+            recorder={recorder}
+            projects={projects.filter((p) => !p.archived)}
+            project={filter.project !== "all" && filter.project !== "unfiled" ? filter.project : null}
+          />
+        )}
         {data === null ? (
           <p className="empty">{offline ? "Waiting for the app…" : "Loading…"}</p>
         ) : searching ? (

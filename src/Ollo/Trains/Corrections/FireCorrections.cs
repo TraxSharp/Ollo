@@ -9,7 +9,7 @@ namespace Ollo.Trains.Corrections;
 /// Tidies the rules (trimmed; one without words dropped; a phrase given twice keeps its last), starts the corrections
 /// machine if it has never been set, and fires Set. Problems: <c>BAD_RULE</c>, <c>TOO_MANY_RULES</c>.
 /// </summary>
-public class FireCorrections(IMachineInstances instances) : EffectJunction<SaveCorrectionsCommand, MeetingAnswer>
+public class FireCorrections(IMachineInstances instances, Catalog.MeetingCatalog catalog) : EffectJunction<SaveCorrectionsCommand, MeetingAnswer>
 {
     public override async Task<MeetingAnswer> Run(SaveCorrectionsCommand input)
     {
@@ -24,6 +24,12 @@ public class FireCorrections(IMachineInstances instances) : EffectJunction<SaveC
             return MeetingAnswer.Refused("TOO_MANY_RULES");
         if (rules.Any(r => Bad(r.From) || Bad(r.To)))
             return MeetingAnswer.Refused("BAD_RULE");
+        var dismissed = (input.Dismissed ?? (await catalog.Corrections(CancellationToken).ConfigureAwait(false)).Dismissed ?? [])
+            .Select(d => d.Trim())
+            .Where(d => d.Length > 0 && !Bad(d))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .TakeLast(CorrectionsMachine.MostDismissed)
+            .ToArray();
 
         await instances.Start<CorrectionsMachine>(CorrectionsMachine.Key, CorrectionsMachine.ContextFor(), CancellationToken).ConfigureAwait(false);
         return await Advance
@@ -31,7 +37,7 @@ public class FireCorrections(IMachineInstances instances) : EffectJunction<SaveC
                 instances,
                 CorrectionsMachine.Key,
                 nameof(CorrectionsTrigger.Set),
-                Advance.Input(new SetCorrectionsInput { Rules = rules }),
+                Advance.Input(new SetCorrectionsInput { Rules = rules, Dismissed = dismissed }),
                 CancellationToken
             )
             .ConfigureAwait(false);

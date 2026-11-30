@@ -3,7 +3,7 @@ import "../format.g";
 import { sendDocument } from "../client.g";
 
 /** The persisted id of the client document 'Corrections' (web/src/graphql/corrections.graphql), which the host registers from trax.documents.json. */
-export const correctionsDocumentId = "trax_client_Corrections_6aef55f03e349139896f7bba205a1c764931c654a83257bbeec447d218ffcc3fcbc441ab4a89900b";
+export const correctionsDocumentId = "trax_client_Corrections_b337f7b7429ed09e48012f3d870f6e4b01ef029c7accc295aa4f232c40aa6577215b4613acc67f7c";
 
 /** What 'Corrections' answers: the fields it selects. */
 export type CorrectionsResult = {
@@ -11,6 +11,14 @@ export type CorrectionsResult = {
     from: string;
     to: string;
   }>;
+  suggestions: Array<{
+    heard: string;
+    meant: string;
+    line: string;
+    sha256: string;
+    title: string;
+  }>;
+  dismissed: Array<string>;
 };
 
 /** Requires a signed-in caller, holding one of the roles User. The host checks it either way. */

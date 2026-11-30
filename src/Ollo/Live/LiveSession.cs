@@ -15,6 +15,8 @@ public sealed class LiveSession : IDisposable
     private readonly TimeProvider _clock;
     private readonly Side[] _sides;
     private readonly List<LiveLine> _lines = [];
+    private readonly List<LiveFlag> _flags = [];
+    private string? _gist;
 
     internal LiveSession(string id, VadModelConfig vad, TimeProvider clock)
     {
@@ -68,6 +70,47 @@ public sealed class LiveSession : IDisposable
             var line = new LiveLine(_lines.Count, Math.Round(speech.Start, 2, MidpointRounding.AwayFromZero), Math.Round(end, 2, MidpointRounding.AwayFromZero), speech.Speaker, text);
             _lines.Add(line);
         }
+    }
+
+    /// <summary>How many lines the tagger has read (<see cref="LiveTagger"/>).</summary>
+    internal int Tagged { get; set; }
+
+    /// <summary>How many lines the last gist was made from, and when.</summary>
+    internal int GistLines { get; set; }
+
+    internal DateTimeOffset GistAt { get; set; }
+
+    internal int LineCount
+    {
+        get
+        {
+            lock (_gate)
+                return _lines.Count;
+        }
+    }
+
+    /// <summary>Everything flagged so far, and the latest "so far".</summary>
+    public (IReadOnlyList<LiveFlag> Flags, string? Gist) Notes()
+    {
+        lock (_gate)
+            return (_flags.ToList(), _gist);
+    }
+
+    /// <summary>Adds a flag unless one of its kind was flagged within the last minute (one moment, said over several lines).</summary>
+    internal void Flag(string kind, double at, string text, double probability, bool strong)
+    {
+        lock (_gate)
+        {
+            if (_flags.Exists(f => string.Equals(f.Kind, kind, StringComparison.Ordinal) && Math.Abs(f.At - at) < 60))
+                return;
+            _flags.Add(new LiveFlag(_flags.Count, kind, at, text, probability, strong));
+        }
+    }
+
+    internal void SetGist(string gist)
+    {
+        lock (_gate)
+            _gist = gist;
     }
 
     /// <summary>The lines from <paramref name="after"/> on, in the order they were decoded.</summary>

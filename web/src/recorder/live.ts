@@ -23,6 +23,23 @@ export interface LiveLine {
   text: string;
 }
 
+/** A moment the decision model flagged: a decision, a task someone took on, or a question left open. */
+export interface LiveFlag {
+  index: number;
+  kind: "decision" | "action" | "question";
+  at: number;
+  text: string;
+  probability: number;
+  /** Sure enough to note on its own; the others are offered. */
+  strong: boolean;
+}
+
+interface LiveAnswer {
+  lines: LiveLine[];
+  flags?: LiveFlag[];
+  gist?: string | null;
+}
+
 const definition: MachineDefinition<LiveState, LiveTrigger> = {
   id: "live-link",
   version: 1,
@@ -50,6 +67,8 @@ export class LiveLink {
   private readonly queue: LivePiece[] = [];
   private sending: Promise<void> | null = null;
   lines: LiveLine[] = [];
+  flags: LiveFlag[] = [];
+  gist: string | null = null;
 
   constructor(
     readonly id: string,
@@ -131,7 +150,7 @@ export class LiveLink {
         this.fire("Lost", { reason: problem === "NO_SESSION" ? "The app restarted; live text stopped." : `Live text stopped (${problem ?? response.status}).` });
         return;
       }
-      this.take(((await response.json()) as { lines: LiveLine[] }).lines);
+      this.take((await response.json()) as LiveAnswer);
     } catch {
       // A blip: the next piece tries again.
     }
@@ -140,15 +159,20 @@ export class LiveLink {
   private async read(): Promise<boolean> {
     const response = await fetch(`/live/${this.id}/lines?after=${this.lines.length}`, { headers: { "X-Api-Key": sessionKey() ?? "" } });
     if (!response.ok) return false;
-    return this.take(((await response.json()) as { lines: LiveLine[] }).lines);
+    return this.take((await response.json()) as LiveAnswer);
   }
 
-  private take(lines: LiveLine[]): boolean {
-    const fresh = lines.filter((l) => l.index >= this.lines.length);
-    if (fresh.length === 0) return false;
-    this.lines = [...this.lines, ...fresh];
-    this.onChange();
-    return true;
+  /** Takes the new lines, and the flags and "so far" (sent whole each time). True when there were new lines. */
+  private take(answer: LiveAnswer): boolean {
+    const fresh = answer.lines.filter((l) => l.index >= this.lines.length);
+    const flags = answer.flags ?? this.flags;
+    const gist = answer.gist ?? this.gist;
+    const changed = fresh.length > 0 || flags.length !== this.flags.length || gist !== this.gist;
+    this.lines = fresh.length > 0 ? [...this.lines, ...fresh] : this.lines;
+    this.flags = flags;
+    this.gist = gist;
+    if (changed) this.onChange();
+    return fresh.length > 0;
   }
 
   private fire(trigger: LiveTrigger, input?: Record<string, unknown>): void {

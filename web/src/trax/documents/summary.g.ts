@@ -4,7 +4,7 @@ import { sendDocument } from "../client.g";
 import type { SummaryInput } from "../types.g";
 
 /** The persisted id of the client document 'Summary' (web/src/graphql/summary.graphql), which the host registers from trax.documents.json. */
-export const summaryDocumentId = "trax_client_Summary_47250ffdff459ba76987ac73bd4f0144a400f0ffa854ce4c3a574f0744ee4d7d8ac16346264e872a";
+export const summaryDocumentId = "trax_client_Summary_8a073e63c7ca70f20efe3e32d28ed3dbabf8355e419ef078d6d230fff5a54340e0c2177b8fcfc177";
 
 /** What 'Summary' answers: the fields it selects. */
 export type SummaryResult = {
@@ -12,13 +12,38 @@ export type SummaryResult = {
   gist: string | null;
   summary: string | null;
   decisions: Array<string>;
+  decisionNotes: Array<{
+    text: string;
+    at: number | null;
+    maybe: boolean;
+  }>;
   actionItems: Array<{
     owner: string;
     task: string;
+    at: number | null;
+    maybe: boolean;
   }>;
   questions: Array<string>;
   model: string | null;
   madeAt: string | null;
+  followUps: Array<{
+    fromSha256: string;
+    fromTitle: string;
+    fromDate: string;
+    owner: string;
+    task: string;
+    status: string;
+    at: number | null;
+    closed: boolean;
+  }>;
+  reversals: Array<{
+    decision: string;
+    earlier: string;
+    earlierSha256: string;
+    earlierTitle: string;
+    earlierDate: string;
+  }>;
+  skipped: Array<string>;
 };
 
 /** Requires a signed-in caller, holding one of the roles User. The host checks it either way. */

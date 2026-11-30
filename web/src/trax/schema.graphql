@@ -16,6 +16,7 @@ type TraxQueryDiscoverApp {
 
 type TraxQueryDiscoverMeetings {
   ask(input: AskInput!): AskView!
+  brief(input: BriefInput!): BriefView!
   notes: NotesView!
   pendingNotes: PendingNotesView!
   search(input: SearchInput!): SearchView!
@@ -64,12 +65,16 @@ schema {
 type ActionItemView {
   owner: String!
   task: String!
+  at: Float
+  maybe: Boolean!
 }
 
 type ActionView {
   owner: String!
   task: String!
   done: Boolean!
+  at: Float
+  maybe: Boolean!
 }
 
 input AnnounceMeetingInput {
@@ -126,6 +131,23 @@ type AskView {
   problem: String
 }
 
+input BriefInput {
+  projectKey: String!
+}
+
+type BriefItem {
+  sha256: String!
+  title: String!
+  date: DateTime!
+  owner: String
+  text: String!
+}
+
+type BriefView {
+  openItems: [BriefItem!]!
+  decisions: [BriefItem!]!
+}
+
 type CorrectionRule {
   from: String!
   to: String!
@@ -138,6 +160,8 @@ input CorrectionRuleInput {
 
 type CorrectionsView {
   rules: [CorrectionRule!]!
+  suggestions: [SuggestionView!]!
+  dismissed: [String!]!
 }
 
 input CreateProjectInput {
@@ -154,6 +178,12 @@ type CreateProjectResponse {
 "The `DateTime` scalar type represents a date and time with time zone offset information."
 scalar DateTime
 
+
+type DecisionView {
+  text: String!
+  at: Float
+  maybe: Boolean!
+}
 
 input DiscardMeetingInput {
   sha256: String!
@@ -193,6 +223,18 @@ type EndLiveResponse {
   output: MeetingAnswer
 }
 
+type FollowUp {
+  fromSha256: String!
+  fromTitle: String!
+  fromDate: DateTime!
+  owner: String!
+  task: String!
+  status: String!
+  confidence: Float!
+  at: Float
+  closed: Boolean!
+}
+
 "The `Long` scalar type represents a signed 64-bit integer."
 scalar Long
 
@@ -228,6 +270,7 @@ type MeetingNotesView {
   gist: String
   summary: String
   decisions: [String!]!
+  decisionNotes: [DecisionView!]!
   actionItems: [ActionView!]!
   questions: [String!]!
 }
@@ -364,8 +407,18 @@ type RetryMeetingResponse {
   output: MeetingAnswer
 }
 
+type Reversal {
+  decision: String!
+  earlierSha256: String!
+  earlierTitle: String!
+  earlierDate: DateTime!
+  earlier: String!
+  probability: Float!
+}
+
 input SaveCorrectionsCommandInput {
   rules: [CorrectionRuleInput!]!
+  dismissed: [String!]
 }
 
 type SaveCorrectionsResponse {
@@ -480,6 +533,14 @@ type StartRecordingResponse {
   output: MeetingAnswer
 }
 
+type SuggestionView {
+  heard: String!
+  meant: String!
+  line: String!
+  sha256: String!
+  title: String!
+}
+
 input SummarizeMeetingInput {
   sha256: String!
 }
@@ -500,10 +561,14 @@ type SummaryView {
   gist: String
   summary: String
   decisions: [String!]!
+  decisionNotes: [DecisionView!]!
   actionItems: [ActionItemView!]!
   questions: [String!]!
   model: String
   madeAt: DateTime
+  followUps: [FollowUp!]!
+  reversals: [Reversal!]!
+  skipped: [String!]!
 }
 
 input SyncProgressInput {

@@ -17,6 +17,9 @@ public sealed class LiveSessions(MeetingPaths paths, IOptions<OlloOptions> optio
 
     public bool Any => !_open.IsEmpty;
 
+    /// <summary>Every session open now.</summary>
+    public IReadOnlyList<LiveSession> All => _open.Values.ToList();
+
     public LiveSession Open(string id) =>
         _open.GetOrAdd(id, static (key, self) => new LiveSession(key, self.VadConfig(), self.Clock), this);
 

@@ -10,6 +10,9 @@ public sealed record MeetingNotes
 
     public IReadOnlyList<string> Decisions { get; init; } = [];
 
+    /// <summary>Where each decision comes from, in the same order as <see cref="Decisions"/>. Null on older summaries.</summary>
+    public IReadOnlyList<Evidence>? DecisionEvidence { get; init; }
+
     public IReadOnlyList<ActionItem> ActionItems { get; init; } = [];
 
     public IReadOnlyList<string> Questions { get; init; } = [];
@@ -19,4 +22,10 @@ public sealed record MeetingNotes
     /// health train summarizes again once.
     /// </summary>
     public IReadOnlyList<string>? Tags { get; init; }
+
+    /// <summary>Words the summarizer thinks were misheard, before they are checked (see <see cref="MeetingSummary.Suggestions"/>).</summary>
+    public IReadOnlyList<MisheardWords>? Misheard { get; init; }
+
+    /// <summary>The evidence for the decision at <paramref name="i"/>, or null.</summary>
+    public Evidence? EvidenceOfDecision(int i) => DecisionEvidence is { } e && i < e.Count ? e[i] : null;
 }

@@ -12,6 +12,8 @@
 //   Ollo:Keys:User          the user's API key (roles User and Operator)
 //   Ollo:KeysDir            optional: a folder with one file per key (Docker's ollo_keys volume)
 //   Ollo:ModelUrl, :Model   the model server for summaries (default http://localhost:1234/v1, qwen3.6-35b-a3b)
+//   Ollo:DecisionModel      optional: a decision model on that server (/systemone), such as nimble-9b-v3
+//   Ollo:EmbeddingModel     optional: an embedding model on that server (/embeddings), such as qwen3-embedding-0.6b
 //   Ollo:TimeZone           the Mac's time zone, for the Obsidian notes (set by ops/mac/install.sh)
 //   ConnectionStrings:Trax      optional; defaults to SQLite at <DataRoot>/meetings.db
 //
@@ -24,6 +26,7 @@
 using Ollo.Audio;
 using Ollo.Auth;
 using Ollo.Catalog;
+using Ollo.Decisions;
 using Ollo.Intake;
 using Ollo.Live;
 using Ollo.Machines;
@@ -83,7 +86,9 @@ var database =
     ?? $"Data Source={Path.Combine(options.DataRoot, "meetings.db")}";
 builder.Services.AddTrax(trax =>
     trax.AddEffects(effects =>
-            effects.UseSqlite(database).SaveTrainParameters().AddJunctionProgress()
+            // Every decision a train asks (Decisions/) is recorded against its run, in trax.decision: what a retry
+            // replays, and the labelled data the confidence bars are tuned on.
+            effects.UseSqlite(database).AddDecisionRecording().SaveTrainParameters().AddJunctionProgress()
         )
         .AddStateMachines(typeof(MeetingMachine).Assembly)
         .AddMediator(typeof(MeetingMachine).Assembly)
@@ -108,6 +113,8 @@ builder.Services.AddSingleton<AudioHasher>();
 builder.Services.AddSingleton<IToolRunner, ProcessToolRunner>();
 
 builder.Services.AddScoped<MeetingCatalog>();
+builder.Services.AddScoped<Ollo.Index.MeetingIndexer>();
+builder.Services.AddScoped<Ollo.Trains.Summarize.EarlierMeetings>();
 
 // The model server (Summaries/). A long meeting's summary can take minutes.
 builder.Services
@@ -116,10 +123,15 @@ builder.Services
         ModelClient.Handler(services.GetRequiredService<Microsoft.Extensions.Options.IOptions<OlloOptions>>().Value)
     );
 
+// The decider the trains' Decide, Gate and Switch steps ask: Nimble on the model server, or the chat model (Decisions/).
+builder.Services.AddOlloDeciders();
+
 // Live transcription while the page records: sessions in memory, one decoding worker (Live/).
 builder.Services.AddSingleton<LiveSessions>();
 builder.Services.AddSingleton<LiveEngine>();
 builder.Services.AddHostedService(services => services.GetRequiredService<LiveEngine>());
+// Flags moments and keeps a "so far" while the page records (Live/LiveTagger.cs, Trains/Live/Tag and Gist).
+builder.Services.AddHostedService<LiveTagger>();
 
 // The page's documents (web/src/graphql, registered from the client.documents.json trax client writes) run by id.
 // Inline documents still run, logged (shadow mode): the Mac's sync job and the ops scripts send them.
