@@ -3,6 +3,7 @@ import { corrections as readCorrections, saveCorrections, type CorrectionsResult
 import { problemText } from "./format";
 
 type Rule = CorrectionsResult["rules"][number];
+type Suggestion = CorrectionsResult["suggestions"][number];
 
 /** Fired after the rules change, so open transcripts and summaries read again. */
 export const CORRECTED_EVENT = "ollo:corrected";
@@ -18,8 +19,8 @@ export function useCorrectionsVersion(): number {
   return version;
 }
 
-async function save(rules: Rule[]): Promise<string | null> {
-  const problem = (await saveCorrections({ rules }))?.output?.problem;
+async function save(rules: Rule[], dismissed?: string[]): Promise<string | null> {
+  const problem = (await saveCorrections({ rules, dismissed }))?.output?.problem;
   if (problem) return problemText(problem);
   window.dispatchEvent(new Event(CORRECTED_EVENT));
   return null;
@@ -34,24 +35,33 @@ export async function addCorrection(from: string, to: string): Promise<string | 
 /** The rules, in Settings: each one's words and what they become, with add and remove. */
 export function CorrectionsEditor() {
   const [rules, setRules] = useState<Rule[] | null>(null);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [dismissed, setDismissed] = useState<string[]>([]);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  const read = () =>
     readCorrections()
-      .then((r) => setRules(r?.rules ?? []))
+      .then((r) => {
+        setRules(r?.rules ?? []);
+        setSuggestions(r?.suggestions ?? []);
+        setDismissed(r?.dismissed ?? []);
+      })
       .catch((e: unknown) => setProblem(e instanceof Error ? e.message : String(e)));
+
+  useEffect(() => {
+    void read();
   }, []);
 
-  const change = async (next: Rule[]) => {
+  const change = async (next: Rule[], nextDismissed?: string[]) => {
     setBusy(true);
     setProblem(null);
     try {
-      const p = await save(next);
+      const p = await save(next, nextDismissed);
       if (p) setProblem(p);
-      else setRules(next);
+      else await read();
       return !p;
     } catch (e) {
       setProblem(e instanceof Error ? e.message : String(e));
@@ -67,8 +77,32 @@ export function CorrectionsEditor() {
         Words the transcription gets wrong, and what they should say. They're fixed everywhere you read them (transcripts,
         summaries, search, Ask and the Obsidian notes), in past meetings too, and new summaries are told the right spelling.
         The original transcript is kept, so removing a rule undoes it. Spacing, dots and case don't matter: “K 8 S” also
-        catches “K8S” and “k.8.s.”.
+        catches “K8S” and “k.8.s”.
       </p>
+      {rules && suggestions.length > 0 && (
+        <>
+          <h3>Suggested</h3>
+          <p className="muted small">The summaries think these were misheard, and the decision model agreed after reading the line.</p>
+          <ul className="rules suggestions">
+            {suggestions.map((s) => (
+              <li key={s.heard}>
+                <span className="rule-from">{s.heard}</span>
+                <span aria-hidden>→</span>
+                <span className="rule-to">{s.meant}</span>
+                <button className="link small" disabled={busy} onClick={() => void change([...rules, { from: s.heard, to: s.meant }])}>
+                  Add
+                </button>
+                <button className="link small" disabled={busy} onClick={() => void change(rules, [...dismissed, s.heard])}>
+                  Dismiss
+                </button>
+                <span className="muted small suggestion-line" title={s.title}>
+                  {s.line}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {rules && rules.length > 0 && (
         <ul className="rules">
           {rules.map((r, i) => (

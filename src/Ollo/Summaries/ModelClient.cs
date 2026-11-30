@@ -59,8 +59,15 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options)
     }
 
     /// <summary>True when the model server answers within five seconds and lists the model.</summary>
-    public async Task<bool> HasModel(CancellationToken ct)
+    public async Task<bool> HasModel(CancellationToken ct) => (await Listed(ct).ConfigureAwait(false)).ContainsKey(Model);
+
+    /// <summary>
+    /// Every model the server lists, with its status when it gives one (a llama-server router says loaded, unloaded or
+    /// sleeping); empty when it does not answer within five seconds.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, string?>> Listed(CancellationToken ct)
     {
+        var none = new Dictionary<string, string?>(StringComparer.Ordinal);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         try
@@ -68,14 +75,18 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options)
             using var request = Request(HttpMethod.Get, "models");
             using var response = await http.SendAsync(request, timeout.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
-                return false;
+                return none;
             var models = await response.Content.ReadFromJsonAsync<JsonObject>(timeout.Token).ConfigureAwait(false);
-            return models?["data"] is JsonArray data
-                && data.Any(m => string.Equals(m?["id"]?.GetValue<string>(), Model, StringComparison.Ordinal));
+            if (models?["data"] is not JsonArray data)
+                return none;
+            foreach (var m in data.OfType<JsonObject>())
+                if (m["id"] is JsonValue id && id.TryGetValue<string>(out var name))
+                    none[name] = m["status"]?["value"] is JsonValue v && v.TryGetValue<string>(out var status) ? status : null;
+            return none;
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
         {
-            return false;
+            return none;
         }
     }
 
@@ -112,6 +123,31 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options)
             throw new InvalidDataException("The model's answer was cut off at its length limit.");
         return JsonSerializer.Deserialize<T>(text, Web)
             ?? throw new InvalidDataException("The model's answer was not the notes it was asked for.");
+    }
+
+    /// <summary>
+    /// One vector per text from <see cref="OlloOptions.EmbeddingModel"/>, each scaled to length 1, in order. Null when
+    /// no embedding model is configured.
+    /// </summary>
+    public async Task<float[][]?> Embed(IReadOnlyList<string> texts, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(options.Value.EmbeddingModel) || texts.Count == 0)
+            return string.IsNullOrWhiteSpace(options.Value.EmbeddingModel) ? null : [];
+        var body = new JsonObject
+        {
+            ["model"] = options.Value.EmbeddingModel,
+            ["input"] = new JsonArray([.. texts.Select(t => (JsonNode)t)]),
+        };
+        using var request = Request(HttpMethod.Post, "embeddings", JsonContent.Create(body));
+        using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        var answer = await response.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
+        if (answer?["data"] is not JsonArray data || data.Count != texts.Count)
+            throw new InvalidDataException("The embedding model answered with the wrong number of vectors.");
+        return data
+            .OrderBy(d => d?["index"]?.GetValue<int>() ?? 0)
+            .Select(d => Index.Vectors.Unit(d?["embedding"]?.AsArray().Select(v => v?.GetValue<float>() ?? 0F).ToArray() ?? []))
+            .ToArray();
     }
 
     private Uri Url(string path) => new($"{options.Value.ModelUrl.TrimEnd('/')}/{path}");

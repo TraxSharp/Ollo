@@ -7,8 +7,8 @@ namespace Ollo.Tests.UnitTests;
 [TestFixture]
 public class CorrectorTests
 {
-    [TestCase("K 8 S", "We met K 8 S today", "We met Kubernetes today")]
-    [TestCase("K 8 S", "We met K.8.S. today", "We met Kubernetes. today")]
+    [TestCase("K 8 S", "We run K 8 S today", "We run Kubernetes today")]
+    [TestCase("K 8 S", "We run K.8.S. today", "We run Kubernetes. today")]
     [TestCase("K 8 S", "k8s said", "Kubernetes said")]
     [TestCase("get hub", "on gethub and Get Hub", "on GitHub and GitHub")]
     [TestCase("cat", "the category cat", "the category dog")]

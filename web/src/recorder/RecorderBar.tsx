@@ -30,7 +30,7 @@ export function RecordButton({ recorder }: { recorder: Recorder }) {
     }
   };
 
-  if (recorder.live) return <LiveBar recorder={recorder} live={recorder.live} />;
+  if (recorder.live) return <LivePill recorder={recorder} live={recorder.live} />;
 
   return (
     <div className="split rec">
@@ -67,11 +67,42 @@ export function RecordButton({ recorder }: { recorder: Recorder }) {
   );
 }
 
-function LiveBar({ recorder, live }: { recorder: Recorder; live: Snapshot }) {
+/**
+ * While recording, in the sidebar: the time and Stop, in the same space the Record button takes, so starting and
+ * stopping never moves anything there. The rest of the controls are at the top of the live transcript.
+ */
+function LivePill({ recorder, live }: { recorder: Recorder; live: Snapshot }) {
+  const started = new Date(context(live).startedAt).getTime();
+  const [now, setNow] = useState(Date.now());
+  const [stopping, setStopping] = useState(false);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <div className={`split rec rec-pill${recorder.muted ? " muted" : ""}`} role="status">
+      <span className="rec-dot on" aria-hidden />
+      <span className="rec-clock">{clock(Math.max(0, Math.floor((now - started) / 1000)))}</span>
+      <button
+        className="rec-stop"
+        title={`Stop and send the recording${keyHint("record")}`}
+        disabled={stopping}
+        onClick={() => {
+          setStopping(true);
+          void recorder.stop().finally(() => setStopping(false));
+        }}
+      >
+        {stopping ? "Saving…" : "Stop"}
+      </button>
+    </div>
+  );
+}
+
+/** While recording, at the top of the live transcript: levels, mute, a note at this moment, and hints. */
+export function RecordingControls({ recorder, live }: { recorder: Recorder; live: Snapshot }) {
   const started = new Date(context(live).startedAt).getTime();
   const [now, setNow] = useState(Date.now());
   const [levels, setLevels] = useState({ you: 0, call: 0 });
-  const [stopping, setStopping] = useState(false);
   const callHeard = useRef(false);
 
   useEffect(() => {
@@ -98,9 +129,7 @@ function LiveBar({ recorder, live }: { recorder: Recorder; live: Snapshot }) {
   });
 
   return (
-    <div className={`rec rec-live${recorder.muted ? " muted" : ""}`} role="status">
-      <span className="rec-dot on" aria-hidden />
-      <span className="rec-clock">{clock(seconds)}</span>
+    <div className={`rec rec-live${recorder.muted ? " muted" : ""}`}>
       <Meter label={recorder.muted ? "You (muted)" : "You"} value={recorder.muted ? 0 : levels.you} />
       <Meter label="Call" value={levels.call} />
       <span className="rec-controls">
@@ -116,17 +145,6 @@ function LiveBar({ recorder, live }: { recorder: Recorder; live: Snapshot }) {
           Note{marks.length > 0 && ` · ${marks.length}`}
         </button>
       </span>
-      <button
-        className="rec-stop"
-        title={`Stop and send the recording${keyHint("record")}`}
-        disabled={stopping}
-        onClick={() => {
-          setStopping(true);
-          void recorder.stop().finally(() => setStopping(false));
-        }}
-      >
-        {stopping ? "Saving…" : "Stop"}
-      </button>
       {noteAt !== null && (
         <form
           className="rec-mark"

@@ -22,6 +22,10 @@ export interface AskInput {
   projectKey?: string | null;
 }
 
+export interface BriefInput {
+  projectKey: string;
+}
+
 export interface CorrectionRuleInput {
   from: string;
   to: string;
@@ -101,6 +105,7 @@ export interface RetryMeetingInput {
 
 export interface SaveCorrectionsCommandInput {
   rules: Array<CorrectionRuleInput>;
+  dismissed?: Array<string> | null;
 }
 
 export interface SaveMarksCommandInput {

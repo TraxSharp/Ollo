@@ -6,7 +6,7 @@ namespace Ollo.Summaries;
 
 /// <summary>
 /// Applies the correction rules to text. A rule matches its words whole, ignoring case, with any spaces, dots or
-/// hyphens between them: "K 8 S" also matches "K.8.S." and "K8S".
+/// hyphens between them: "K 8 S" also matches "K.8.S." and "k8s".
 /// </summary>
 public sealed class Corrector
 {

@@ -12,6 +12,8 @@ public sealed record MeetingNotesView
 
     public required IReadOnlyList<string> Decisions { get; init; }
 
+    public IReadOnlyList<DecisionView> DecisionNotes { get; init; } = [];
+
     public required IReadOnlyList<ActionView> ActionItems { get; init; }
 
     public required IReadOnlyList<string> Questions { get; init; }

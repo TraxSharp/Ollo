@@ -1260,6 +1260,7 @@
           "Trax.Core": "[1.72.0, )",
           "Trax.Effect": "[1.72.0, )",
           "Trax.Effect.Data.Sqlite": "[1.72.0, )",
+          "Trax.Effect.Decisions.SystemOne": "[1.72.0, )",
           "Trax.Effect.JunctionProvider.Progress": "[1.72.0, )",
           "Trax.Effect.Provider.Parameter": "[1.72.0, )",
           "Trax.Mediator": "[1.72.0, )",
@@ -1465,6 +1466,18 @@
           "Trax.Effect.Data": "1.72.0",
           "dbup-core": "6.1.1",
           "dbup-sqlite": "6.0.4"
+        }
+      },
+      "Trax.Effect.Decisions.SystemOne": {
+        "type": "CentralTransitive",
+        "requested": "[1.72.0, )",
+        "resolved": "1.72.0",
+        "contentHash": "PKa7p2s/1bqZNw+MT6keMRDK1knxUkbu9+yPyjVGLE1sjtOhuXdDoQo4bLcILajZwDBJ6x+hpWBKPvI81W5L/w==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.13",
+          "Microsoft.Extensions.Hosting.Abstractions": "10.0.12",
+          "Microsoft.Extensions.Logging.Abstractions": "10.0.13",
+          "Trax.Effect": "1.72.0"
         }
       },
       "Trax.Effect.JunctionProvider.Progress": {

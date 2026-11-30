@@ -10,7 +10,13 @@ cd ~/Ollo/src
 PROXY=10.89.250.2
 
 podman build -q -t localhost/ollo-egress:current ops/docker/egress >/dev/null
-podman network exists ollo-build || podman network create --internal --subnet 10.89.250.0/24 ollo-build >/dev/null
+# No DNS of its own: with the network's DNS listed first, the proxy got NXDOMAIN for every name outside the network
+# and answered 503. Build steps reach the proxy by address, so nothing here needs it. An older network that has DNS on
+# is made again.
+if podman network exists ollo-build && [ "$(podman network inspect -f '{{.DNSEnabled}}' ollo-build)" = true ]; then
+    podman network rm -f ollo-build >/dev/null
+fi
+podman network exists ollo-build || podman network create --internal --disable-dns --subnet 10.89.250.0/24 ollo-build >/dev/null
 podman rm -f -t 1 ollo-build-egress ollo-build-jail >/dev/null 2>&1 || true
 # The proxy: on the build network and the outside. Logs to a file (podman logs cannot read a system user's journal), and
 # public resolvers, because the internal network's own DNS
@@ -35,4 +41,4 @@ podman build --network "ns:$JAIL" \
     --build-arg http_proxy=http://$PROXY:3128 --build-arg https_proxy=http://$PROXY:3128 \
     -f ops/docker/Dockerfile --target runtime -t localhost/ollo-app:current .
 echo "built localhost/ollo-app:current"
-podman logs ollo-build-egress 2>&1 | grep -c TCP_DENIED | sed 's/^/requests the proxy refused: /'
+{ podman logs ollo-build-egress 2>&1 | grep -c TCP_DENIED || true; } | sed 's/^/requests the proxy refused: /'

@@ -10,6 +10,9 @@ public sealed record TimelineView
     /// <summary>The model link: Unknown, Available, Busy or Unavailable (the model server is off).</summary>
     public required string Model { get; init; }
 
+    /// <summary>The chat, decision and embedding models, and whether the model server lists each.</summary>
+    public IReadOnlyList<Summaries.ModelView> Models { get; init; } = [];
+
     /// <summary>The notes vault's sync with GitHub.</summary>
     public required VaultView Vault { get; init; }
 }

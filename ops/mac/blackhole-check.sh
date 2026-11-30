@@ -1,7 +1,7 @@
 #!/bin/bash
 # ---------------------------------------------------------------------------
-# Checks for BlackHole 2ch, the virtual audio device that lets the page record the other side of a call (README
-# "Recording the call"). If it is missing and Homebrew is there, offers to install it (asks first; brew then asks for
+# Checks for BlackHole 2ch, the virtual audio device that lets the page record the other side of a call
+# (docs/recording-calls.md). If it is missing and Homebrew is there, offers to install it (asks first; brew then asks for
 # your password, because it is an audio driver). Run by ops/docker/local.sh and ops/mac/install.sh, or on its own.
 # ---------------------------------------------------------------------------
 set -uo pipefail
@@ -27,6 +27,6 @@ MSG
 else
     cat <<'MSG'
 BlackHole 2ch: not installed, so only your microphone can be recorded. To record the call too, install it
-(brew install blackhole-2ch, or https://existential.audio/blackhole/) and follow README "Recording the call".
+(brew install blackhole-2ch, or https://existential.audio/blackhole/) and follow docs/recording-calls.md.
 MSG
 fi

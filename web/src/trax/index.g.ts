@@ -5,6 +5,7 @@ export type * from "./types.g";
 export { archiveMeeting, type ArchiveMeetingResult } from "./documents/archiveMeeting.g";
 export { archiveProject, type ArchiveProjectResult } from "./documents/archiveProject.g";
 export { ask, type AskResult } from "./documents/ask.g";
+export { brief, type BriefResult } from "./documents/brief.g";
 export { corrections, type CorrectionsResult } from "./documents/corrections.g";
 export { createProject, type CreateProjectResult } from "./documents/createProject.g";
 export { discardMeeting, type DiscardMeetingResult } from "./documents/discardMeeting.g";

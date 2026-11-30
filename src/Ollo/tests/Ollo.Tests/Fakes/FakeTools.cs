@@ -13,6 +13,9 @@ public sealed class FakeTools : IToolRunner
 
     public bool FailDiarization { get; set; }
 
+    /// <summary>What every decoded chunk says, before "in &lt;chunk&gt;.wav".</summary>
+    public string Words { get; set; } = "words";
+
     public async Task<ToolResult> Run(string file, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         var name = Path.GetFileName(file);
@@ -35,7 +38,7 @@ public sealed class FakeTools : IToolRunner
                     string.Concat(
                         arguments
                             .Where(a => a.EndsWith(".wav", StringComparison.Ordinal))
-                            .Select(a => $"{a}\n{{\"lang\": \"\", \"text\": \" words in {Path.GetFileName(a)}\"}}\n")
+                            .Select(a => $"{a}\n{{\"lang\": \"\", \"text\": \" {Words} in {Path.GetFileName(a)}\"}}\n")
                     )
                 ),
                 _ => new ToolResult(0, "", ""),

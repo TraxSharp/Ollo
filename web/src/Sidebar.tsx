@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { archiveProject, createProject, renameProject } from "./trax/index.g";
+import { archiveProject, createProject, renameProject, type TimelineResult } from "./trax/index.g";
 import { dropTarget } from "./drag";
 import { Logo } from "./Logo";
 import { hue, problemText, type Meeting, type Project, modelLabel } from "./format";
@@ -13,6 +13,8 @@ type Props = {
   onFile: (sha256: string, projectKey: string | null) => void;
   /** The model link's state, for the summaries line. */
   model: string;
+  /** Each model the app uses, and whether the model server lists it. */
+  models: TimelineResult["models"];
   meetings: Meeting[];
   projects: Project[];
   filter: Filter;
@@ -23,7 +25,7 @@ type Props = {
   onShortcuts: () => void;
 };
 
-export function Sidebar({ meetings, projects, filter, model, toolbar, onFile, onFilter, onChanged, onSignOut, onSettings, onShortcuts }: Props) {
+export function Sidebar({ meetings, projects, filter, model, models, toolbar, onFile, onFilter, onChanged, onSignOut, onSettings, onShortcuts }: Props) {
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -65,6 +67,7 @@ export function Sidebar({ meetings, projects, filter, model, toolbar, onFile, on
         <Logo />
       </div>
       {toolbar && <div className="toolbar">{toolbar}</div>}
+      <ModelsStatus link={model} models={models} />
 
       <ul className="nav-list">
         <NavItem label="All meetings" n={live.length} on={filter.project === "all"} onClick={() => pick("all")} />
@@ -170,9 +173,6 @@ export function Sidebar({ meetings, projects, filter, model, toolbar, onFile, on
       {problem && <p className="problem">{problem}</p>}
 
       <div className="sidebar-foot">
-        <span className={`chip ${modelLabel(model).tone}`} title="Whether the model server is there to make summaries">
-          {modelLabel(model).text}
-        </span>
         <label className="toggle">
           <input type="checkbox" checked={filter.archived} onChange={(e) => onFilter({ ...filter, archived: e.target.checked })} />
           Show archived meetings
@@ -266,5 +266,44 @@ function NameInput({ initial, placeholder, onDone }: { initial: string; placehol
       }}
       onBlur={() => finish(true)}
     />
+  );
+}
+
+const roleLabel: Record<string, string> = { summaries: "Summaries", decisions: "Decisions", search: "Search" };
+
+/**
+ * Whether the app can reach each model it uses, as the health check saw it (every 30 s): connected means the model
+ * server answered and lists it, so a request for it will be served (loading it first if it is not loaded).
+ */
+function ModelsStatus({ link, models }: { link: string; models: TimelineResult["models"] }) {
+  const checked = models.find((m) => m.checkedAt)?.checkedAt;
+  if (models.length === 0) {
+    const l = modelLabel(link);
+    return <div className="models">{<span className={`chip ${l.tone}`}>{l.text}</span>}</div>;
+  }
+  return (
+    <ul className="models" title={checked ? `Checked ${new Date(checked).toLocaleTimeString()}` : "Not checked yet"}>
+      {models.map((m) => {
+        const state = !checked
+          ? "checking…"
+          : !m.connected
+            ? "not connected"
+            : m.role === "summaries" && link === "Busy"
+              ? "working"
+              : m.status === "loaded"
+                ? "connected · loaded"
+                : m.status === "sleeping"
+                  ? "connected · asleep"
+                  : "connected";
+        const tone = !checked ? "quiet" : m.connected ? "ok" : "bad";
+        return (
+          <li key={m.role} title={m.name}>
+            <span className={`model-dot ${tone}`} aria-hidden />
+            <span className="model-role">{roleLabel[m.role] ?? m.role}</span>
+            <span className={`model-state ${tone}`}>{state}</span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

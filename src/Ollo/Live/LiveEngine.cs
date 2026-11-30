@@ -14,6 +14,8 @@ public sealed class LiveEngine(LiveSessions sessions, MeetingPaths paths, IOptio
     : BackgroundService
 {
     private readonly Channel<LiveSpeech> _queue = Channel.CreateUnbounded<LiveSpeech>(new() { SingleReader = true });
+    // Counted here: a single-reader channel's Reader.Count throws NotSupportedException.
+    private int _queued;
     private OfflineRecognizer? _recognizer;
     private DateTimeOffset _lastUsed = sessions.Now;
 
@@ -21,7 +23,8 @@ public sealed class LiveEngine(LiveSessions sessions, MeetingPaths paths, IOptio
     internal void Enqueue(IEnumerable<LiveSpeech> speech)
     {
         foreach (var s in speech)
-            _queue.Writer.TryWrite(s);
+            if (_queue.Writer.TryWrite(s))
+                Interlocked.Increment(ref _queued);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -33,6 +36,7 @@ public sealed class LiveEngine(LiveSessions sessions, MeetingPaths paths, IOptio
             try
             {
                 var speech = await _queue.Reader.ReadAsync(tick.Token).ConfigureAwait(false);
+                Interlocked.Decrement(ref _queued);
                 Decode(speech);
             }
             catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
@@ -43,7 +47,16 @@ public sealed class LiveEngine(LiveSessions sessions, MeetingPaths paths, IOptio
             {
                 log.LogWarning(e, "Live decoding failed for one stretch of speech");
             }
-            Housekeeping();
+            // Never let housekeeping end this service: an exception here stops the whole host, and with it any
+            // transcription that is running.
+            try
+            {
+                Housekeeping();
+            }
+            catch (Exception e)
+            {
+                log.LogWarning(e, "Live housekeeping failed");
+            }
         }
         _recognizer?.Dispose();
     }
@@ -68,7 +81,7 @@ public sealed class LiveEngine(LiveSessions sessions, MeetingPaths paths, IOptio
                 log.LogInformation("Live session {Id} heard nothing for two minutes; closed", session.Id);
                 session.Dispose();
             }
-        if (_recognizer is not null && !sessions.Any && _queue.Reader.Count == 0 && sessions.Now - _lastUsed > LiveSessions.Idle)
+        if (_recognizer is not null && !sessions.Any && Volatile.Read(ref _queued) == 0 && sessions.Now - _lastUsed > LiveSessions.Idle)
         {
             _recognizer.Dispose();
             _recognizer = null;

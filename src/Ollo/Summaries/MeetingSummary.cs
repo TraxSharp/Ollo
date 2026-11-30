@@ -11,4 +11,19 @@ public sealed record MeetingSummary
     public required int Parts { get; init; }
 
     public required DateTimeOffset MadeAt { get; init; }
+
+    /// <summary>Open action items from earlier meetings of the project that this one talked about. Null before follow-ups.</summary>
+    public IReadOnlyList<FollowUp>? FollowUps { get; init; }
+
+    /// <summary>Decisions here that change earlier ones of the project. Null before reversals were looked for.</summary>
+    public IReadOnlyList<Reversal>? Reversals { get; init; }
+
+    /// <summary>Correction rules worth adding, checked against the line they came from. Null before suggestions.</summary>
+    public IReadOnlyList<CorrectionSuggestion>? Suggestions { get; init; }
+
+    /// <summary>The project the decision model thinks the meeting belongs in, when it had none. Null: no suggestion.</summary>
+    public ProjectSuggestion? SuggestedProject { get; init; }
+
+    /// <summary>What the decision model could not check, when it was not available (the notes are kept anyway).</summary>
+    public IReadOnlyList<string>? Skipped { get; init; }
 }

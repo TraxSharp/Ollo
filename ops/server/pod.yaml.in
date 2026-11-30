@@ -60,6 +60,8 @@ spec:
         - {name: Ollo__ModelUrl, value: "http://llm/v1"}
         - {name: Ollo__ModelSocket, value: "/run/llm/llm.sock"}
         - {name: Ollo__Model, value: "@MODEL@"}
+        - {name: Ollo__DecisionModel, value: "@DECISION_MODEL@"}
+        - {name: Ollo__EmbeddingModel, value: "@EMBEDDING_MODEL@"}
         - {name: Ollo__Threads, value: "@THREADS@"}
         - {name: Ollo__LiveThreads, value: "@LIVE_THREADS@"}
         - {name: Ollo__KeepAudio, value: "@KEEP_AUDIO@"}

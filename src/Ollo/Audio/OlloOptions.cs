@@ -64,4 +64,25 @@ public sealed class OlloOptions
 
     /// <summary>The longest stretch of one person talking that live transcription waits for before showing it.</summary>
     public float LiveMaxSpeechSeconds { get; set; } = 6;
+
+    /// <summary>
+    /// Optional: a typed decision model on the same model server, answering <c>POST {ModelUrl}/systemone</c> (Nimble in
+    /// llama-server's router, named as its preset is, such as <c>nimble-9b-v3</c>). It checks the notes against the
+    /// transcript, follows up earlier action items, spots reversed decisions and flags moments live. Without one, the
+    /// chat model answers the same questions, more slowly and less calibrated.
+    /// </summary>
+    public string? DecisionModel { get; set; }
+
+    /// <summary>
+    /// Optional: an embedding model on the same model server (<c>POST {ModelUrl}/embeddings</c>), such as
+    /// <c>qwen3-embedding-0.6b</c>. Without one, questions find meetings by their words only, and earlier action items
+    /// and decisions are matched to a meeting by words too.
+    /// </summary>
+    public string? EmbeddingModel { get; set; }
+
+    /// <summary>How often live transcription asks the decision model about the last few lines.</summary>
+    public TimeSpan LiveTagEvery { get; set; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>How often live transcription asks the chat model for a short "so far". Zero turns it off.</summary>
+    public TimeSpan LiveGistEvery { get; set; } = TimeSpan.FromMinutes(5);
 }

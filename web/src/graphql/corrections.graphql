@@ -6,6 +6,14 @@ query Corrections {
           from
           to
         }
+        suggestions {
+          heard
+          meant
+          line
+          sha256
+          title
+        }
+        dismissed
       }
     }
   }

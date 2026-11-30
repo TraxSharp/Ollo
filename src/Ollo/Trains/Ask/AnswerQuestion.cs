@@ -14,7 +14,7 @@ namespace Ollo.Trains.Ask;
 /// Picks the meetings that best match the question's words (the newest ones when none match), writes each as notes
 /// and matching transcript lines within the model's budget, and asks the model, which answers and cites them.
 /// </summary>
-public class AnswerQuestion(MeetingCatalog catalog, MeetingPaths paths, ModelClient model, IOptions<OlloOptions> options)
+public class AnswerQuestion(MeetingCatalog catalog, MeetingPaths paths, ModelClient model, Index.MeetingIndexer indexer, IOptions<OlloOptions> options)
     : Junction<AskInput, AskView>
 {
     private const int MaxMeetings = 8;
@@ -31,7 +31,7 @@ public class AnswerQuestion(MeetingCatalog catalog, MeetingPaths paths, ModelCli
         nameof(MeetingState.Transcribed), nameof(MeetingState.Summarizing), nameof(MeetingState.Summarized), nameof(MeetingState.SummarizeFailed),
     };
 
-    private sealed record Candidate(TimelineMeeting Meeting, MeetingSummary? Summary, IReadOnlyList<TranscriptLine> Lines, int Score);
+    private sealed record Candidate(TimelineMeeting Meeting, MeetingSummary? Summary, IReadOnlyList<TranscriptLine> Lines, double Score, IReadOnlyList<string> Passages);
 
     public override async Task<AskView> Run(AskInput input)
     {
@@ -43,7 +43,7 @@ public class AnswerQuestion(MeetingCatalog catalog, MeetingPaths paths, ModelCli
             return AskView.Refused("MODEL_UNAVAILABLE");
 
         var words = QuestionWords.Of(question);
-        var chosen = await Choose(input.ProjectKey, words).ConfigureAwait(false);
+        var chosen = await Choose(input.ProjectKey, words, await Query(question).ConfigureAwait(false)).ConfigureAwait(false);
         if (chosen.Count == 0)
             return AskView.Refused("NO_MEETINGS");
 
@@ -52,7 +52,7 @@ public class AnswerQuestion(MeetingCatalog catalog, MeetingPaths paths, ModelCli
         var used = new List<TimelineMeeting>();
         foreach (var c in chosen)
         {
-            var excerpt = MeetingExcerpt.Write(used.Count + 1, c.Meeting, c.Summary, c.Lines, words);
+            var excerpt = MeetingExcerpt.Write(used.Count + 1, c.Meeting, c.Summary, c.Lines, words, c.Passages);
             if (used.Count > 0 && context.Length + excerpt.Length > budget)
                 break;
             context.Append(excerpt.Length > budget ? excerpt[..budget] : excerpt);
@@ -75,7 +75,24 @@ public class AnswerQuestion(MeetingCatalog catalog, MeetingPaths paths, ModelCli
         }
     }
 
-    private async Task<List<Candidate>> Choose(string? projectKey, IReadOnlyList<string> words)
+    /// <summary>The question as a vector, or null without an embedding model (or when it fails: then words alone).</summary>
+    private async Task<float[]?> Query(string question)
+    {
+        try
+        {
+            return (await indexer.Queries([Index.Queries.ForMeetings(question)], CancellationToken).ConfigureAwait(false))?[0];
+        }
+        catch (Exception e) when (e is HttpRequestException or InvalidDataException or JsonException or TaskCanceledException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The meetings that best match: by the question's words, and with an embedding model also by meaning (the closest
+    /// passage of each meeting counts most, and the three closest go to the model).
+    /// </summary>
+    private async Task<List<Candidate>> Choose(string? projectKey, IReadOnlyList<string> words, float[]? query)
     {
         var view = await catalog.Timeline(CancellationToken).ConfigureAwait(false);
         var corrector = await catalog.Corrector(CancellationToken).ConfigureAwait(false);
@@ -84,7 +101,16 @@ public class AnswerQuestion(MeetingCatalog catalog, MeetingPaths paths, ModelCli
         {
             var summary = corrector.Fix(await Stored.Read(paths.Summary(m.Sha256), CancellationToken).ConfigureAwait(false));
             var lines = corrector.Fix(await Lines(m.Sha256).ConfigureAwait(false));
-            candidates.Add(new Candidate(m, summary, lines, MeetingExcerpt.Score(m, summary, lines, words)));
+            var score = (double)MeetingExcerpt.Score(m, summary, lines, words);
+            IReadOnlyList<string> passages = [];
+            if (query is not null && await Index.MeetingIndex.Read(paths.Index(m.Sha256), indexer.Model, CancellationToken).ConfigureAwait(false) is { } index)
+            {
+                var near = index.Nearest(query, Index.MeetingIndex.Turns, atLeast: 0.3, take: 3).ToList();
+                var best = index.Items.Select(i => Index.Vectors.Similarity(query, i.Vector)).DefaultIfEmpty(0).Max();
+                score = best >= 0.3 ? best * 100 + score : score;
+                passages = near.Select(n => corrector.Fix(n.Item.Text)).ToList();
+            }
+            candidates.Add(new Candidate(m, summary, lines, score, passages));
         }
         // Timeline order is newest first, so equal scores (or none) keep the newest meetings.
         var matching = candidates.Where(c => c.Score > 0).OrderByDescending(c => c.Score).ToList();

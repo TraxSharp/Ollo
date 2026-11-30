@@ -21,13 +21,15 @@ internal static class MeetingExcerpt
         return words.Sum(w => 3 * Count(notes, w) + lines.Count(l => l.Text.Contains(w, StringComparison.OrdinalIgnoreCase)));
     }
 
-    public static string Write(int n, TimelineMeeting m, MeetingSummary? summary, IReadOnlyList<TranscriptLine> lines, IReadOnlyList<string> words)
+    public static string Write(int n, TimelineMeeting m, MeetingSummary? summary, IReadOnlyList<TranscriptLine> lines, IReadOnlyList<string> words, IReadOnlyList<string> passages)
     {
         var sb = new StringBuilder();
         var at = (m.RecordedAt ?? m.AnnouncedAt).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         sb.Append(CultureInfo.InvariantCulture, $"[{n}] {m.Title ?? Path.GetFileNameWithoutExtension(m.FileName)} ({at})\n");
         sb.Append(Notes(m, summary));
-        var matching = lines.Where(l => words.Any(w => l.Text.Contains(w, StringComparison.OrdinalIgnoreCase))).Take(MaxLines).ToList();
+        foreach (var passage in passages)
+            sb.Append("Passage closest to the question:\n").Append(passage).Append('\n');
+        var matching = lines.Where(l => words.Any(w => l.Text.Contains(w, StringComparison.OrdinalIgnoreCase))).Take(passages.Count > 0 ? MaxLines / 2 : MaxLines).ToList();
         if (matching.Count > 0)
         {
             sb.Append("Transcript excerpts:\n");

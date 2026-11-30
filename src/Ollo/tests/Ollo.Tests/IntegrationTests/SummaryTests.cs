@@ -39,11 +39,14 @@ public class SummaryTests
                 .UseSetting("Ollo:DataRoot", _root)
                 .UseSetting("Ollo:Keys:Sync", SyncKey)
                 .UseSetting("Ollo:Keys:User", UserKey)
+                .UseSetting("Ollo:DecisionModel", FakeModel.DecisionModel)
+                .UseSetting("Ollo:EmbeddingModel", FakeModel.EmbeddingModel)
                 .UseSetting("Ollo:SummaryPartChars", partChars.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .ConfigureServices(services =>
                 {
                     services.Replace(ServiceDescriptor.Singleton<IToolRunner>(tools));
                     services.AddHttpClient<ModelClient>().ConfigurePrimaryHttpMessageHandler(() => model).SetHandlerLifetime(Timeout.InfiniteTimeSpan);
+                    services.AddHttpClient(Ollo.Decisions.Deciders.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => model).SetHandlerLifetime(Timeout.InfiniteTimeSpan);
                 })
         );
     }

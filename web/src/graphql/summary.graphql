@@ -6,13 +6,44 @@ query Summary($input: SummaryInput!) {
         gist
         summary
         decisions
+        decisionNotes {
+          text
+          at
+          maybe
+        }
         actionItems {
           owner
           task
+          at
+          maybe
         }
         questions
         model
         madeAt
+        followUps {
+          fromSha256
+          fromTitle
+          fromDate
+          owner
+          task
+          status
+          at
+          closed
+        }
+        reversals {
+          decision
+          earlier
+          earlierSha256
+          earlierTitle
+          earlierDate
+        }
+        skipped
+        suggestedTitle
+        suggestedProject {
+          key
+          name
+          probability
+        }
       }
     }
   }

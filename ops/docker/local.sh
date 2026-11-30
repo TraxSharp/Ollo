@@ -12,11 +12,13 @@
 # builder is removed afterwards. The keys are made in Docker's VM, straight into their own volumes (ollo_keys for
 # the app, ollo_synckey for the sync container), and never written on the Mac.
 #
-# Settings (in .env beside compose.yaml, which this writes the first time; edit and run again):
+# Settings (in .env beside compose.yaml, which this writes the first time, with the model server it finds; edit and
+# run again):
 #   OLLO_TIMEZONE   for the notes' times and file names (default: this Mac's)
-#   OLLO_MODEL_URL  an OpenAI-compatible server on this Mac, for summaries (default LM Studio,
-#                       http://host.docker.internal:1234/v1; Ollama: http://host.docker.internal:11434/v1)
-#   OLLO_MODEL      the model's name there (default qwen3.6-35b-a3b)
+#   OLLO_MODEL_URL  an OpenAI-compatible server on this Mac, for summaries (found: LM Studio on 1234 or Ollama on
+#                       11434; else http://host.docker.internal:1234/v1)
+#   OLLO_MODEL      the model's name there (found from its list; else qwen3.6-35b-a3b)
+#   OLLO_DECISION_MODEL, OLLO_EMBEDDING_MODEL  optional models on the same server (docs/install.md)
 #   OLLO_HOME       the folder for the inbox and the Obsidian notes (default ~/Ollo)
 #   OLLO_KEEP_AUDIO true to keep each recording after it is transcribed, so the page can play it (default false)
 # ---------------------------------------------------------------------------
@@ -40,6 +42,28 @@ if [ ! -f .env ]; then
     printf 'OLLO_TIMEZONE=%s\n' "$(readlink /etc/localtime | sed 's#.*/zoneinfo/##')" >.env
 fi
 set -a; . ./.env; set +a
+
+# The model server, looked for while .env names none: LM Studio (port 1234) or Ollama (11434) on this Mac, whichever
+# answers, and a chat model it lists (the default if it has it, else the first that isn't an embedding model). What it
+# finds is written to .env, so it is found once and stays as you edit it.
+find_model() {
+    [ -z "${OLLO_MODEL_URL:-}" ] && [ -z "${OLLO_MODEL:-}" ] || return 0
+    local port ids pick
+    for port in 1234 11434; do
+        ids=$(curl -fs --max-time 2 "http://127.0.0.1:$port/v1/models" | grep -o '"id" *: *"[^"]*"' |
+            sed 's/.*"\([^"]*\)"$/\1/' | grep -v -i embed) || continue
+        pick=$(grep -x -m1 'qwen3.6-35b-a3b' <<<"$ids" || head -1 <<<"$ids")
+        [ -n "$pick" ] || continue
+        printf 'OLLO_MODEL_URL=http://host.docker.internal:%s/v1\nOLLO_MODEL=%s\n' "$port" "$pick" >>.env
+        OLLO_MODEL_URL=http://host.docker.internal:$port/v1 OLLO_MODEL=$pick
+        export OLLO_MODEL_URL OLLO_MODEL
+        echo "Found a model server on port $port: summaries will use $pick (to change it, edit .env and run this again)."
+        return 0
+    done
+    echo "No model server answered on port 1234 (LM Studio) or 11434 (Ollama). Start one and run this again;"
+    echo "until then meetings are transcribed and wait for their summary (docs/install.md)."
+}
+find_model
 mkdir -p "${OLLO_HOME:-$HOME/Ollo}/inbox" "${OLLO_HOME:-$HOME/Ollo}/notes"
 for v in ollo_data ollo_keys ollo_synckey; do docker volume create "$v" >/dev/null; done
 

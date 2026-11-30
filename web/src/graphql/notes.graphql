@@ -7,10 +7,17 @@ query Notes {
           gist
           summary
           decisions
+          decisionNotes {
+            text
+            at
+            maybe
+          }
           actionItems {
             owner
             task
             done
+            at
+            maybe
           }
           questions
         }

@@ -32,10 +32,16 @@ public class ReadSummary(MeetingPaths paths, Catalog.MeetingCatalog catalog) : J
                 Gist = n.Gist,
                 Summary = n.Summary,
                 Decisions = n.Decisions,
-                ActionItems = n.ActionItems.Select(a => new ActionItemView { Owner = a.Owner, Task = a.Task }).ToList(),
+                DecisionNotes = Views.Decisions(n),
+                ActionItems = n.ActionItems.Select(a => new ActionItemView { Owner = a.Owner, Task = a.Task, At = a.Evidence?.At, Maybe = a.Evidence?.Maybe == true }).ToList(),
                 Questions = n.Questions,
                 Model = summary.Model,
                 MadeAt = summary.MadeAt,
+                FollowUps = summary.FollowUps ?? [],
+                Reversals = summary.Reversals ?? [],
+                Skipped = summary.Skipped ?? [],
+                SuggestedTitle = n.Title,
+                SuggestedProject = summary.SuggestedProject,
             };
         }
     }

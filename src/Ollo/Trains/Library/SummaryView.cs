@@ -12,6 +12,9 @@ public sealed record SummaryView
 
     public required IReadOnlyList<string> Decisions { get; init; }
 
+    /// <summary>The decisions with where they were made and whether they are "maybe", in the same order.</summary>
+    public IReadOnlyList<DecisionView> DecisionNotes { get; init; } = [];
+
     public required IReadOnlyList<ActionItemView> ActionItems { get; init; }
 
     public required IReadOnlyList<string> Questions { get; init; }
@@ -19,4 +22,19 @@ public sealed record SummaryView
     public string? Model { get; init; }
 
     public DateTimeOffset? MadeAt { get; init; }
+
+    /// <summary>Open action items from the project's earlier meetings that this one talked about.</summary>
+    public IReadOnlyList<Summaries.FollowUp> FollowUps { get; init; } = [];
+
+    /// <summary>Decisions here that change the project's earlier ones.</summary>
+    public IReadOnlyList<Summaries.Reversal> Reversals { get; init; } = [];
+
+    /// <summary>The summarizer's title for the meeting, offered while it has none of yours.</summary>
+    public string? SuggestedTitle { get; init; }
+
+    /// <summary>The project the meeting probably belongs in, offered while it is in none.</summary>
+    public Summaries.ProjectSuggestion? SuggestedProject { get; init; }
+
+    /// <summary>What the decision model could not check when the summary was made.</summary>
+    public IReadOnlyList<string> Skipped { get; init; } = [];
 }

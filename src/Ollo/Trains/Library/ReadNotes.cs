@@ -26,7 +26,17 @@ public class ReadNotes(MeetingCatalog catalog, MeetingPaths paths) : Junction<No
                 Gist = n.Gist,
                 Summary = n.Summary,
                 Decisions = n.Decisions,
-                ActionItems = n.ActionItems.Select((a, i) => new ActionView { Owner = a.Owner, Task = a.Task, Done = done.Contains(a.Task.Trim()) || done.Contains(rawTasks[i]) }).ToList(),
+                DecisionNotes = Views.Decisions(n),
+                ActionItems = n.ActionItems
+                    .Select((a, i) => new ActionView
+                    {
+                        Owner = a.Owner,
+                        Task = a.Task,
+                        Done = done.Contains(a.Task.Trim()) || done.Contains(rawTasks[i]),
+                        At = a.Evidence?.At,
+                        Maybe = a.Evidence?.Maybe == true,
+                    })
+                    .ToList(),
                 Questions = n.Questions,
             });
         }

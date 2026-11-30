@@ -156,6 +156,15 @@
           "dbup-sqlite": "6.0.4"
         }
       },
+      "Trax.Effect.Decisions.SystemOne": {
+        "type": "Direct",
+        "requested": "[1.72.0, )",
+        "resolved": "1.72.0",
+        "contentHash": "PKa7p2s/1bqZNw+MT6keMRDK1knxUkbu9+yPyjVGLE1sjtOhuXdDoQo4bLcILajZwDBJ6x+hpWBKPvI81W5L/w==",
+        "dependencies": {
+          "Trax.Effect": "1.72.0"
+        }
+      },
       "Trax.Effect.JunctionProvider.Progress": {
         "type": "Direct",
         "requested": "[1.72.0, )",

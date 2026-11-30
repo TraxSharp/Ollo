@@ -9,7 +9,7 @@ namespace Ollo.Live;
 /// samples then the right's (same count). Answers the lines from index n on.</item>
 /// <item><c>GET /live/{id}/lines?after=n</c>: the same lines, after Stop.</item>
 /// </list>
-/// Answers <c>{ lines, ended }</c>, or 404 NO_SESSION (never opened, or dropped after two quiet minutes or a restart),
+/// Answers <c>{ lines, ended, flags, gist }</c>, or 404 NO_SESSION (never opened, or dropped after two quiet minutes or a restart),
 /// 409 ENDED for audio after Stop, 400 BAD_AUDIO.
 /// </summary>
 public static class LiveAudio
@@ -44,12 +44,16 @@ public static class LiveAudio
             ? await Lines(session, after, catalog, ct).ConfigureAwait(false)
             : Problem(StatusCodes.Status404NotFound, "NO_SESSION");
 
-    /// <summary>The lines since <paramref name="after"/>, with your corrections applied like everywhere else.</summary>
+    /// <summary>
+    /// The lines since <paramref name="after"/>, with your corrections applied like everywhere else, every flagged
+    /// moment so far, and the latest "so far" (both small, so they are sent whole).
+    /// </summary>
     private static async Task<IResult> Lines(LiveSession session, int? after, Catalog.MeetingCatalog catalog, CancellationToken ct)
     {
         var corrector = await catalog.Corrector(ct).ConfigureAwait(false);
         var lines = session.Since(after ?? 0).Select(l => l with { Text = corrector.Fix(l.Text) }).ToList();
-        return Results.Json(new { lines, ended = session.Ended });
+        var (flags, gist) = session.Notes();
+        return Results.Json(new { lines, ended = session.Ended, flags, gist });
     }
 
     private static float[] Samples(ReadOnlySpan<byte> pcm)
