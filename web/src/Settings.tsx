@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { settings as readSettings, type SettingsResult } from "./trax/index.g";
 import { notifyOn, notifySupported, setNotify } from "./notify";
-import { SHORTCUTS } from "./shortcuts";
+import { Cheatsheet } from "./Cheatsheet";
 import { CorrectionsEditor } from "./Corrections";
 
 /** Every setting the app runs with (read-only: they live in its environment), and this browser's own preferences. */
@@ -83,25 +83,8 @@ export function SettingsView({ onSetup }: { onSetup: () => void }) {
 
       <section>
         <h2>Keyboard shortcuts</h2>
-        <ShortcutList />
+        <Cheatsheet />
       </section>
     </div>
-  );
-}
-
-export function ShortcutList() {
-  return (
-    <dl className="shortcuts">
-      {SHORTCUTS.map(([keys, what]) => (
-        <div key={keys}>
-          <dt>
-            {keys.split(" ").map((k) => (
-              <kbd key={k}>{k}</kbd>
-            ))}
-          </dt>
-          <dd>{what}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }

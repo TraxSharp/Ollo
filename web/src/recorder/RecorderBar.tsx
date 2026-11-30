@@ -3,6 +3,7 @@ import type { Snapshot } from "@traxsharp/state-machine";
 import { context, stateOf } from "./machine";
 import { isCallDevice, listInputs, preview, savedChoice, saveChoice, supported, type DeviceChoice, type Levels, type Preview } from "./capture";
 import type { Recorder } from "./useRecorder";
+import { keyHint } from "../shortcuts";
 
 /** Fired (by the N shortcut) to open the note field while recording. */
 export const NOTE_EVENT = "ollo:note";
@@ -35,6 +36,7 @@ export function RecordButton({ recorder }: { recorder: Recorder }) {
     <div className="split rec">
       <button
         className="split-main rec-start"
+        title={`Start recording${keyHint("record")}`}
         disabled={busy}
         onClick={() => {
           const saved = savedChoice();
@@ -105,17 +107,18 @@ function LiveBar({ recorder, live }: { recorder: Recorder; live: Snapshot }) {
         <button
           className={`rec-mute${recorder.muted ? " on" : ""}`}
           aria-pressed={recorder.muted}
-          title="Leave your voice out of the recording (M). The call is still recorded."
+          title={`Leave your voice out of the recording${keyHint("mute")}. The call is still recorded.`}
           onClick={recorder.toggleMute}
         >
           {recorder.muted ? "Unmute" : "Mute me"}
         </button>
-        <button className="rec-mark-button" title="Write a note at this moment, such as a link (N)" onClick={openNote}>
+        <button className="rec-mark-button" title={`Write a note at this moment, such as a link${keyHint("note")}`} onClick={openNote}>
           Note{marks.length > 0 && ` · ${marks.length}`}
         </button>
       </span>
       <button
         className="rec-stop"
+        title={`Stop and send the recording${keyHint("record")}`}
         disabled={stopping}
         onClick={() => {
           setStopping(true);

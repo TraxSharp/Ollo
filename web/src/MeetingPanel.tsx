@@ -17,6 +17,7 @@ import { Linkify, Markdown } from "./markdown";
 import { PanelResizer } from "./PanelResizer";
 import { useMeetingAudio } from "./audio";
 import { FixWordForm, useCorrectionsVersion } from "./Corrections";
+import { keyHint } from "./shortcuts";
 import { actionsMarkdown, copyText, summaryMarkdown } from "./copy";
 import {
   clock,
@@ -44,6 +45,9 @@ type Props = {
   focusAt: number | null;
   /** Whether the app keeps recordings, so this one may be played. */
   keepAudio: boolean;
+  /** Opens the previous (-1) or next (1) meeting in the list on the left. */
+  onStep: (by: 1 | -1) => void;
+  canStep: { prev: boolean; next: boolean };
 };
 
 type Form = { title: string; at: string; project: string; tags: string[]; notes: string };
@@ -61,7 +65,7 @@ function formOf(m: Meeting): Form {
 const same = (a: Form, b: Form) =>
   a.title === b.title && a.at === b.at && a.project === b.project && a.notes === b.notes && a.tags.join("\n") === b.tags.join("\n");
 
-export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, focusAt, keepAudio }: Props) {
+export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, focusAt, keepAudio, onStep, canStep }: Props) {
   const player = useRef<HTMLAudioElement | null>(null);
   const [playingAt, setPlayingAt] = useState<number | null>(null);
   const seek = (t: number) => {
@@ -139,9 +143,17 @@ export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, 
             .filter(Boolean)
             .join(" · ")}
         </span>
-        <button className="icon close" aria-label="Close" onClick={onClose}>
-          ×
-        </button>
+        <span className="panel-nav">
+          <button className="icon" aria-label="Previous meeting" title={`Previous meeting (K)`} disabled={!canStep.prev} onClick={() => onStep(-1)}>
+            ‹
+          </button>
+          <button className="icon" aria-label="Next meeting" title={`Next meeting (J)`} disabled={!canStep.next} onClick={() => onStep(1)}>
+            ›
+          </button>
+          <button className="icon close" aria-label="Close" title={`Close${keyHint("escape")}`} onClick={onClose}>
+            ×
+          </button>
+        </span>
       </div>
 
       <form

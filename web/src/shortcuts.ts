@@ -1,17 +1,35 @@
 // Keyboard shortcuts for the whole page. None fires while typing in a field, and none uses a modifier key.
 import { useEffect, useRef } from "react";
 
-export const SHORTCUTS: [string, string][] = [
-  ["/", "Search"],
-  ["a", "Ask your meetings"],
-  ["r", "Record, or stop recording"],
-  ["m", "While recording: mute or unmute yourself"],
-  ["n", "While recording: write a note at this moment"],
-  ["j k", "Next and previous meeting"],
-  ["Esc", "Close the meeting, or clear the search"],
-  ["1 2 3 4 5", "Timeline, Notes, Action items, Tags, Decisions"],
-  ["?", "Show these shortcuts"],
+export type ShortcutId = "search" | "ask" | "views" | "record" | "mute" | "note" | "step" | "escape" | "help";
+
+export interface Shortcut {
+  id: ShortcutId;
+  keys: string[];
+  what: string;
+  /** The button on the page that does the same, for anyone not using the keyboard. */
+  button: string;
+  group: "Anywhere" | "While recording" | "With a meeting open";
+}
+
+/** Every shortcut, once: the cheatsheet and the buttons' hover hints are both made from this. */
+export const SHORTCUTS: Shortcut[] = [
+  { id: "search", keys: ["/"], what: "Search everything, transcripts too", button: "The search box, top right", group: "Anywhere" },
+  { id: "ask", keys: ["a"], what: "Ask your meetings a question", button: "The Ask tab", group: "Anywhere" },
+  { id: "views", keys: ["1", "2", "3", "4", "5"], what: "Timeline, Notes, Action items, Tags, Decisions", button: "The tabs under the heading", group: "Anywhere" },
+  { id: "record", keys: ["r"], what: "Record, or stop recording", button: "Record and Stop, top of the sidebar", group: "Anywhere" },
+  { id: "help", keys: ["?"], what: "Show this cheatsheet", button: "Shortcuts, beside the search box", group: "Anywhere" },
+  { id: "mute", keys: ["m"], what: "Mute or unmute yourself (the call still records)", button: "Mute me, in the recording bar", group: "While recording" },
+  { id: "note", keys: ["n"], what: "Write a note at this moment, such as a link", button: "Note, in the recording bar", group: "While recording" },
+  { id: "step", keys: ["j", "k"], what: "Next and previous meeting", button: "‹ and › at the top of the meeting", group: "With a meeting open" },
+  { id: "escape", keys: ["Esc"], what: "Close the meeting, a dialog, or clear the search", button: "× on the meeting, the dialog, or the search box", group: "With a meeting open" },
 ];
+
+/** " (R)": the shortcut for a button's hover text. */
+export function keyHint(id: ShortcutId): string {
+  const s = SHORTCUTS.find((x) => x.id === id);
+  return s ? ` (${s.keys.map((k) => (k.length === 1 ? k.toUpperCase() : k)).join(" / ")})` : "";
+}
 
 export type ShortcutActions = {
   search: () => void;

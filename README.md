@@ -144,8 +144,9 @@ anywhere on it) does the same.
 - **Action items:** **Only mine** shows just yours; done items are hidden until you ask for them.
 - **Notifications:** in **Settings**, turn on a browser notification for when a transcript or summary is ready.
 - **Settings** also lists every setting the app is running with, and shows the setup checklist again.
-- **Keyboard:** `/` search, `a` ask, `r` record or stop, `m` mute, `n` note, `j`/`k` next and previous meeting, `1`–`5` the views, `?`
-  all of them.
+- **Keyboard:** press `?` (or **Shortcuts** beside the search box) for the cheatsheet: `/` search, `a` ask, `r`
+  record or stop, `m` mute, `n` note, `j`/`k` next and previous meeting, `1`–`5` the views, `Esc` close. Every
+  shortcut also has a button, and hovering a button shows its key.
 
 <table>
   <tr>

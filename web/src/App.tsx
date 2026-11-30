@@ -11,9 +11,10 @@ import { LivePanel } from "./recorder/LivePanel";
 import { SyncControl } from "./VaultPanel";
 import { usePanelWidth } from "./PanelResizer";
 import { AskView } from "./Ask";
-import { SettingsView, ShortcutList } from "./Settings";
+import { SettingsView } from "./Settings";
+import { Cheatsheet } from "./Cheatsheet";
 import { SetupChecklist, setupDismissed, showSetupAgain } from "./Setup";
-import { useShortcuts } from "./shortcuts";
+import { keyHint, useShortcuts } from "./shortcuts";
 import { notifyChanges, notifyOn } from "./notify";
 
 const REFRESH_MS = 4000;
@@ -173,6 +174,12 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
 
   // The list j and k move through: what the current view shows, newest first.
   const order = view === "timeline" && !searching ? shown : filtered;
+  const step = (by: 1 | -1) => {
+    if (order.length === 0) return;
+    const at = order.findIndex((m) => m.sha256 === selected);
+    const next = at < 0 ? 0 : Math.min(order.length - 1, Math.max(0, at + by));
+    select(order[next].sha256);
+  };
   useShortcuts({
     search: () => searchBox.current?.focus(),
     ask: () => (setSearch(""), pickView("ask")),
@@ -182,12 +189,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
     },
     mute: () => recorder.live && recorder.toggleMute(),
     note: () => recorder.live && window.dispatchEvent(new Event(NOTE_EVENT)),
-    step: (by) => {
-      if (order.length === 0) return;
-      const at = order.findIndex((m) => m.sha256 === selected);
-      const next = at < 0 ? 0 : Math.min(order.length - 1, Math.max(0, at + by));
-      select(order[next].sha256);
-    },
+    step: (by) => step(by),
     escape: () => {
       if (helpOpen) setHelpOpen(false);
       else if (selected) select(null);
@@ -257,20 +259,36 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
             </p>
           </div>
           <div className="head-actions">
-            <input
-              className="search"
-              type="search"
-              placeholder="Search everything, transcripts too"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              aria-label="Search meetings"
-              ref={searchBox}
-            />
+            <span className="search-box">
+              <input
+                className="search"
+                type="search"
+                placeholder="Search everything, transcripts too"
+                title={`Search${keyHint("search")}`}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label="Search meetings"
+                ref={searchBox}
+              />
+              {search && (
+                <button className="icon search-clear" aria-label="Clear the search" title={`Clear the search${keyHint("escape")}`} onClick={() => setSearch("")}>
+                  ×
+                </button>
+              )}
+            </span>
+            <button className="shortcuts-button" title={`Keyboard shortcuts${keyHint("help")}`} onClick={() => setHelpOpen(true)}>
+              <span aria-hidden>⌨</span> Shortcuts
+            </button>
           </div>
         </header>
         <nav className="tabs" aria-label="Views">
           {VIEWS.map(([key, label]) => (
-            <button key={key} className={`tab${view === key && !searching ? " on" : ""}`} onClick={() => (setSearch(""), pickView(key))}>
+            <button
+              key={key}
+              className={`tab${view === key && !searching ? " on" : ""}`}
+              title={key === "ask" ? `Ask your meetings${keyHint("ask")}` : `Shortcut: ${VIEWS.findIndex(([k]) => k === key) + 1}`}
+              onClick={() => (setSearch(""), pickView(key))}
+            >
               {label}
             </button>
           ))}
@@ -336,18 +354,20 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
           onResize={setPanelWidth}
           focusAt={focusAt}
           keepAudio={keepAudio}
+          onStep={(by) => step(by)}
+          canStep={{ prev: order.findIndex((m) => m.sha256 === selected) > 0, next: order.findIndex((m) => m.sha256 === selected) < order.length - 1 }}
         />
       )}
       {helpOpen && (
         <div className="dialog-backdrop" onClick={() => setHelpOpen(false)}>
-          <div className="dialog" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={(e) => e.stopPropagation()}>
+          <div className="dialog wide" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={(e) => e.stopPropagation()}>
             <div className="section-head">
-              <h2>Keyboard shortcuts</h2>
+              <h2>Keyboard cheatsheet</h2>
               <button className="icon" aria-label="Close" onClick={() => setHelpOpen(false)}>
                 ×
               </button>
             </div>
-            <ShortcutList />
+            <Cheatsheet />
           </div>
         </div>
       )}

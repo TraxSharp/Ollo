@@ -181,7 +181,7 @@ export function Sidebar({ meetings, projects, filter, model, toolbar, onFile, on
           Settings
         </button>
         <button className="link foot-button" onClick={onShortcuts}>
-          Keyboard shortcuts <kbd>?</kbd>
+          Keyboard cheatsheet <kbd>?</kbd>
         </button>
         <a className="foot-link" href="/trax/dashboard" target="_blank" rel="noreferrer">
           Trax console
