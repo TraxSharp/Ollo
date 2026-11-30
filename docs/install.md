@@ -1,0 +1,101 @@
+# Installing Ollo
+
+This is the Docker-only setup, where everything runs on one Mac. To run the app on a Linux server and keep only the
+page on your Mac, see [server.md](server.md).
+
+## Requirements
+
+| | |
+|---|---|
+| Machine | A Mac with Apple Silicon or Intel. Linux works too (the same Docker setup), though recording the call there needs your own loopback device. |
+| Docker | Docker Desktop with at least **8 GB of memory** for its VM (Settings → Resources). |
+| Disk | About **10 GB** free for the first build; about 3 GB once it's done. |
+| Speed | About 7 minutes of transcription per hour of audio on an Apple Silicon Mac. |
+| Languages | 25 European languages, including English, Spanish, French and German ([Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)). |
+| Browser | Firefox or Chrome. |
+
+## 1. Start the app
+
+```bash
+git clone https://github.com/TraxSharp/Ollo.git && cd Ollo
+bash ops/docker/local.sh
+```
+
+The first run builds the images from source, which takes 10 to 15 minutes. Every download goes through an allowlist
+proxy, and every speech model is checked against a pinned checksum. Then it starts the app and prints a key. Open
+**http://127.0.0.1:5400/** and paste the key. It is shown once; `bash ops/docker/local.sh --user-key` prints it again.
+
+## 2. A model server, for summaries
+
+Summaries, decisions, action items and tags come from a model running on your Mac. Any OpenAI-compatible server
+works. Without one, meetings are still transcribed and wait for their summary.
+
+**LM Studio** (the default): install [LM Studio](https://lmstudio.ai), download a model, load it in the Developer tab
+and start the server on port 1234. The default model is `qwen3.6-35b-a3b`, which needs about 24 GB of memory. On a
+16 GB Mac use a smaller one such as `qwen3-8b`, and set `OLLO_MODEL` (below).
+
+**Ollama:** install [Ollama](https://ollama.com), run `ollama pull qwen3:8b`, and put this in `.env` in the
+repository's folder, then run `bash ops/docker/local.sh` again:
+
+```
+OLLO_MODEL_URL=http://host.docker.internal:11434/v1
+OLLO_MODEL=qwen3:8b
+```
+
+The sidebar shows whether each model is connected.
+
+### Optional: a decision model and an embedding model
+
+Ollo checks its notes against the transcript, follows up earlier action items and flags moments live by asking
+typed questions ([Decisions](design.md#decisions)). The chat model answers them by default. A decision model answers
+them faster and with calibrated probabilities, and an embedding model lets search and follow-ups go by meaning instead
+of by words:
+
+```
+OLLO_DECISION_MODEL=nimble-9b-v3          # answers POST /v1/systemone, e.g. Nimble in llama-server 1.0+
+OLLO_EMBEDDING_MODEL=qwen3-embedding-0.6b # answers POST /v1/embeddings
+```
+
+Both go to the same model server as the chat model. llama-server can serve all three from one process in router mode;
+[server.md](server.md#3-fill-in-serverenv) shows how. A decision model is only reached over HTTPS or loopback, which
+the server setup provides. Check the license of the model you pick: Bespoke-Nimble-9B-v3 is CC BY-NC 4.0
+(non-commercial), while Bespoke-Nimble-9B and -v2 are Apache 2.0.
+
+## 3. BlackHole, to record the other side of the call
+
+Without it only your microphone is recorded. `local.sh` checks for it at the end and offers to install it with
+Homebrew. Setting it up takes a few minutes: [recording-calls.md](recording-calls.md).
+
+## Settings
+
+In `.env` in the repository's folder, then run `bash ops/docker/local.sh` again. The page's **Settings** lists what
+the app is running with.
+
+| Setting | Default | |
+|---|---|---|
+| `OLLO_MODEL_URL` | `http://host.docker.internal:1234/v1` | The model server (LM Studio). |
+| `OLLO_MODEL` | `qwen3.6-35b-a3b` | The chat model, as the server lists it. |
+| `OLLO_DECISION_MODEL` | none | See above. |
+| `OLLO_EMBEDDING_MODEL` | none | See above. |
+| `OLLO_TIMEZONE` | `UTC` | Your time zone, for the notes' dates and file names. |
+| `OLLO_HOME` | `~/Ollo` | The inbox and the notes folder. |
+| `OLLO_KEEP_AUDIO` | `false` | Keep recordings after transcription, so the page can play them. |
+
+## Day to day
+
+| | |
+|---|---|
+| Stop | `bash ops/docker/local.sh --stop` |
+| Start again | `bash ops/docker/local.sh --no-build` (Docker Desktop also restarts it when it starts) |
+| Update | `git pull && bash ops/docker/local.sh` |
+| Logs | Docker Desktop, or `docker logs ollo-app` and `docker logs ollo-sync` |
+| New keys | `bash ops/docker/local.sh --rotate-keys` |
+
+## Troubleshooting
+
+- **No summary appears.** The sidebar says which model isn't connected. Check that the model server is running, that
+  its port matches `OLLO_MODEL_URL`, and that `OLLO_MODEL` is the name it lists.
+- **The call side is silent.** See [recording-calls.md](recording-calls.md#if-the-call-is-silent).
+- **Port 5400 is in use.** Stop whatever listens there, or change the port in `compose.yaml` (`127.0.0.1:5400:5400`).
+- **The build fails on a download.** `docker logs ollo-egress | grep DENIED` shows what the proxy refused.
+- **Transcription is killed partway.** Give Docker Desktop more memory (Settings → Resources).

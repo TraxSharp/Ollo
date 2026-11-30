@@ -118,7 +118,7 @@ The node then appears in your tailnet, and the page is at `https://<hostname>.<t
    - Firefox or Chrome;
    - 1Password, with its CLI integration turned on;
    - Obsidian, if you want the notes there.
-2. **To record the other side of calls,** set up [BlackHole](../README.md#recording-the-call).
+2. **To record the other side of calls,** set up [BlackHole](recording-calls.md).
 3. **Run the installer:**
    ```bash
    OLLO_URL=https://<hostname>.<tailnet>.ts.net bash ops/mac/install.sh
