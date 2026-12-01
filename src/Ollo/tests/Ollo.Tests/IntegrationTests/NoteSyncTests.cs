@@ -225,6 +225,18 @@ public class NoteSyncTests
             """;
 
     [Test]
+    public async Task ANoteAtAMomentPastTheRecording_IsRefused_AndTheNotesStillExport()
+    {
+        Start();
+        var sha = await Transcribed("late mark").ConfigureAwait(false);
+
+        Assert.That((await Do("saveMarks", $"{{ sha256: \"{sha}\", marks: [{{ at: 1e15, text: \"x\" }}] }}", UserKey).ConfigureAwait(false)).Problem, Is.EqualTo("BAD_MARK"));
+        Assert.That((await Do("saveMarks", $"{{ sha256: \"{sha}\", marks: [{{ at: 100000, text: \"x\" }}] }}", UserKey).ConfigureAwait(false)).Problem, Is.EqualTo("BAD_MARK"));
+        Assert.That((await Do("saveMarks", $"{{ sha256: \"{sha}\", marks: [{{ at: 1.5, text: \"x\" }}] }}", UserKey).ConfigureAwait(false)).Problem, Is.Null);
+        Assert.That(await Export().ConfigureAwait(false), Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task AnEditedNote_WhoseHashDoesNotMatch_IsRefused()
     {
         Start();
