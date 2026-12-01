@@ -120,8 +120,19 @@ struct VaultGit: Sendable {
     }
 
     private func git(_ args: [String], timeout: TimeInterval = 15, input: String? = nil, trim: Bool = true) async -> Result {
+        let base = ProcessInfo.processInfo.environment
+        var ssh: String?
+        // A command that may reach the server over SSH keeps the SSH command you set for git (core.sshCommand).
+        if let command = args.first, ["fetch", "ls-remote", "pull", "push"].contains(command) {
+            let configured = await run(["config", "--get", "core.sshCommand"], env: Self.environment(base: base, folder: folder, extra: environment))
+            ssh = configured.ok && !configured.output.isEmpty ? configured.output : nil
+        }
+        let env = Self.environment(base: base, folder: folder, extra: environment, sshCommand: ssh)
+        return await run(args, env: env, timeout: timeout, input: input, trim: trim)
+    }
+
+    private func run(_ args: [String], env: [String: String], timeout: TimeInterval = 15, input: String? = nil, trim: Bool = true) async -> Result {
         let folder = folder
-        let env = Self.environment(base: ProcessInfo.processInfo.environment, folder: folder, extra: environment)
         return await Task.detached {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
@@ -148,12 +159,18 @@ struct VaultGit: Sendable {
 
     /// git's environment: never a prompt (there is no terminal to answer it), never a repo above the vault, and a
     /// server reached over SSH for the first time is trusted from then on (as `ssh` asks you to the first time); a
-    /// server whose key changed is still refused.
-    static func environment(base: [String: String], folder: URL, extra: [String: String]) -> [String: String] {
+    /// server whose key changed is still refused. Your own SSH command (GIT_SSH_COMMAND, or `sshCommand`, the
+    /// configured core.sshCommand) is kept, with that option added; a GIT_SSH program is left as it is.
+    static func environment(base: [String: String], folder: URL, extra: [String: String], sshCommand: String? = nil) -> [String: String] {
         var env = base
         env["GIT_TERMINAL_PROMPT"] = "0"
         env["GIT_CEILING_DIRECTORIES"] = folder.deletingLastPathComponent().path
-        env["GIT_SSH_COMMAND"] = "ssh -o StrictHostKeyChecking=accept-new"
+        let own = [base["GIT_SSH_COMMAND"], sshCommand].compactMap { $0?.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
+        if let own {
+            env["GIT_SSH_COMMAND"] = own + " -o StrictHostKeyChecking=accept-new"
+        } else if base["GIT_SSH"]?.isEmpty ?? true {
+            env["GIT_SSH_COMMAND"] = "ssh -o StrictHostKeyChecking=accept-new"
+        }
         return env.merging(extra) { $1 }
     }
 }

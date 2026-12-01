@@ -53,6 +53,17 @@ import Testing
         #expect(env["GIT_TERMINAL_PROMPT"] == "0")
         #expect(env["PATH"] == "/usr/bin")
     }
+
+    @Test func keepsYourOwnSSHCommand() {
+        let folder = URL(fileURLWithPath: "/Users/someone/Ollo/notes")
+        let configured = VaultGit.environment(base: [:], folder: folder, extra: [:], sshCommand: "ssh -i ~/.ssh/deploy_key")
+        #expect(configured["GIT_SSH_COMMAND"] == "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new")
+        let inherited = VaultGit.environment(base: ["GIT_SSH_COMMAND": "ssh -F ~/.ssh/other"], folder: folder, extra: [:], sshCommand: "ssh -i k")
+        #expect(inherited["GIT_SSH_COMMAND"] == "ssh -F ~/.ssh/other -o StrictHostKeyChecking=accept-new")
+        let program = VaultGit.environment(base: ["GIT_SSH": "/usr/local/bin/my-ssh"], folder: folder, extra: [:])
+        #expect(program["GIT_SSH_COMMAND"] == nil)
+        #expect(program["GIT_SSH"] == "/usr/local/bin/my-ssh")
+    }
 }
 
 /// Real git against temporary folders. Each test has its own HOME and global config and no system config, and its
@@ -137,6 +148,24 @@ import Testing
         #expect(await v.remote() == nil)
         _ = await v.disconnect()
         #expect(try git(["remote", "get-url", "origin"], in: parent) == "git@git.example.com:me/dotfiles.git")
+    }
+
+    @Test func checkUsesTheRepoOwnSSHCommand() async throws {
+        let notes = root.appendingPathComponent("Ollo/notes")
+        try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: true)
+        try git(["init", "-q", "-b", "main"], in: notes)
+        let said = root.appendingPathComponent("ssh.log")
+        let ssh = root.appendingPathComponent("my-ssh")
+        try "#!/bin/sh\necho \"$@\" > '\(said.path)'\nexit 1\n".write(to: ssh, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ssh.path)
+        try git(["config", "core.sshCommand", ssh.path], in: notes)
+        try git(["remote", "add", "origin", "ssh://git@git.example.com/me/notes.git"], in: notes)
+
+        _ = await vault(notes).check()
+
+        let args = (try? String(contentsOf: said, encoding: .utf8)) ?? ""
+        #expect(args.contains("-o StrictHostKeyChecking=accept-new"))
+        #expect(args.contains("git.example.com"))
     }
 
     @Test func httpsTokenIsSavedAfterTheRepoIsMade() async throws {
