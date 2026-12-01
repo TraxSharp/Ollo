@@ -6,6 +6,7 @@
 // Firefox has no tab or app audio capture, so the call comes in as a second microphone; Firefox opens several
 // microphones at once. Both are opened raw: no echo cancelling (you wear headphones, and it would eat the call), no
 // noise suppression, no automatic gain (it pushed the microphone into clipping).
+import { pickMime } from "./mime";
 
 export interface Levels {
   you: number;
@@ -40,7 +41,6 @@ export interface DeviceChoice {
 /** One second of both sides at 16 kHz, 16-bit: the left side's samples, then the right's. */
 export type LivePiece = ArrayBuffer;
 
-const MIMES = ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/ogg", "audio/webm"];
 const LIVE_RATE = 16000;
 
 export function supported(): boolean {
@@ -50,10 +50,6 @@ export function supported(): boolean {
     typeof MediaRecorder !== "undefined" &&
     typeof AudioContext !== "undefined"
   );
-}
-
-export function extensionFor(mime: string): string {
-  return mime.includes("ogg") ? "ogg" : "webm";
 }
 
 export function isCallDevice(d: MediaDeviceInfo): boolean {
@@ -308,7 +304,7 @@ export async function startCapture(
     console.warn("live transcription's audio tap could not start", e);
   }
 
-  const mime = MIMES.find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
+  const mime = pickMime((m) => MediaRecorder.isTypeSupported(m));
   const recorder = new MediaRecorder(out.stream, mime ? { mimeType: mime, audioBitsPerSecond: 128_000 } : undefined);
   recorder.ondataavailable = (e) => {
     if (e.data.size > 0) onPiece(e.data);

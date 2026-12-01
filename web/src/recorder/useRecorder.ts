@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Snapshot } from "@traxsharp/state-machine";
 import { context, fire, newRecording, restore, stateOf, type RecContext, type RecTrigger } from "./machine";
 import { addPiece, audioOf, durable, loadSnapshots, remove, saveSnapshot } from "./store";
-import { extensionFor, startCapture, SYSTEM_CALL, type Capture, type DeviceChoice } from "./capture";
+import { startCapture, SYSTEM_CALL, type Capture, type DeviceChoice } from "./capture";
+import { extensionFor } from "./mime";
 import { runStep } from "./steps";
 import { LiveLink } from "./live";
 
