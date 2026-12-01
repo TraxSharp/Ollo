@@ -19,13 +19,18 @@ if [ "${1:-}" = --tailscale ]; then
     read -rsp "Tailscale auth key (tskey-auth-…): " ts </dev/tty; echo
     [[ $ts =~ ^tskey-[A-Za-z0-9-]+$ ]] || { echo "that is not a Tailscale auth key" >&2; exit 1; }
 fi
-APPEND="echo"
-[ -z "$OLLO_LLM_KEY_FILE" ] || APPEND="head -1 $OLLO_LLM_KEY_FILE"
+APPEND="echo" CHECK=""
+# A key file that is named but can't be read (renamed, or a typo) stops here, before anything is written: otherwise
+# the model server's key would be written empty over the old one.
+if [ -n "$OLLO_LLM_KEY_FILE" ]; then
+    APPEND="head -1 $OLLO_LLM_KEY_FILE"
+    CHECK="[ -r $OLLO_LLM_KEY_FILE ] && [ -s $OLLO_LLM_KEY_FILE ] || { echo \"cannot read the model server key in $OLLO_LLM_KEY_FILE (OLLO_LLM_KEY_FILE)\" >&2; exit 1; }; "
+fi
 {
     op read --no-newline "op://$VAULT/Ollo sync key/password"; echo
     op read --no-newline "op://$VAULT/Ollo user key/password"; echo
     printf '%s\n' "$ts"
-} | ssh "$HOST" "bash -c '{ cat; $APPEND; } |
+} | ssh "$HOST" "bash -c '$CHECK{ cat; $APPEND; } |
     ~/.local/bin/podstacks bash /var/lib/podstacks/Ollo/src/ops/server/make-secrets.sh'"
 ssh "$HOST" "$P bash /var/lib/podstacks/Ollo/src/ops/server/install.sh" </dev/null
 echo "keys written; ollo restarted"
