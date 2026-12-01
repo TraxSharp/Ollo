@@ -92,8 +92,10 @@ Settings (⌘,) has six tabs:
   loaded with too little context for long meetings (it uses LM Studio's `lms`). The server sends the model as much
   transcript at once as the model has room for (`Ollo:SummaryPartChars`). Search by meaning (an embedding model) is
   optional; double-checks (a decision model) need llama-server.
-- **Notes & Sync**: the notes folder; **Connect to GitHub…** (paste the repo's address: the app sets the vault's
-  `origin` and checks GitHub answers, with your SSH key), *Check*, *Change…* and *Disconnect*; syncing on its own; *Sync
+- **Notes & Sync**: the notes folder; **Connect a Repo…** (paste the repo's address: the app sets the vault's
+  `origin` and checks the server answers. An `https://` address (Gitea, GitHub…) takes a user name and an access token,
+  kept in the macOS Keychain for that repo only through git's own helper (the vault's `credential.helper` is just
+  `osxkeychain`, with `useHttpPath`), so no SSH key is used; an SSH address uses your SSH key), *Check*, *Change…* and *Disconnect*; syncing on its own; *Sync
   Now*; and *Import from Notes…*. The sidebar's sync button keeps the live status.
 - **Shortcuts**: the global shortcuts, and each command's ollo:// link.
 - **Storage**: how much room the speech tools, meetings, notes and logs take; *Re-download* the speech tools,

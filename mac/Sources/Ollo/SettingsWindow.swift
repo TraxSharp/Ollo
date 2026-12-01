@@ -933,7 +933,7 @@ private final class NotesPane: NSViewController {
             UI.row([ClosureButton(title: "Show in Finder") { Storage.reveal(Storage.notes) },
                     ClosureButton(title: "Open in Obsidian") { Storage.openNotesInObsidian() }]),
             UI.separator(),
-            UI.heading("GitHub"),
+            UI.heading("Git repo"),
             githubNote,
             githubButtons,
             githubResult,
@@ -959,13 +959,15 @@ private final class NotesPane: NSViewController {
     private func showGitHub() async {
         let remote = await VaultGit.remote()
         if let remote {
-            githubNote.stringValue = "Syncs with \(remote). Every sync commits your notes, brings in what others pushed, and pushes."
+            githubNote.stringValue = "Syncs with \(remote)"
+                + (VaultGit.isHTTPS(remote) ? ", over https with an access token kept in this Mac's Keychain for this repo only" : ", with your SSH key")
+                + ". Every sync commits your notes, brings in what others pushed, and pushes."
             githubButtons.setViews([ClosureButton(title: "Check") { [weak self] in self?.run("Checking…") { await VaultGit.check() } },
                                     ClosureButton(title: "Change…") { [weak self] in self?.askForRepo(current: remote) },
                                     ClosureButton(title: "Disconnect") { [weak self] in self?.disconnect() }], in: .leading)
         } else {
-            githubNote.stringValue = "Not connected: your notes stay on this Mac. Connect a private GitHub repo to keep them backed up and on your other Macs."
-            githubButtons.setViews([ClosureButton(title: "Connect to GitHub…") { [weak self] in self?.askForRepo(current: nil) }], in: .leading)
+            githubNote.stringValue = "Not connected: your notes stay on this Mac. Connect a private git repo (GitHub, Gitea…) to keep them backed up and on your other Macs."
+            githubButtons.setViews([ClosureButton(title: "Connect a Repo…") { [weak self] in self?.askForRepo(current: nil) }], in: .leading)
         }
     }
 
@@ -993,30 +995,51 @@ private final class NotesPane: NSViewController {
 
     private func askForRepo(current: String?) {
         let field = NSTextField(string: current ?? "")
-        field.placeholderString = "github.com/you/notes"
-        field.widthAnchor.constraint(equalToConstant: 320).isActive = true
+        field.placeholderString = "https://git.example.com/you/notes.git, or github.com/you/notes"
+        let user = NSTextField()
+        user.placeholderString = "User name (for an https address)"
+        let token = NSSecureTextField()
+        token.placeholderString = "Access token (for an https address)"
+        for f in [field, user, token] { f.widthAnchor.constraint(equalToConstant: 360).isActive = true }
         let create = ClosureButton(title: "Make a Private Repo on GitHub") {
             NSWorkspace.shared.open(URL(string: "https://github.com/new?name=notes&visibility=private")!)
         }
-        let box = UI.stack([field, create], spacing: 8)
-        box.frame = NSRect(x: 0, y: 0, width: 320, height: 60)
+        let box = UI.stack([field, user, token, create], spacing: 8)
+        box.frame = NSRect(x: 0, y: 0, width: 360, height: 120)
         let alert = NSAlert()
-        alert.messageText = current == nil ? "Connect your notes to GitHub" : "Sync with another repo"
-        alert.informativeText = "An empty private repo is best: make one on GitHub (leave it empty: no README), then paste its address here. git uses your SSH key; 1Password asks once."
+        alert.messageText = current == nil ? "Connect your notes to a git repo" : "Sync with another repo"
+        alert.informativeText = """
+        An empty private repo is best (no README). Paste its address:
+        • https (Gitea, GitHub…): also a user name and an access token with read and write access to repositories. The token is kept in this Mac's Keychain for this repo only, and your SSH keys aren't used.
+        • SSH (git@…): git uses your SSH key, and no token is needed.
+        """
         alert.accessoryView = box
         alert.addButton(withTitle: "Connect")
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         guard let address = VaultGit.address(field.stringValue) else {
-            UI.tell("That isn't a GitHub repo's address", "Paste it as github.com/you/notes, or the SSH address GitHub shows (git@github.com:you/notes.git).")
+            UI.tell("That isn't a repo's address", "Paste the address the server shows for cloning: https://… or git@….")
             return
         }
-        run("Connecting to \(address)…") { await VaultGit.connect(address) }
+        let name = user.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let secret = token.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if VaultGit.isHTTPS(address), name.isEmpty || secret.isEmpty {
+            UI.tell("An https repo needs a user name and an access token",
+                    "Make a token on the server (in Gitea: Settings → Applications → Generate New Token, with Read and Write for repositories), and paste it with your user name.")
+            return
+        }
+        run("Connecting to \(address)…") {
+            if VaultGit.isHTTPS(address) {
+                let saved = await VaultGit.saveToken(address, user: name, token: secret)
+                guard saved.ok else { return saved }
+            }
+            return await VaultGit.connect(address)
+        }
     }
 
     private func disconnect() {
-        guard UI.confirm("Stop syncing with GitHub?", "Your notes stay in \(Storage.notes.path) and in the repo on GitHub; Ollo just stops pushing and pulling.", button: "Disconnect") else { return }
+        guard UI.confirm("Stop syncing with the repo?", "Your notes stay in \(Storage.notes.path) and in the repo; Ollo stops pushing and pulling, and removes the repo's access token from the Keychain if it has one.", button: "Disconnect") else { return }
         run("Disconnecting…") { await VaultGit.disconnect() }
     }
 
@@ -1028,7 +1051,7 @@ private final class NotesPane: NSViewController {
         Task {
             let result = await step()
             working = false
-            githubResult.stringValue = result.ok ? "Done: GitHub answered." : Self.explain(result.output)
+            githubResult.stringValue = result.ok ? "Done: the repo answered." : Self.explain(result.output)
             await showGitHub()
             if result.ok { onSyncNow?() }
         }
@@ -1036,13 +1059,16 @@ private final class NotesPane: NSViewController {
 
     private static func explain(_ output: String) -> String {
         if output.contains("Permission denied") || output.contains("publickey") {
-            return "GitHub didn't accept your SSH key. Add it at github.com/settings/keys (or turn on 1Password's SSH agent), then press Check."
+            return "The server didn't accept your SSH key. Add it to your account there (or turn on 1Password's SSH agent), then press Check."
+        }
+        if output.contains("Authentication failed") || output.contains("could not read Username") || output.contains("401") || output.contains("403") {
+            return "The server didn't accept the user name and token. Make a new token with read and write access to repositories, then Change… and paste it."
         }
         if output.contains("not found") || output.contains("does not appear to be a git repository") {
-            return "GitHub has no such repo, or your key can't see it. Check the address, and that the repo exists."
+            return "The server has no such repo, or this account can't see it. Check the address, and that the repo exists."
         }
-        if output.contains("Could not resolve host") || output.contains("timed out") {
-            return "GitHub didn't answer. Is this Mac online?"
+        if output.contains("Could not resolve host") || output.contains("timed out") || output.contains("Failed to connect") {
+            return "The server didn't answer. Is this Mac online (and on Tailscale, for a server there)?"
         }
         return "git said: \(output.isEmpty ? "nothing (it was stopped)" : output)"
     }
