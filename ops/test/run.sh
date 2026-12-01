@@ -55,7 +55,11 @@ docker rm -f "$NAME" >/dev/null 2>&1 || true
 docker run -d --name "$NAME" --network ollo_build ${AMI[@]+"${AMI[@]}"} \
     --cap-drop ALL --security-opt no-new-privileges:true --entrypoint sleep "$IMAGE" infinity >/dev/null
 trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
-COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --exclude bin --exclude obj --exclude node_modules \
+# macOS's tar (bsdtar) packs extended attributes and ._ AppleDouble files unless told not to; GNU tar (Linux, CI)
+# packs neither and doesn't know --no-mac-metadata.
+MAC_TAR=()
+tar --version 2>/dev/null | grep -q bsdtar && MAC_TAR=(--no-xattrs --no-mac-metadata)
+COPYFILE_DISABLE=1 tar ${MAC_TAR[@]+"${MAC_TAR[@]}"} --exclude bin --exclude obj --exclude node_modules \
     --exclude wwwroot --exclude .git --exclude TestResults --exclude .env --exclude server.env --exclude .DS_Store \
     -cf - . | docker exec -i "$NAME" sh -c 'mkdir -p /home/agent/Ollo && tar -xf - -C /home/agent/Ollo'
 
