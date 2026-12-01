@@ -1,0 +1,39 @@
+# Weekly proposals for everything pinned here: the actions' commit SHAs, the NuGet and npm lock files, and the base
+# images' digests. Each ecosystem's updates come as one grouped pull request, which CI tests like any other.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: nuget
+    directory: /src/Ollo
+    schedule:
+      interval: weekly
+    groups:
+      nuget:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
+
+  # ops/docker/Dockerfile names its base images in ARGs, which Dependabot may not follow; if no pull request comes for
+  # them, update their digests by hand (docs/development.md, "A base image").
+  - package-ecosystem: docker
+    directories:
+      - /ops/docker
+      - /ops/docker/egress
+    schedule:
+      interval: weekly
+    groups:
+      docker:
+        patterns: ["*"]
