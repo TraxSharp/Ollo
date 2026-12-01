@@ -1,5 +1,6 @@
-// Records two inputs into one two-channel file: your microphone on the left, the call (BlackHole, which your call app's
-// Multi-Output Device feeds) on the right. Kept apart, so the app can tell your turns from everyone else's. The same
+// Records two inputs into one two-channel file: your microphone on the left, the call on the right. The call is
+// either BlackHole (which your call app's Multi-Output Device feeds), or, in the Mac app, everything the Mac plays:
+// the app hears it through a Core Audio tap and sends it here in pieces (SYSTEM_CALL, below). Kept apart, so the app can tell your turns from everyone else's. The same
 // two sides also go out as 16 kHz pieces, once a second, for live transcription.
 //
 // Firefox has no tab or app audio capture, so the call comes in as a second microphone; Firefox opens several
@@ -59,6 +60,25 @@ export function isCallDevice(d: MediaDeviceInfo): boolean {
   return /blackhole/i.test(d.label);
 }
 
+/** The call's side from the Mac app instead of an input: everything this Mac plays, with nothing to install. */
+export const SYSTEM_CALL = "ollo:system";
+
+declare global {
+  interface Window {
+    olloSystemAudio?: (base64: string, rate: number) => void;
+    olloSystemAudioFailed?: (why: string) => void;
+  }
+}
+
+/** Whether the Mac app can record what this Mac plays (macOS 14.4 and later). */
+export function systemAudioAvailable(): boolean {
+  return !!window.olloApp?.systemAudio;
+}
+
+function tellAppAudio(want: "start" | "stop"): void {
+  window.webkit?.messageHandlers?.ollo?.postMessage({ systemAudio: want });
+}
+
 /** The microphones the browser will name. Asks for permission first if it has not been given (labels are blank until then). */
 export async function listInputs(): Promise<MediaDeviceInfo[]> {
   const inputs = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
@@ -80,6 +100,8 @@ function open(deviceId: string): Promise<MediaStream> {
 interface Graph {
   ctx: AudioContext;
   streams: MediaStream[];
+  /** Set by startCapture: the app couldn't record what this Mac plays. */
+  onLost?: (why: string) => void;
   merger: ChannelMergerNode;
   /** Between your microphone and the recording: 1 to record you, 0 when muted. The meter reads before it. */
   gate: GainNode;
@@ -91,8 +113,9 @@ interface Graph {
 async function openGraph(choice: DeviceChoice): Promise<Graph> {
   const mic = await open(choice.micId);
   const streams = [mic];
+  const system = choice.callId === SYSTEM_CALL;
   // No call input ("just this microphone": an in-person meeting, or no BlackHole): the right channel stays silent.
-  if (choice.callId) {
+  if (choice.callId && !system) {
     try {
       streams.push(await open(choice.callId));
     } catch (e) {
@@ -101,11 +124,28 @@ async function openGraph(choice: DeviceChoice): Promise<Graph> {
     }
   }
   const ctx = new AudioContext();
+  // Without the worklets live text is off, but a BlackHole or microphone recording goes on; the Mac's sound needs one.
+  await loadWorklets(ctx).catch((e: unknown) => {
+    if (system) throw e;
+    console.warn("the page's audio worklets could not load", e);
+  });
   const merger = ctx.createChannelMerger(2);
   const gate = ctx.createGain();
   gate.connect(merger, 0, 0);
-  const meters = streams.map((stream, side) => {
-    const source = ctx.createMediaStreamSource(stream);
+  const sources: AudioNode[] = streams.map((stream) => ctx.createMediaStreamSource(stream));
+  let graph: Graph | null = null;
+  if (system) {
+    // The app's pieces, played into the right channel, kept in step with the microphone (SYSTEM below).
+    const node = new AudioWorkletNode(ctx, "ollo-system", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
+    window.olloSystemAudio = (base64, rate) => {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      node.port.postMessage({ pcm: new Int16Array(bytes.buffer), rate });
+    };
+    window.olloSystemAudioFailed = (why) => graph?.onLost?.(why);
+    tellAppAudio("start");
+    sources.push(node);
+  }
+  const meters = sources.map((source, side) => {
     if (side === 0) source.connect(gate);
     else source.connect(merger, 0, side);
     const meter = ctx.createAnalyser();
@@ -122,7 +162,7 @@ async function openGraph(choice: DeviceChoice): Promise<Graph> {
     return Math.min(1, Math.max(0, (db + 60) / 60));
   };
   let closed = false;
-  return {
+  graph = {
     ctx,
     streams,
     merger,
@@ -131,10 +171,16 @@ async function openGraph(choice: DeviceChoice): Promise<Graph> {
     async close() {
       if (closed) return;
       closed = true;
+      if (system) {
+        tellAppAudio("stop");
+        window.olloSystemAudio = undefined;
+        window.olloSystemAudioFailed = undefined;
+      }
       streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
       await ctx.close().catch(() => undefined);
     },
   };
+  return graph;
 }
 
 /** Opens both inputs and only shows their levels: the dialog's Test. */
@@ -143,8 +189,12 @@ export async function preview(choice: DeviceChoice): Promise<Preview> {
   return { levels: graph.levels, stop: () => void graph.close() };
 }
 
-// Hands each block of both channels to the page as it is heard. A Blob URL, so the build needs no extra file.
-const TAP = `
+// The page's two audio worklets, from a Blob URL so the build needs no extra file:
+// - ollo-tap hands each block of both channels to the page as it is heard (live transcription);
+// - ollo-system plays the Mac app's pieces of what this Mac plays. They arrive on the app's clock, not this
+//   context's, so it keeps about 150 ms in hand and reads a touch faster or slower to stay there: the two sides stay
+//   in step through a long meeting instead of drifting apart. Until enough has arrived, and on a gap, it is silent.
+const WORKLETS = `
 registerProcessor("ollo-tap", class extends AudioWorkletProcessor {
   process(inputs) {
     const input = inputs[0];
@@ -154,7 +204,60 @@ registerProcessor("ollo-tap", class extends AudioWorkletProcessor {
     }
     return true;
   }
+});
+registerProcessor("ollo-system", class extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.buf = new Float32Array(48000 * 8);
+    this.w = 0;
+    this.r = 0;
+    this.rate = 48000;
+    this.playing = false;
+    this.port.onmessage = (e) => {
+      const { pcm, rate } = e.data;
+      this.rate = rate;
+      const n = this.buf.length;
+      for (let i = 0; i < pcm.length; i++) this.buf[(this.w + i) % n] = pcm[i] / 32768;
+      this.w += pcm.length;
+      if (this.w - this.r > n) this.r = this.w - n;
+    };
+  }
+  process(inputs, outputs) {
+    const out = outputs[0][0];
+    const n = this.buf.length;
+    const target = this.rate * 0.15;
+    let have = this.w - this.r;
+    if (!this.playing) {
+      if (have < target) return true;
+      this.playing = true;
+    }
+    if (have > this.rate) {
+      this.r = this.w - target;
+      have = target;
+    }
+    const adjust = Math.max(-0.003, Math.min(0.003, ((have - target) / target) * 0.003));
+    const step = (this.rate / sampleRate) * (1 + adjust);
+    for (let i = 0; i < out.length; i++) {
+      if (this.w - this.r < 2) {
+        this.playing = false;
+        break;
+      }
+      const k = Math.floor(this.r), f = this.r - k;
+      out[i] = this.buf[k % n] * (1 - f) + this.buf[(k + 1) % n] * f;
+      this.r += step;
+    }
+    return true;
+  }
 });`;
+
+async function loadWorklets(ctx: AudioContext): Promise<void> {
+  const url = URL.createObjectURL(new Blob([WORKLETS], { type: "text/javascript" }));
+  try {
+    await ctx.audioWorklet.addModule(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 export async function startCapture(
   choice: DeviceChoice,
@@ -163,6 +266,7 @@ export async function startCapture(
   onLost: (why: string) => void,
 ): Promise<Capture> {
   const graph = await openGraph(choice);
+  graph.onLost = onLost;
   const { ctx, merger, streams } = graph;
   const out = ctx.createMediaStreamDestination();
   out.channelCount = 2;
@@ -170,9 +274,6 @@ export async function startCapture(
 
   // Live pieces: the same two sides, cut to 16 kHz. Live text is a preview; if this part fails, recording goes on.
   try {
-    const url = URL.createObjectURL(new Blob([TAP], { type: "text/javascript" }));
-    await ctx.audioWorklet.addModule(url);
-    URL.revokeObjectURL(url);
     const tap = new AudioWorkletNode(ctx, "ollo-tap", { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 2, channelCountMode: "explicit" });
     const mute = ctx.createGain();
     mute.gain.value = 0;

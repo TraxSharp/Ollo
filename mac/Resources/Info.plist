@@ -20,6 +20,7 @@
       <key>CFBundleURLSchemes</key><array><string>ollo</string></array>
     </dict>
   </array>
-  <key>NSMicrophoneUsageDescription</key><string>Ollo records your meetings: your microphone, and the call through BlackHole.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Ollo records your meetings: your microphone, and the call through BlackHole if you use it.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>Ollo records the other people on your calls: the sound this Mac plays, while you record a meeting.</string>
 </dict>
 </plist>

@@ -191,6 +191,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .settingsStorage: settings.show(.storage)
         case .privacyMicrophone:
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+        case .privacyAudio:
+            // "Screen & System Audio Recording", where "System Audio Recording Only" lists Ollo once it has asked.
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+        case .audioAllow:
+            SystemAudio.askPermission()
         case .audioMidi:
             if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.audio.AudioMIDISetup") {
                 NSWorkspace.shared.openApplication(at: url, configuration: .init())

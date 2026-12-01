@@ -105,11 +105,43 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
             return
         }
         guard isServer(message.frameInfo.request.url) else { return }
+        if let want = body["systemAudio"] as? String {
+            return want == "start" ? startSystemAudio() : stopSystemAudio()
+        }
         if let action = (body["action"] as? String).flatMap(PageAction.init(rawValue:)) {
             onPageAction?(action)
             return
         }
         onRecording?(body["recording"] as? Bool ?? false, body["muted"] as? Bool ?? false)
+    }
+
+    // MARK: The call's side without BlackHole
+
+    private var systemAudio: SystemAudio?
+
+    /// The page records "Everything this Mac plays": the tap's pieces go to the page as base64 16-bit samples, which
+    /// puts them on the recording's right channel (web/src/recorder/capture.ts). A failure is passed on so the page
+    /// can say so.
+    private func startSystemAudio() {
+        stopSystemAudio()
+        let audio = SystemAudio { [weak self] data, rate in
+            let text = data.base64EncodedString()
+            DispatchQueue.main.async {
+                self?.web.evaluateJavaScript("window.olloSystemAudio && window.olloSystemAudio('\(text)', \(rate))")
+            }
+        }
+        do {
+            try audio.start()
+            systemAudio = audio
+        } catch {
+            let why = String(data: try! JSONEncoder().encode(error.localizedDescription), encoding: .utf8)!
+            web.evaluateJavaScript("window.olloSystemAudioFailed && window.olloSystemAudioFailed(\(why))")
+        }
+    }
+
+    private func stopSystemAudio() {
+        systemAudio?.stop()
+        systemAudio = nil
     }
 
     /// Checks a user key read from 1Password before it is handed to anything.
@@ -127,7 +159,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         let literal = String(data: try! JSONEncoder().encode(key), encoding: .utf8)!
         return """
         (() => {
-          Object.defineProperty(window, "olloApp", { value: Object.freeze({ userKey: \(literal) }) });
+          Object.defineProperty(window, "olloApp", { value: Object.freeze({ userKey: \(literal), systemAudio: \(SystemAudio.available) }) });
           try { window.localStorage.removeItem("ollo.userKey"); } catch {}
           const setItem = Storage.prototype.setItem;
           Storage.prototype.setItem = function (name, value) {
@@ -168,6 +200,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     func showStatus(_ title: String, detail: String = "", progress: Double? = nil, problem: Bool = false,
                     steps: [StatusStep] = [], buttons: [StatusButton] = [], log: String? = nil) {
         server = nil
+        stopSystemAudio()
         func json<T: Encodable>(_ v: T) -> String { String(data: try! JSONEncoder().encode(v), encoding: .utf8)! }
         let buttonList = buttons.map { ["id": $0.id, "title": $0.title, "primary": $0.primary ? "1" : "", "later": $0.later ? "1" : ""] }
         let call = "update(\(json(title)), \(json(detail)), \(progress.map { String($0) } ?? "null"), \(problem), \(json(buttonList)), \(json(log ?? "")), \(json(steps)))"
@@ -331,6 +364,11 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
                    log: error.localizedDescription)
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        // A new page (a reload) isn't recording yet.
+        stopSystemAudio()
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if statusShown { webView.evaluateJavaScript(statusCall) }
     }
@@ -423,6 +461,8 @@ enum PageAction: String {
     case audioMidi = "audio.midi"
     case notesReveal = "notes.reveal"
     case notesObsidian = "notes.obsidian"
+    case privacyAudio = "privacy.audio"
+    case audioAllow = "audio.allow"
 }
 
 /// Places in the page the app's Settings and Help menu open (the page's own `ollo:command` names).

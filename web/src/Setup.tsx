@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { isCallDevice, listInputs } from "./recorder/capture";
+import { isCallDevice, listInputs, systemAudioAvailable } from "./recorder/capture";
 import { askApp, inApp } from "./key";
 import { APP_COMMAND } from "./shortcuts";
 import type { TimelineResult } from "./trax/index.g";
@@ -108,6 +108,52 @@ export function SetupChecklist({ data, onClose, onRefresh }: { data: TimelineRes
   const model = data.model;
   const callStepsDone = ticked.has("call.route") && ticked.has("call.app");
 
+  // In the Mac app the call's side can be everything this Mac plays (no BlackHole); in a browser it's BlackHole, and
+  // the app still offers it (recorder/capture.ts).
+  const system = systemAudioAvailable();
+  const blackHoleSteps = (
+      <ol className="setup-steps">
+        <li className={inputs.blackHole ? "done" : ""}>
+          <span>
+            Install <strong>BlackHole 2ch</strong>, then {app ? "quit and reopen Ollo" : "restart this browser"}.
+          </span>
+          {inputs.blackHole ? (
+            <span className="ok-text">Installed</span>
+          ) : (
+            <span className="setup-step-actions">
+              <a className="button" href="https://existential.audio/blackhole/" target="_blank" rel="noreferrer">
+                Download BlackHole
+              </a>
+              {again("blackhole", checkInputs)}
+            </span>
+          )}
+        </li>
+        <li className={ticked.has("call.route") ? "done" : ""}>
+          <span>
+            Hear the call and send it to BlackHole at once: in <strong>Audio MIDI Setup</strong>, click <kbd>+</kbd> →{" "}
+            <em>Create Multi-Output Device</em>, and tick your headphones and BlackHole 2ch.
+          </span>
+          <span className="setup-step-actions">
+            {app && <button onClick={() => askApp("audio.midi")}>Open Audio MIDI Setup</button>}
+            <label className="toggle small">
+              <input type="checkbox" checked={ticked.has("call.route")} onChange={(e) => tick("call.route", e.target.checked)} /> Done
+            </label>
+          </span>
+        </li>
+        <li className={ticked.has("call.app") ? "done" : ""}>
+          <span>
+            In Zoom, Meet, Teams or Slack, set the <strong>speaker</strong> to that Multi-Output Device. Then press Record,
+            choose BlackHole 2ch for “Other people on a call”, and press Test: the Call meter moves when they talk.
+          </span>
+          <span className="setup-step-actions">
+            <label className="toggle small">
+              <input type="checkbox" checked={ticked.has("call.app")} onChange={(e) => tick("call.app", e.target.checked)} /> Done
+            </label>
+          </span>
+        </li>
+      </ol>
+  );
+
   const steps: Step[] = [
     {
       id: "summaries",
@@ -170,68 +216,80 @@ export function SetupChecklist({ data, onClose, onRefresh }: { data: TimelineRes
           </>
         ),
     },
-    {
-      id: "call",
-      label: "Record the other people on video calls",
-      optional: true,
-      ok: inputs.blackHole === true && callStepsDone ? true : inputs.blackHole === null ? null : false,
-      detail: (
-        <>
-          With headphones on, your microphone hears only you. To record the others too, their sound goes through a free
-          audio helper, <strong>BlackHole</strong>. Not needed for meetings in a room.
-          {open === "call" || (inputs.blackHole !== null && !callStepsDone) ? (
-            <ol className="setup-steps">
-              <li className={inputs.blackHole ? "done" : ""}>
-                <span>
-                  Install <strong>BlackHole 2ch</strong>, then {app ? "quit and reopen Ollo" : "restart this browser"}.
-                </span>
-                {inputs.blackHole ? (
-                  <span className="ok-text">Installed</span>
-                ) : (
-                  <span className="setup-step-actions">
-                    <a className="button" href="https://existential.audio/blackhole/" target="_blank" rel="noreferrer">
-                      Download BlackHole
-                    </a>
-                    {again("blackhole", checkInputs)}
-                  </span>
-                )}
-              </li>
-              <li className={ticked.has("call.route") ? "done" : ""}>
-                <span>
-                  Hear the call and send it to BlackHole at once: in <strong>Audio MIDI Setup</strong>, click <kbd>+</kbd> →{" "}
-                  <em>Create Multi-Output Device</em>, and tick your headphones and BlackHole 2ch.
-                </span>
-                <span className="setup-step-actions">
-                  {app && <button onClick={() => askApp("audio.midi")}>Open Audio MIDI Setup</button>}
-                  <label className="toggle small">
-                    <input type="checkbox" checked={ticked.has("call.route")} onChange={(e) => tick("call.route", e.target.checked)} /> Done
-                  </label>
-                </span>
-              </li>
-              <li className={ticked.has("call.app") ? "done" : ""}>
-                <span>
-                  In Zoom, Meet, Teams or Slack, set the <strong>speaker</strong> to that Multi-Output Device. Then press Record,
-                  choose BlackHole 2ch for “Other people on a call”, and press Test: the Call meter moves when they talk.
-                </span>
-                <span className="setup-step-actions">
-                  <label className="toggle small">
-                    <input type="checkbox" checked={ticked.has("call.app")} onChange={(e) => tick("call.app", e.target.checked)} /> Done
-                  </label>
-                </span>
-              </li>
-            </ol>
-          ) : inputs.blackHole === null ? (
-            <> Allow the microphone first; then this checks for BlackHole.</>
-          ) : null}
-        </>
-      ),
-      actions:
-        inputs.blackHole === true && callStepsDone ? (
-          <button className="link" onClick={() => setOpen(open === "call" ? null : "call")}>
-            {open === "call" ? "Hide the steps" : "Show the steps"}
-          </button>
-        ) : undefined,
-    },
+    system
+      ? {
+          id: "call",
+          label: "Record the other people on video calls",
+          optional: true,
+          ok: ticked.has("call.system") || (inputs.blackHole === true && callStepsDone),
+          detail: (
+            <>
+              With headphones on, your microphone hears only you. Ollo records the others from what this Mac plays: the
+              call app, or Meet in a browser tab. Nothing to install, and you hear the call as usual. Not needed for meetings
+              in a room.
+              {(open === "call" || !ticked.has("call.system")) && (
+                <ol className="setup-steps">
+                  <li>
+                    <span>
+                      Let Ollo record this Mac's sound. macOS asks once (“System Audio Recording Only”); if you said no,
+                      turn Ollo on in System Settings.
+                    </span>
+                    <span className="setup-step-actions">
+                      <button className="primary" onClick={() => askApp("audio.allow")}>
+                        Allow…
+                      </button>
+                      <button onClick={() => askApp("privacy.audio")}>Open System Settings</button>
+                    </span>
+                  </li>
+                  <li className={ticked.has("call.system") ? "done" : ""}>
+                    <span>
+                      Press Record: “Other people on a call” is <strong>Everything this Mac plays</strong>. Play something and
+                      press Test: the Call meter moves.
+                    </span>
+                    <span className="setup-step-actions">
+                      <label className="toggle small">
+                        <input type="checkbox" checked={ticked.has("call.system")} onChange={(e) => tick("call.system", e.target.checked)} />{" "}
+                        Done
+                      </label>
+                    </span>
+                  </li>
+                </ol>
+              )}
+              <details className="setup-alt">
+                <summary>Or use BlackHole{inputs.blackHole ? " (installed)" : ""}, as Ollo does in a browser</summary>
+                {blackHoleSteps}
+              </details>
+            </>
+          ),
+          actions: ticked.has("call.system") ? (
+            <button className="link" onClick={() => setOpen(open === "call" ? null : "call")}>
+              {open === "call" ? "Hide the steps" : "Show the steps"}
+            </button>
+          ) : undefined,
+        }
+      : {
+          id: "call",
+          label: "Record the other people on video calls",
+          optional: true,
+          ok: inputs.blackHole === true && callStepsDone ? true : inputs.blackHole === null ? null : false,
+          detail: (
+            <>
+              With headphones on, your microphone hears only you. To record the others too, their sound goes through a free
+              audio helper, <strong>BlackHole</strong>. Not needed for meetings in a room.
+              {open === "call" || (inputs.blackHole !== null && !callStepsDone) ? (
+                blackHoleSteps
+              ) : inputs.blackHole === null ? (
+                <> Allow the microphone first; then this checks for BlackHole.</>
+              ) : null}
+            </>
+          ),
+          actions:
+            inputs.blackHole === true && callStepsDone ? (
+              <button className="link" onClick={() => setOpen(open === "call" ? null : "call")}>
+                {open === "call" ? "Hide the steps" : "Show the steps"}
+              </button>
+            ) : undefined,
+        },
     {
       id: "notes",
       label: "Read your notes in Obsidian",

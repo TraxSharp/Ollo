@@ -1,7 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import type { Snapshot } from "@traxsharp/state-machine";
 import { context, stateOf } from "./machine";
-import { isCallDevice, listInputs, preview, savedChoice, saveChoice, supported, type DeviceChoice, type Levels, type Preview } from "./capture";
+import {
+  isCallDevice,
+  listInputs,
+  preview,
+  savedChoice,
+  saveChoice,
+  supported,
+  SYSTEM_CALL,
+  systemAudioAvailable,
+  type DeviceChoice,
+  type Levels,
+  type Preview,
+} from "./capture";
+import { askApp } from "../key";
 import type { Recorder } from "./useRecorder";
 import { keyHint } from "../shortcuts";
 import { inApp } from "../key";
@@ -224,15 +237,27 @@ function DeviceDialog({
         const has = (id: string) => found.some((d) => d.deviceId === id);
         const byLabel = (label: string | undefined) => found.find((d) => d.label === label)?.deviceId;
         setMic((m) => (has(m) ? m : (byLabel(saved?.micLabel) ?? found.find((d) => !isCallDevice(d))?.deviceId ?? "")));
-        // "Just this microphone" last time stays so; otherwise the same call input as last time, or BlackHole.
-        setCall((c) => (saved && !saved.callId ? "" : has(c) ? c : (byLabel(saved?.callLabel || undefined) ?? found.find(isCallDevice)?.deviceId ?? "")));
+        // "Just this microphone" last time stays so, and so does "everything this Mac plays"; otherwise the same call
+        // input as last time; else, in the app, everything this Mac plays (nothing to install), or BlackHole.
+        const system = systemAudioAvailable();
+        setCall((c) =>
+          saved && !saved.callId
+            ? ""
+            : c === SYSTEM_CALL && system
+              ? c
+              : has(c)
+                ? c
+                : (byLabel(saved?.callLabel || undefined) ?? (system ? SYSTEM_CALL : (found.find(isCallDevice)?.deviceId ?? ""))),
+        );
       })
       .catch((e) => setProblem(startError(e)));
     // Once, when the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const label = (id: string) => inputs?.find((d) => d.deviceId === id)?.label ?? "";
+  const label = (id: string) => (id === SYSTEM_CALL ? "Everything this Mac plays" : (inputs?.find((d) => d.deviceId === id)?.label ?? ""));
+  const system = systemAudioAvailable();
+  const onSystem = call === SYSTEM_CALL;
   // The call input is optional: without one only the microphone is recorded (an in-person meeting, or no BlackHole yet).
   const ready = !!mic && mic !== call;
   const hasBlackHole = !!inputs?.some(isCallDevice);
@@ -294,6 +319,7 @@ function DeviceDialog({
               Other people on a call <span className="muted">(right channel)</span>
               <select value={call} onChange={(e) => setCall(e.target.value)}>
                 <option value="">Nobody else: just this microphone</option>
+                {system && <option value={SYSTEM_CALL}>Everything this Mac plays (the call app, a browser tab)</option>}
                 {inputs
                   .filter((d) => d.deviceId !== mic)
                   .map((d) => (
@@ -306,10 +332,17 @@ function DeviceDialog({
             {!call && (
               <p className="muted small">
                 Fine for a meeting in the room: everyone is heard through your microphone. On a video call with headphones on,
-                the others aren't, so pick where the call's sound goes{hasBlackHole ? " (BlackHole 2ch)" : ""}.
+                the others aren't, so pick{" "}
+                {system ? "“Everything this Mac plays”" : `where the call's sound goes${hasBlackHole ? " (BlackHole 2ch)" : ""}`}.
               </p>
             )}
-            {call && !isCallDevice(inputs.find((d) => d.deviceId === call) ?? ({ label: "" } as MediaDeviceInfo)) && (
+            {onSystem && (
+              <p className="muted small">
+                Whatever this Mac plays goes on the call side: the call app, a browser tab with Meet, a video. Ollo's own
+                sound isn't recorded. You hear everything as usual; headphones keep the others off your microphone.
+              </p>
+            )}
+            {call && !onSystem && !isCallDevice(inputs.find((d) => d.deviceId === call) ?? ({ label: "" } as MediaDeviceInfo)) && (
               <p className="problem">
                 The call is usually <strong>BlackHole 2ch</strong>: that's where your call app's sound arrives. Anything else
                 records silence on the call side.
@@ -336,13 +369,22 @@ function DeviceDialog({
                 </>
               )}
             </div>
-            {testing && call && loudest.call < 0.05 && (
+            {testing && onSystem && loudest.call < 0.05 && (
+              <p className="muted small">
+                The call side is silent. Play something (a video, the call): this meter should move. If it doesn't, macOS
+                hasn't let Ollo record this Mac's sound yet: allow Ollo under “System Audio Recording Only”.{" "}
+                <button type="button" className="link" onClick={() => askApp("privacy.audio")}>
+                  Open System Settings
+                </button>
+              </p>
+            )}
+            {testing && call && !onSystem && loudest.call < 0.05 && (
               <p className="muted small">
                 The call side is silent. Play something in your call app: this meter should move. If it doesn't, the call
                 app's sound isn't going to BlackHole yet (see “Record the other people on calls” in the setup checklist).
               </p>
             )}
-            {!hasBlackHole && (
+            {!hasBlackHole && !system && (
               <details className="muted small">
                 <summary>Recording video calls with headphones on?</summary>
                 <p>

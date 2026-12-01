@@ -6,7 +6,8 @@ const STORAGE = "ollo.userKey";
 
 declare global {
   interface Window {
-    olloApp?: { readonly userKey?: string };
+    /** From the Mac app: the key, and whether it can record what this Mac plays (recorder/capture.ts). */
+    olloApp?: { readonly userKey?: string; readonly systemAudio?: boolean };
     webkit?: { messageHandlers?: { ollo?: { postMessage: (message: unknown) => void } } };
   }
 }
@@ -24,7 +25,9 @@ export type AppAction =
   | "privacy.microphone"
   | "audio.midi"
   | "notes.reveal"
-  | "notes.obsidian";
+  | "notes.obsidian"
+  | "privacy.audio"
+  | "audio.allow";
 
 export function askApp(action: AppAction): void {
   if (inApp()) window.webkit?.messageHandlers?.ollo?.postMessage({ action });
