@@ -24,7 +24,7 @@ chmod +x "$T/bin/op"
 
 echo "building the app"
 dotnet build "$ROOT/src/Ollo" -nologo -v q -c Release >/dev/null
-Ollo__DataRoot=$DATA Ollo__Keys__Sync=$SYNC_KEY Ollo__Keys__User=$USER_KEY Ollo__TimeZone=America/Denver \
+Ollo__DataRoot=$DATA Ollo__Keys__Sync=$SYNC_KEY Ollo__Keys__User=$USER_KEY Ollo__TimeZone=Pacific/Auckland \
     ASPNETCORE_URLS=http://127.0.0.1:$PORT ASPNETCORE_ENVIRONMENT=Production \
     dotnet "$ROOT/src/Ollo/bin/Release/net10.0/Ollo.dll" >"$T/host.log" 2>&1 &
 HOST=$!

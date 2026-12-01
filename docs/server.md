@@ -46,7 +46,7 @@ Pick a range of subordinate IDs that no other user has. `cat /etc/subuid` shows 
 example.
 
 ```bash
-sudo useradd --system --create-home --home-dir /var/lib/podstacks --shell /usr/bin/nologin podstacks
+sudo useradd --system --create-home --home-dir /var/lib/podstacks --shell /usr/sbin/nologin podstacks
 sudo usermod --add-subuids 300000-365535 --add-subgids 300000-365535 podstacks
 sudo loginctl enable-linger podstacks
 echo "$USER ALL=(podstacks) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/podstacks
