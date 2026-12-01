@@ -23,6 +23,7 @@ type TraxQueryDiscoverMeetings {
   summary(input: SummaryInput!): SummaryView!
   timeline: TimelineView!
   transcript(input: TranscriptInput!): TranscriptView!
+  withdrawnNotes: WithdrawnNotesView!
 }
 
 type TraxMutation {
@@ -42,6 +43,7 @@ type TraxMutationDispatch {
   noteEdited(input: NoteEditedInput!): NoteEditedResponse
   noteFetched(input: NoteFetchedInput!): NoteFetchedResponse
   noteImported(input: NoteImportedInput!): NoteImportedResponse
+  noteWithdrawn(input: NoteWithdrawnInput!): NoteWithdrawnResponse
   recordingUploaded(input: RecordingUploadedInput!): RecordingUploadedResponse
   renameProject(input: RenameProjectCommandInput!): RenameProjectResponse
   reportVault(input: ReportVaultInput!): ReportVaultResponse
@@ -242,6 +244,7 @@ scalar Long
 
 
 type Mark {
+  stamp: String!
   at: Float!
   text: String!
 }
@@ -328,6 +331,17 @@ input NoteImportedInput {
 }
 
 type NoteImportedResponse {
+  externalId: String!
+  metadataId: Long
+  workQueueId: Long
+  output: MeetingAnswer
+}
+
+input NoteWithdrawnInput {
+  sha256: String!
+}
+
+type NoteWithdrawnResponse {
   externalId: String!
   metadataId: Long
   workQueueId: Long
@@ -703,4 +717,12 @@ type VaultView {
   error: String
   autoSync: Boolean!
   lastAuto: Boolean!
+}
+
+type WithdrawnNoteView {
+  sha256: String!
+}
+
+type WithdrawnNotesView {
+  notes: [WithdrawnNoteView!]!
 }
