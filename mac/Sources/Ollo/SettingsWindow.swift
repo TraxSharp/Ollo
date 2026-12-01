@@ -957,12 +957,12 @@ private final class NotesPane: NSViewController {
     }
 
     private func showRepo() async {
-        let remote = await VaultGit.remote()
+        let remote = await VaultGit.notes.remote()
         if let remote {
             repoNote.stringValue = "Syncs with \(remote)"
                 + (VaultGit.isHTTPS(remote) ? ", over https with an access token kept in this Mac's Keychain for this repo only" : ", with your SSH key")
                 + ". Every sync commits your notes, brings in what others pushed, and pushes."
-            repoButtons.setViews([ClosureButton(title: "Check") { [weak self] in self?.run("Checking…") { await VaultGit.check() } },
+            repoButtons.setViews([ClosureButton(title: "Check") { [weak self] in self?.run("Checking…") { await VaultGit.notes.check() } },
                                     ClosureButton(title: "Change…") { [weak self] in self?.askForRepo(current: remote) },
                                     ClosureButton(title: "Disconnect") { [weak self] in self?.disconnect() }], in: .leading)
         } else {
@@ -1019,7 +1019,7 @@ private final class NotesPane: NSViewController {
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         guard let address = VaultGit.address(field.stringValue) else {
-            UI.tell("That isn't a repo's address", "Paste the address the server shows for cloning: https://… or git@….")
+            UI.tell("That isn't a repo's address", "Paste the address the server shows for cloning: https://…, ssh://… or user@host:….")
             return
         }
         let name = user.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1030,17 +1030,13 @@ private final class NotesPane: NSViewController {
             return
         }
         run("Connecting to \(address)…") {
-            if VaultGit.isHTTPS(address) {
-                let saved = await VaultGit.saveToken(address, user: name, token: secret)
-                guard saved.ok else { return saved }
-            }
-            return await VaultGit.connect(address)
+            VaultGit.isHTTPS(address) ? await VaultGit.notes.connect(address, user: name, token: secret) : await VaultGit.notes.connect(address)
         }
     }
 
     private func disconnect() {
-        guard UI.confirm("Stop syncing with the repo?", "Your notes stay in \(Storage.notes.path) and in the repo; Ollo stops pushing and pulling, and removes the repo's access token from the Keychain if it has one.", button: "Disconnect") else { return }
-        run("Disconnecting…") { await VaultGit.disconnect() }
+        guard UI.confirm("Stop syncing with the repo?", "Your notes stay in \(Storage.notes.path) and in the repo; Ollo stops pushing and pulling, and removes the repo's access token from the Keychain if Ollo saved one there.", button: "Disconnect") else { return }
+        run("Disconnecting…") { await VaultGit.notes.disconnect() }
     }
 
     /// Runs a git step, then says how it went in plain words.
@@ -1051,26 +1047,10 @@ private final class NotesPane: NSViewController {
         Task {
             let result = await step()
             working = false
-            repoResult.stringValue = result.ok ? "Done: the repo answered." : Self.explain(result.output)
+            repoResult.stringValue = result.ok ? "Done: the repo answered." : VaultGit.explain(result.output)
             await showRepo()
             if result.ok { onSyncNow?() }
         }
-    }
-
-    private static func explain(_ output: String) -> String {
-        if output.contains("Permission denied") || output.contains("publickey") {
-            return "The server didn't accept your SSH key. Add it to your account there (or turn on 1Password's SSH agent), then press Check."
-        }
-        if output.contains("Authentication failed") || output.contains("could not read Username") || output.contains("401") || output.contains("403") {
-            return "The server didn't accept the user name and token. Make a new token with read and write access to repositories, then Change… and paste it."
-        }
-        if output.contains("not found") || output.contains("does not appear to be a git repository") {
-            return "The server has no such repo, or this account can't see it. Check the address, and that the repo exists."
-        }
-        if output.contains("Could not resolve host") || output.contains("timed out") || output.contains("Failed to connect") {
-            return "The server didn't answer. Is this Mac online (and on Tailscale, for a server there)?"
-        }
-        return "git said: \(output.isEmpty ? "nothing (it was stopped)" : output)"
     }
 
     private func importNotes() {
