@@ -243,10 +243,11 @@ export function SetupChecklist({ data, onClose, onRefresh }: { data: TimelineRes
                   </li>
                   <li className={ticked.has("call.system") ? "done" : ""}>
                     <span>
-                      Press Record: “Other people on a call” is <strong>Everything this Mac plays</strong>. Play something and
-                      press Test: the Call meter moves.
+                      In Settings → Recording, “Hear them from” is <strong>Everything this Mac plays</strong>. Play something
+                      and press Test: the Call meter moves.
                     </span>
                     <span className="setup-step-actions">
+                      <button onClick={() => askApp("settings.recording")}>Open Recording Settings</button>
                       <label className="toggle small">
                         <input type="checkbox" checked={ticked.has("call.system")} onChange={(e) => tick("call.system", e.target.checked)} />{" "}
                         Done

@@ -1,4 +1,6 @@
 import { WorkingLine } from "./Working";
+import { DeviceDialog } from "./recorder/RecorderBar";
+import { saveChoice, savedChoice, supported as canRecord } from "./recorder/capture";
 import { useEffect, useState } from "react";
 import { settings as readSettings, type SettingsResult } from "./trax/index.g";
 import { notifyOn, notifySupported, setNotify } from "./notify";
@@ -14,6 +16,8 @@ export function SettingsView({ onSetup }: { onSetup: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [notify, setNotifyState] = useState(notifyOn());
   const [onlyChanged, setOnlyChanged] = useState(false);
+  const [inputs, setInputs] = useState(savedChoice);
+  const [choosing, setChoosing] = useState(false);
 
   useEffect(() => {
     readSettings()
@@ -44,6 +48,39 @@ export function SettingsView({ onSetup }: { onSetup: () => void }) {
           </button>
         </p>
       </section>
+
+      {canRecord() && (
+        <section>
+          <h2>Recording</h2>
+          <p className="muted small">Record uses these every time, so it starts right away; its ▾ changes them for one meeting.</p>
+          <p>
+            {inputs ? (
+              <>
+                You: <strong>{inputs.micLabel || "a microphone"}</strong> · The call:{" "}
+                <strong>{inputs.callLabel || "nobody else (just the microphone)"}</strong>
+              </>
+            ) : (
+              <span className="muted">Not chosen yet: the first Record asks.</span>
+            )}{" "}
+            <button className="link" onClick={() => setChoosing(true)}>
+              {inputs ? "Change…" : "Choose…"}
+            </button>
+          </p>
+          {choosing && (
+            <DeviceDialog
+              error={null}
+              busy={false}
+              saveOnly
+              onCancel={() => setChoosing(false)}
+              onStart={(choice) => {
+                saveChoice(choice);
+                setInputs(choice);
+                setChoosing(false);
+              }}
+            />
+          )}
+        </section>
+      )}
 
       <section>
         <h2>Corrections</h2>

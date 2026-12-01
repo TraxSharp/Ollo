@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Snapshot } from "@traxsharp/state-machine";
 import { context, fire, newRecording, restore, stateOf, type RecContext, type RecTrigger } from "./machine";
 import { addPiece, audioOf, durable, loadSnapshots, remove, saveSnapshot } from "./store";
-import { extensionFor, startCapture, type Capture, type DeviceChoice } from "./capture";
+import { extensionFor, startCapture, SYSTEM_CALL, type Capture, type DeviceChoice } from "./capture";
 import { runStep } from "./steps";
 import { LiveLink } from "./live";
 
@@ -24,6 +24,8 @@ export interface Recorder {
   dismissLive: () => void;
   durable: boolean;
   start: (choice: DeviceChoice) => Promise<void>;
+  /** Where the call side of the recording now comes from: what this Mac plays, an input (BlackHole), or nothing. */
+  callSide: "system" | "input" | "none";
   /** Whether your microphone is silenced in the recording now (the call still records). */
   muted: boolean;
   toggleMute: () => void;
@@ -149,6 +151,7 @@ export function useRecorder(onSent: () => void): Recorder {
     move(id, size.current > 0 ? "Stop" : "Discard", { sizeBytes: size.current });
   }, [move]);
 
+  const callSide = useRef<"system" | "input" | "none">("none");
   const start = useCallback(
     async (choice: DeviceChoice) => {
       if (capture.current) return;
@@ -172,6 +175,7 @@ export function useRecorder(onSent: () => void): Recorder {
         },
       );
       capture.current = running;
+      callSide.current = !choice.callId ? "none" : choice.callId === SYSTEM_CALL ? "system" : "input";
       link.current = live;
       setMuted(false);
       void live.open();
@@ -268,6 +272,7 @@ export function useRecorder(onSent: () => void): Recorder {
     },
     durable: isDurable,
     start,
+    callSide: callSide.current,
     muted,
     toggleMute,
     addMark,

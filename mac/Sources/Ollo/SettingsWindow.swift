@@ -1,17 +1,28 @@
+import AVFoundation
 import AppKit
 import ServiceManagement
 
-/// Settings (⌘,), in four tabs: General (where Ollo runs, opening at login), AI Models (finding and fixing the AI
+/// Settings (⌘,), in six tabs: General (where Ollo runs, opening at login), Recording (the inputs Record uses, with a
+/// Test), Notes & Sync (the vault, its GitHub repo, syncing), AI Models (finding and fixing the AI
 /// app that writes summaries), Shortcuts, and Storage (what Ollo keeps on this Mac, deleting it, Uninstall).
 @MainActor
 final class SettingsWindow: NSObject, NSWindowDelegate {
-    enum Tab: Int { case general, models, shortcuts, storage }
+    enum Tab: Int { case general, recording, models, notes, shortcuts, storage }
 
     /// The app applies a change of where Ollo runs, restarts its server (after a model change), or stops it (before
     /// deleting what it uses).
     var onModeChange: ((Mode) -> Void)?
     var onRestartServer: (() -> Void)?
     var stopServer: (() async -> Void)?
+    /// Notes & Sync: Sync now, syncing on its own (the page asks the server), and the vault's state from the page.
+    var onSyncNow: (() -> Void)?
+    var onAutoSync: ((Bool) -> Void)?
+    var vault: VaultInfo? {
+        get { notes.vault }
+        set { notes.vault = newValue }
+    }
+    /// The recording inputs changed: the page is told.
+    var onRecordingChange: (() -> Void)?
     /// Offers every note in the vault to Ollo again, to bring back the meetings it doesn't have.
     var onImportNotes: (() -> Void)?
     /// Opens a place in the main window (the setup checklist, the word corrections).
@@ -20,7 +31,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var tabs: NSTabViewController?
     private let general = GeneralPane()
+    private let recording = RecordingPane()
     private let models = ModelsPane()
+    private let notes = NotesPane()
     private let shortcuts = ShortcutsPane()
     private let storage = StoragePane()
 
@@ -36,17 +49,23 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         general.onModeChange = { [weak self] in self?.onModeChange?($0) }
         general.onRestartServer = { [weak self] in self?.onRestartServer?() }
         general.onOpen = { [weak self] in self?.onOpen?($0) }
+        recording.onChange = { [weak self] in self?.onRecordingChange?() }
+        notes.onSyncNow = { [weak self] in self?.onSyncNow?() }
+        notes.onAutoSync = { [weak self] in self?.onAutoSync?($0) }
+        notes.onImportNotes = { [weak self] in self?.onImportNotes?() }
         models.onApply = { [weak self] in self?.onRestartServer?() }
         storage.stopServer = { [weak self] in await self?.stopServer?() }
         storage.onRestartServer = { [weak self] in self?.onRestartServer?() }
-        storage.onImportNotes = { [weak self] in self?.onImportNotes?() }
 
         let controller = NSTabViewController()
         controller.tabStyle = .toolbar
-        for (pane, title, symbol) in [(general as NSViewController, "General", "gearshape"), (models, "AI Models", "sparkles"),
+        for (pane, title, symbol) in [(general as NSViewController, "General", "gearshape"), (recording, "Recording", "mic"), (models, "AI Models", "sparkles"),
+                                      (notes, "Notes & Sync", "arrow.triangle.2.circlepath"),
                                       (shortcuts, "Shortcuts", "keyboard"), (storage, "Storage", "internaldrive")] {
             let item = NSTabViewItem(viewController: pane)
             item.label = title
+            // The window's title is the tab's ("Recording"), not "Untitled".
+            pane.title = title
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
             controller.addTabViewItem(item)
         }
@@ -62,9 +81,25 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     private func refresh() {
         general.refresh()
+        recording.refresh()
         models.refresh()
+        notes.refresh()
         shortcuts.refresh()
         storage.refresh()
+        fit()
+    }
+
+    /// Each tab's size, from its page: the window takes it when the tab is chosen. Without it the window kept the
+    /// toolbar's width, narrower than the pages, and cut their text off.
+    private func fit() {
+        for pane in [general, recording, models, notes, shortcuts, storage] as [NSViewController] {
+            pane.view.layoutSubtreeIfNeeded()
+            let size = pane.view.fittingSize
+            pane.preferredContentSize = NSSize(width: max(size.width, UI.width + 48), height: size.height)
+        }
+        if let pane = tabs?.tabViewItems[tabs?.selectedTabViewItemIndex ?? 0].viewController, let w = window {
+            w.setContentSize(pane.preferredContentSize)
+        }
     }
 }
 
@@ -555,6 +590,375 @@ private final class ClosureButton: NSButton {
     @objc private func fire() { run?() }
 }
 
+// MARK: - Recording
+
+/// What Record records: your microphone, and where the other people on a call come from (everything this Mac plays,
+/// BlackHole, or nobody), with a Test that shows both levels. Record in the window then just starts; its ▾ is for a
+/// one-off exception. The page gets these choices by the inputs' names (MainWindow.recordingChoice).
+@MainActor
+private final class RecordingPane: NSViewController {
+    var onChange: (() -> Void)?
+
+    private let micPopup = NSPopUpButton()
+    private let callPopup = NSPopUpButton()
+    private let callNote = UI.note("")
+    private let callFixes = UI.row([])
+    private let micNote = UI.note("")
+    private let micFixes = UI.row([])
+    private let testButton = NSButton(title: "Test", target: nil, action: nil)
+    private let youLevel = RecordingPane.indicator()
+    private let callLevel = RecordingPane.indicator()
+    private let testNote = UI.note("")
+    private let you = LevelMeter()
+    private let call = LevelMeter()
+    private var timer: Timer?
+    private var loudestCall: Float = 0
+
+    private static func indicator() -> NSLevelIndicator {
+        let l = NSLevelIndicator()
+        l.levelIndicatorStyle = .continuousCapacity
+        l.minValue = 0
+        l.maxValue = 1
+        l.warningValue = 0.85
+        l.criticalValue = 0.95
+        l.widthAnchor.constraint(equalToConstant: 260).isActive = true
+        return l
+    }
+
+    override func loadView() {
+        for p in [micPopup, callPopup] {
+            p.target = self
+            p.action = #selector(changed)
+            p.widthAnchor.constraint(greaterThanOrEqualToConstant: 320).isActive = true
+        }
+        testButton.target = self
+        testButton.action = #selector(toggleTest)
+        testButton.bezelStyle = .rounded
+        view = UI.page([
+            UI.note("Record uses these every time, so it starts right away. Its ▾ in the Ollo window picks something else for one meeting."),
+            UI.heading("You"),
+            UI.labeled("Microphone", micPopup),
+            micNote,
+            micFixes,
+            UI.separator(),
+            UI.heading("The other people on a call"),
+            UI.labeled("Hear them from", callPopup),
+            callNote,
+            callFixes,
+            UI.separator(),
+            UI.heading("Test"),
+            UI.row([testButton, UI.note("Talk, and play something (a video, the call): both meters should move. Nothing is recorded.", width: 420)]),
+            UI.labeled("You", youLevel, labelWidth: 50),
+            UI.labeled("Call", callLevel, labelWidth: 50),
+            testNote,
+        ])
+    }
+
+    override func viewWillDisappear() {
+        super.viewWillDisappear()
+        stopTest()
+    }
+
+    func refresh() {
+        _ = view
+        let inputs = AudioDevices.inputs()
+        micPopup.removeAllItems()
+        let fallback = AudioDevices.defaultInput.map { "This Mac's default (\($0.name))" } ?? "This Mac's default input"
+        add(micPopup, fallback, "")
+        for i in inputs where !i.isBlackHole { add(micPopup, i.name, i.name) }
+        select(micPopup, Config.recordMic ?? "")
+
+        callPopup.removeAllItems()
+        if SystemAudio.available { add(callPopup, "Everything this Mac plays (no extra software)", "system") }
+        add(callPopup, "Nobody else: just the microphone", "none")
+        for i in inputs.sorted(by: { $0.isBlackHole && !$1.isBlackHole }) { add(callPopup, i.isBlackHole ? "\(i.name) (BlackHole)" : i.name, i.name) }
+        select(callPopup, Config.recordCall ?? (SystemAudio.available ? "system" : AudioDevices.blackHole?.name ?? "none"))
+        explain()
+    }
+
+    private func add(_ popup: NSPopUpButton, _ title: String, _ value: String) {
+        popup.addItem(withTitle: title)
+        popup.lastItem?.representedObject = value
+    }
+
+    private func select(_ popup: NSPopUpButton, _ value: String) {
+        if let item = popup.itemArray.first(where: { ($0.representedObject as? String) == value }) { popup.select(item) }
+    }
+
+    private var micChoice: String { micPopup.selectedItem?.representedObject as? String ?? "" }
+    private var callChoice: String { callPopup.selectedItem?.representedObject as? String ?? "none" }
+
+    @objc private func changed() {
+        Config.recordMic = micChoice
+        Config.recordCall = callChoice
+        explain()
+        if timer != nil { startTest() }
+        onChange?()
+    }
+
+    /// What the chosen inputs need, in words, with the buttons for it.
+    private func explain() {
+        callFixes.setViews([], in: .leading)
+        switch callChoice {
+        case "system":
+            callNote.stringValue = "Whatever this Mac plays goes on the call side: Zoom, Teams, Meet in a browser tab, a video. Ollo's own sound is left out, and you hear everything as usual. macOS asks once to allow “System Audio Recording Only”. Wear headphones, so the others don't reach your microphone too."
+            callFixes.setViews([ClosureButton(title: "Allow…") { SystemAudio.askPermission() },
+                                ClosureButton(title: "Open System Settings") { Self.openPrivacy("Privacy_ScreenCapture") }], in: .leading)
+        case "none":
+            callNote.stringValue = "Fine for a meeting in a room, where your microphone hears everyone. On a call with headphones on, the others aren't recorded."
+        default:
+            let blackHole = AudioDevices.inputs().first { $0.name == callChoice }?.isBlackHole == true
+            callNote.stringValue = blackHole
+                ? "BlackHole hears what your call app sends it. In Audio MIDI Setup, make a Multi-Output Device with your headphones and BlackHole 2ch, and set your call app's speaker to it."
+                : "This input goes on the call side. Usually that's BlackHole, where a call app's sound arrives; another microphone records the room."
+            if blackHole { callFixes.setViews([ClosureButton(title: "Open Audio MIDI Setup") { Self.openAudioMidi() }], in: .leading) }
+        }
+        if AudioDevices.blackHole == nil, callChoice != "system" {
+            callFixes.addView(ClosureButton(title: "Get BlackHole") { NSWorkspace.shared.open(URL(string: "https://existential.audio/blackhole/")!) }, in: .leading)
+        }
+        micFixes.setViews([], in: .leading)
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .denied, .restricted:
+            micNote.stringValue = "Ollo isn't allowed to use the microphone. Turn it on in System Settings → Privacy & Security → Microphone."
+            micFixes.setViews([ClosureButton(title: "Open System Settings") { Self.openPrivacy("Privacy_Microphone") }], in: .leading)
+        case .notDetermined:
+            micNote.stringValue = "macOS asks once to let Ollo use the microphone: Test asks now."
+        default:
+            micNote.stringValue = ""
+        }
+    }
+
+    @objc private func toggleTest() {
+        timer == nil ? startTest() : stopTest()
+    }
+
+    private func startTest() {
+        stopTest()
+        AVCaptureDevice.requestAccess(for: .audio) { allowed in
+            Task { @MainActor in
+                guard allowed else { return self.explain() }
+                self.runTest()
+            }
+        }
+    }
+
+    private func runTest() {
+        var problems: [String] = []
+        let inputs = AudioDevices.inputs()
+        let mic = micChoice.isEmpty ? AudioDevices.defaultInput : inputs.first { $0.name == micChoice }
+        if let mic { do { try you.start(input: mic.id) } catch { problems.append("The microphone didn't start: \(error.localizedDescription)") } }
+        switch callChoice {
+        case "none": break
+        case "system": do { try call.startSystem() } catch { problems.append(error.localizedDescription) }
+        default:
+            if let input = inputs.first(where: { $0.name == callChoice }) {
+                do { try call.start(input: input.id) } catch { problems.append("\(input.name) didn't start: \(error.localizedDescription)") }
+            } else {
+                problems.append("\(callChoice) isn't connected.")
+            }
+        }
+        loudestCall = 0
+        testNote.stringValue = problems.joined(separator: " ")
+        testButton.title = "Stop Test"
+        let started = Date()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.youLevel.doubleValue = Double(self.you.level)
+                self.callLevel.doubleValue = Double(self.call.level)
+                self.loudestCall = max(self.loudestCall, self.call.level)
+                if problems.isEmpty, Date().timeIntervalSince(started) > 6, self.loudestCall < 0.05, self.callChoice != "none" {
+                    self.testNote.stringValue = self.callChoice == "system"
+                        ? "The call side is silent. Play something; if it stays silent, macOS hasn't allowed Ollo to record this Mac's sound yet (Allow…, or Open System Settings, above)."
+                        : "The call side is silent. Play something in your call app; if it stays silent, its sound isn't reaching \(self.callChoice)."
+                }
+            }
+        }
+    }
+
+    private func stopTest() {
+        timer?.invalidate()
+        timer = nil
+        you.stop()
+        call.stop()
+        youLevel.doubleValue = 0
+        callLevel.doubleValue = 0
+        testButton.title = "Test"
+    }
+
+    private static func openPrivacy(_ anchor: String) {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")!)
+    }
+
+    private static func openAudioMidi() {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.audio.AudioMIDISetup") {
+            NSWorkspace.shared.openApplication(at: url, configuration: .init())
+        }
+    }
+}
+
+// MARK: - Notes & Sync
+
+/// What the page tells the app about the vault's sync (its state on the server, and whether it syncs on its own).
+struct VaultInfo {
+    var state: String
+    var autoSync: Bool
+    var syncedAt: Date?
+}
+
+/// The notes folder (an Obsidian vault), the GitHub repo it syncs with (connected here, not in a terminal), syncing
+/// on its own, and bringing meetings back from the notes. The sidebar's sync button keeps the live status and Sync now.
+@MainActor
+private final class NotesPane: NSViewController {
+    var onSyncNow: (() -> Void)?
+    var onAutoSync: ((Bool) -> Void)?
+    var onImportNotes: (() -> Void)?
+    var vault: VaultInfo? { didSet { if isViewLoaded { showSync() } } }
+
+    private let folderNote = UI.note("")
+    private let githubNote = UI.wrapping("")
+    private let githubButtons = UI.row([])
+    private let githubResult = UI.note("")
+    private let auto = NSButton(checkboxWithTitle: "Sync on its own, once your notes have been quiet for 5 minutes", target: nil, action: nil)
+    private let syncNote = UI.note("")
+    private var working = false
+
+    override func loadView() {
+        auto.target = self
+        auto.action = #selector(toggleAuto)
+        view = UI.page([
+            UI.heading("Your notes"),
+            folderNote,
+            UI.row([ClosureButton(title: "Show in Finder") { Storage.reveal(Storage.notes) },
+                    ClosureButton(title: "Open in Obsidian") { Storage.openNotesInObsidian() }]),
+            UI.separator(),
+            UI.heading("GitHub"),
+            githubNote,
+            githubButtons,
+            githubResult,
+            UI.separator(),
+            UI.heading("Syncing"),
+            auto,
+            syncNote,
+            ClosureButton(title: "Sync Now") { [weak self] in self?.onSyncNow?() },
+            UI.separator(),
+            UI.heading("Meetings from your notes"),
+            UI.note("A note for a meeting Ollo doesn't have (recorded by another copy of Ollo, or before a reinstall) brings the meeting back by itself, without its audio. Import offers every note again."),
+            ClosureButton(title: "Import from Notes…") { [weak self] in self?.importNotes() },
+        ])
+    }
+
+    func refresh() {
+        _ = view
+        folderNote.stringValue = "\(Storage.notes.path): one note per meeting, with its summary, decisions, action items and transcript. Open it in Obsidian as a vault. Ollo never deletes it."
+        showSync()
+        Task { await showGitHub() }
+    }
+
+    private func showGitHub() async {
+        let remote = await VaultGit.remote()
+        if let remote {
+            githubNote.stringValue = "Syncs with \(remote). Every sync commits your notes, brings in what others pushed, and pushes."
+            githubButtons.setViews([ClosureButton(title: "Check") { [weak self] in self?.run("Checking…") { await VaultGit.check() } },
+                                    ClosureButton(title: "Change…") { [weak self] in self?.askForRepo(current: remote) },
+                                    ClosureButton(title: "Disconnect") { [weak self] in self?.disconnect() }], in: .leading)
+        } else {
+            githubNote.stringValue = "Not connected: your notes stay on this Mac. Connect a private GitHub repo to keep them backed up and on your other Macs."
+            githubButtons.setViews([ClosureButton(title: "Connect to GitHub…") { [weak self] in self?.askForRepo(current: nil) }], in: .leading)
+        }
+    }
+
+    private func showSync() {
+        guard let vault else {
+            auto.isEnabled = false
+            syncNote.stringValue = "Open the Ollo window to see how syncing is going."
+            return
+        }
+        let ready = vault.state != "NotSetUp" && vault.state != "Unknown"
+        auto.isEnabled = ready
+        auto.state = vault.autoSync ? .on : .off
+        if !ready {
+            syncNote.stringValue = vault.state == "NotSetUp" ? "Connect GitHub above first." : "Waiting for the sync job to report (every 30 seconds)."
+        } else if let at = vault.syncedAt {
+            syncNote.stringValue = "Last synced \(RelativeDateTimeFormatter().localizedString(for: at, relativeTo: Date()))."
+        } else {
+            syncNote.stringValue = "Not synced yet."
+        }
+    }
+
+    @objc private func toggleAuto() {
+        onAutoSync?(auto.state == .on)
+    }
+
+    private func askForRepo(current: String?) {
+        let field = NSTextField(string: current ?? "")
+        field.placeholderString = "github.com/you/notes"
+        field.widthAnchor.constraint(equalToConstant: 320).isActive = true
+        let create = ClosureButton(title: "Make a Private Repo on GitHub") {
+            NSWorkspace.shared.open(URL(string: "https://github.com/new?name=notes&visibility=private")!)
+        }
+        let box = UI.stack([field, create], spacing: 8)
+        box.frame = NSRect(x: 0, y: 0, width: 320, height: 60)
+        let alert = NSAlert()
+        alert.messageText = current == nil ? "Connect your notes to GitHub" : "Sync with another repo"
+        alert.informativeText = "An empty private repo is best: make one on GitHub (leave it empty: no README), then paste its address here. git uses your SSH key; 1Password asks once."
+        alert.accessoryView = box
+        alert.addButton(withTitle: "Connect")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard let address = VaultGit.address(field.stringValue) else {
+            UI.tell("That isn't a GitHub repo's address", "Paste it as github.com/you/notes, or the SSH address GitHub shows (git@github.com:you/notes.git).")
+            return
+        }
+        run("Connecting to \(address)…") { await VaultGit.connect(address) }
+    }
+
+    private func disconnect() {
+        guard UI.confirm("Stop syncing with GitHub?", "Your notes stay in \(Storage.notes.path) and in the repo on GitHub; Ollo just stops pushing and pulling.", button: "Disconnect") else { return }
+        run("Disconnecting…") { await VaultGit.disconnect() }
+    }
+
+    /// Runs a git step, then says how it went in plain words.
+    private func run(_ doing: String, _ step: @escaping () async -> VaultGit.Result) {
+        guard !working else { return }
+        working = true
+        githubResult.stringValue = doing
+        Task {
+            let result = await step()
+            working = false
+            githubResult.stringValue = result.ok ? "Done: GitHub answered." : Self.explain(result.output)
+            await showGitHub()
+            if result.ok { onSyncNow?() }
+        }
+    }
+
+    private static func explain(_ output: String) -> String {
+        if output.contains("Permission denied") || output.contains("publickey") {
+            return "GitHub didn't accept your SSH key. Add it at github.com/settings/keys (or turn on 1Password's SSH agent), then press Check."
+        }
+        if output.contains("not found") || output.contains("does not appear to be a git repository") {
+            return "GitHub has no such repo, or your key can't see it. Check the address, and that the repo exists."
+        }
+        if output.contains("Could not resolve host") || output.contains("timed out") {
+            return "GitHub didn't answer. Is this Mac online?"
+        }
+        return "git said: \(output.isEmpty ? "nothing (it was stopped)" : output)"
+    }
+
+    private func importNotes() {
+        guard UI.confirm("Import meetings from your notes?",
+                         """
+                         Ollo reads every meeting note in \(Storage.notes.path) and brings back the meetings it doesn't have: their transcripts, summaries, decisions, action items and your notes. Not their audio, which notes don't hold, so they can't be played or transcribed again; they can be summarized again.
+
+                         Meetings Ollo already has are left as they are, so this is safe to run again.
+                         """,
+                         button: "Import", destructive: false) else { return }
+        onImportNotes?()
+        UI.tell("Importing your notes", "The meetings appear on the timeline over the next minute or two.")
+    }
+}
+
 // MARK: - Shortcuts
 
 @MainActor
@@ -602,7 +1006,6 @@ private final class ShortcutsPane: NSViewController {
 private final class StoragePane: NSViewController {
     var stopServer: (() async -> Void)?
     var onRestartServer: (() -> Void)?
-    var onImportNotes: (() -> Void)?
 
     private let speechSize = NSTextField(labelWithString: "…")
     private let meetingsSize = NSTextField(labelWithString: "…")
@@ -626,8 +1029,7 @@ private final class StoragePane: NSViewController {
         add("Speech tools and models", "Downloaded once, to transcribe on this Mac. Re-download if transcription breaks.", speechSize,
             [UI.button("Re-download", self, #selector(redownload)), speechDelete])
         add("Meetings", "Recordings, transcripts and summaries.", meetingsSize,
-            [UI.button("Show in Finder", self, #selector(showMeetings)), UI.button("Import from Notes…", self, #selector(importNotes)),
-             UI.button("Delete All…", self, #selector(deleteMeetings))])
+            [UI.button("Show in Finder", self, #selector(showMeetings)), UI.button("Delete All…", self, #selector(deleteMeetings))])
         add("Notes", "Your notes as files, for Obsidian. Yours: Ollo never deletes them.", notesSize,
             [UI.button("Show in Finder", self, #selector(showNotes)), UI.button("Open in Obsidian", self, #selector(openObsidian))])
         add("Logs", "What Ollo did, for troubleshooting.", logsSize,
@@ -677,21 +1079,9 @@ private final class StoragePane: NSViewController {
         refresh()
     }
 
-    @objc private func importNotes() {
-        guard UI.confirm("Import meetings from your notes?",
-                         """
-                         Ollo reads every meeting note in \(Storage.notes.path) and brings back the meetings it doesn't have: their transcripts, summaries, decisions, action items and your notes. Not their audio, which notes don't hold, so they can't be played or transcribed again; they can be summarized again.
-
-                         It does this by itself for new notes as they arrive. Meetings Ollo already has are left as they are, so this is safe to run again.
-                         """,
-                         button: "Import", destructive: false) else { return }
-        onImportNotes?()
-        UI.tell("Importing your notes", "The meetings appear on the timeline over the next minute or two. sync.log (Logs, above) lists each one.")
-    }
-
     @objc private func deleteMeetings() {
         guard UI.confirm("Delete all your meetings?",
-                         "Every recording, transcript and summary on this Mac (\(meetingsSize.stringValue)) is deleted. Your notes in \(Storage.notes.path) stay; Import from Notes brings the meetings back from them, without their audio.",
+                         "Every recording, transcript and summary on this Mac (\(meetingsSize.stringValue)) is deleted. Your notes in \(Storage.notes.path) stay; Notes & Sync → Import from Notes brings the meetings back from them, without their audio.",
                          button: "Delete All Meetings") else { return }
         Task {
             await stopServer?()

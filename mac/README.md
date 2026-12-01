@@ -66,15 +66,21 @@ command line or in its environment, where another process could read them. View 
 
 ## Settings
 
-Settings (⌘,) has four tabs:
+Settings (⌘,) has six tabs:
 
 - **General**: where Ollo runs (this Mac or a server), its port, opening at login, and which 1Password items hold
   its keys.
+- **Recording**: the microphone and where the other people come from (*Everything this Mac plays*, BlackHole, or
+  nobody), with a *Test* showing both levels, and the buttons for the permissions they need. Record uses these every
+  time and just starts; its ▾ picks other inputs for one meeting. The page gets them by the inputs' names.
 - **AI Models**: finds LM Studio or Ollama, lists their models, and says in plain words what's missing, with the button
   that fixes it: *Get LM Studio*, *Start LM Studio's Server*, *Load It Now*, or *Reload With More Room* when a model is
   loaded with too little context for long meetings (it uses LM Studio's `lms`). The server sends the model as much
   transcript at once as the model has room for (`Ollo:SummaryPartChars`). Search by meaning (an embedding model) is
   optional; double-checks (a decision model) need llama-server.
+- **Notes & Sync**: the notes folder; **Connect to GitHub…** (paste the repo's address: the app sets the vault's
+  `origin` and checks GitHub answers, with your SSH key), *Check*, *Change…* and *Disconnect*; syncing on its own; *Sync
+  Now*; and *Import from Notes…*. The sidebar's sync button keeps the live status.
 - **Shortcuts**: the global shortcuts, and each command's ollo:// link.
 - **Storage**: how much room the speech tools, meetings, notes and logs take; *Re-download* the speech tools,
   *Delete All* meetings, clear the logs, and **Uninstall Ollo…**, which removes the app, its speech tools, logs and

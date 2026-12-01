@@ -2,7 +2,7 @@ import { ReviewDialog, ReviewPrompt, useReviewedVersion } from "./Review";
 import { Working } from "./Working";
 import { Calendar, CalendarModePicker, readCalendarMode, saveCalendarMode, type CalendarMode } from "./Calendar";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from "react";
-import { editMeeting, notes as readNotes, settings as readSettings, timeline, TraxOperationError, type NotesResult, type TimelineResult } from "./trax/index.g";
+import { editMeeting, notes as readNotes, setAutoSync, settings as readSettings, timeline, TraxOperationError, type NotesResult, type TimelineResult } from "./trax/index.g";
 import { Sidebar, type Filter } from "./Sidebar";
 import { Timeline } from "./Timeline";
 import { MeetingPanel } from "./MeetingPanel";
@@ -19,7 +19,7 @@ import { Cheatsheet } from "./Cheatsheet";
 import { SetupChecklist, SummariesOffBanner, setupDismissed, showSetupAgain } from "./Setup";
 import { keyHint, useShortcuts } from "./shortcuts";
 import { notifyChanges, notifyOn } from "./notify";
-import { askApp, inApp, tellApp } from "./key";
+import { askApp, inApp, tellApp, tellAppVault } from "./key";
 import { CorrectionsView } from "./Corrections";
 
 const REFRESH_MS = 4000;
@@ -132,6 +132,12 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
     });
   }, [meetings, filter, search]);
 
+  // The Mac app's Settings → Notes & Sync shows the vault's state, which only the page can read.
+  const vault = data?.vault;
+  useEffect(() => {
+    if (vault) tellAppVault({ state: vault.state, autoSync: vault.autoSync, syncedAt: vault.syncedAt });
+  }, [vault?.state, vault?.autoSync, vault?.syncedAt]);
+
   const current: Meeting | undefined = meetings.find((m) => m.sha256 === selected);
   const projects = data?.projects ?? [];
 
@@ -223,6 +229,10 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
       if (v) (setSearch(""), pickView(v[0]));
     },
     help: () => setHelpOpen((o) => !o),
+    autoSync: (on) =>
+      void setAutoSync({ enabled: on })
+        .then(() => refresh())
+        .catch(() => undefined),
     setup: () => {
       showSetupAgain();
       setSetupOpen(true);

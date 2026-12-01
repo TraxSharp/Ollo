@@ -86,6 +86,9 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         dispatch(place.rawValue)
     }
 
+    /// Asks the page to do something Settings offers without showing the window (auto-sync on or off).
+    func tell(_ place: PagePlace) { dispatch(place.rawValue) }
+
     private func dispatch(_ detail: String) {
         guard server != nil, !statusShown else { return }
         web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('ollo:command', { detail: '\(detail)' }))")
@@ -94,6 +97,8 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     /// A button on the page asked the app for something (open a Settings tab, a place on the Mac): one of
     /// PageAction's few cases, nothing else.
     var onPageAction: ((PageAction) -> Void)?
+    /// The page's view of the vault's sync, sent as it refreshes (for Settings → Notes & Sync).
+    var onVault: ((VaultInfo) -> Void)?
     /// A button on one of the app's own status pages (Try Again, Open Settings…).
     var onStatusAction: ((String) -> Void)?
 
@@ -105,6 +110,14 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
             return
         }
         guard isServer(message.frameInfo.request.url) else { return }
+        if let vault = body["vault"] as? [String: Any] {
+            // The page's dates are JavaScript's toISOString, with milliseconds.
+            let at = (vault["syncedAt"] as? String).flatMap {
+                (try? Date($0, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) ?? (try? Date($0, strategy: .iso8601))
+            }
+            onVault?(VaultInfo(state: vault["state"] as? String ?? "Unknown", autoSync: vault["autoSync"] as? Bool ?? false, syncedAt: at))
+            return
+        }
         if let want = body["systemAudio"] as? String {
             return want == "start" ? startSystemAudio() : stopSystemAudio()
         }
@@ -144,6 +157,20 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         systemAudio = nil
     }
 
+    /// What Record records, from Settings → Recording, for the page (web/src/recorder/capture.ts, appChoice): the
+    /// microphone's name (the default input's when none is chosen) and the call side ("system", "none" or a name).
+    static var recordingChoice: String {
+        let mic = Config.recordMic ?? AudioDevices.defaultInput?.name ?? ""
+        let call = Config.recordCall ?? (SystemAudio.available ? "system" : AudioDevices.blackHole?.name ?? "none")
+        return String(data: try! JSONEncoder().encode(["mic": mic, "call": call]), encoding: .utf8)!
+    }
+
+    /// Tells the page the choices changed in Settings.
+    func sendRecordingChoice() {
+        guard server != nil, !statusShown else { return }
+        web.evaluateJavaScript("window.olloRecording = \(Self.recordingChoice); window.dispatchEvent(new Event('ollo:recording-choice'))")
+    }
+
     /// Checks a user key read from 1Password before it is handed to anything.
     static func checkKey(_ key: String, ref: String) throws -> String {
         guard key.count >= 32, key.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
@@ -160,6 +187,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         return """
         (() => {
           Object.defineProperty(window, "olloApp", { value: Object.freeze({ userKey: \(literal), systemAudio: \(SystemAudio.available) }) });
+          window.olloRecording = \(recordingChoice);
           try { window.localStorage.removeItem("ollo.userKey"); } catch {}
           const setItem = Storage.prototype.setItem;
           Storage.prototype.setItem = function (name, value) {
@@ -463,9 +491,12 @@ enum PageAction: String {
     case notesObsidian = "notes.obsidian"
     case privacyAudio = "privacy.audio"
     case audioAllow = "audio.allow"
+    case settingsRecording = "settings.recording"
+    case settingsNotes = "settings.notes"
 }
 
 /// Places in the page the app's Settings and Help menu open (the page's own `ollo:command` names).
 enum PagePlace: String {
     case setup, corrections
+    case autosyncOn = "autosync-on", autosyncOff = "autosync-off"
 }

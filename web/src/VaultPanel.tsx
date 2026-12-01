@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { requestSync, setAutoSync, type TimelineResult } from "./trax/index.g";
+import { askApp, inApp } from "./key";
 import { ago, problemText } from "./format";
 import { SYNC_EVENT } from "./shortcuts";
 
@@ -132,7 +133,15 @@ export function SyncControl({ vault, onChanged }: { vault: Vault; onChanged: () 
             </p>
           )}
           {vault.state === "Failed" && <p className="problem small">{failure(vault)}</p>}
-          {vault.state === "NotSetUp" && (
+          {vault.state === "NotSetUp" && inApp() && (
+            <div className="small setup">
+              <p>Your notes stay on this Mac until you connect a GitHub repo to sync them with.</p>
+              <button className="primary" onClick={() => askApp("settings.notes")}>
+                Connect to GitHub…
+              </button>
+            </div>
+          )}
+          {vault.state === "NotSetUp" && !inApp() && (
             <div className="small setup">
               <p>
                 Syncing is ready; it needs a GitHub repo to sync with. Your notes are already a git repo
@@ -148,7 +157,12 @@ export function SyncControl({ vault, onChanged }: { vault: Vault; onChanged: () 
             </div>
           )}
           {vault.state === "Unknown" && <p className="muted small">Waiting for the Mac's sync job to report (every 30 s).</p>}
-          {vault.state !== "NotSetUp" && vault.state !== "Unknown" && (
+          {inApp() && vault.state !== "NotSetUp" && (
+            <button className="link small" onClick={() => askApp("settings.notes")}>
+              Sync settings…
+            </button>
+          )}
+          {!inApp() && vault.state !== "NotSetUp" && vault.state !== "Unknown" && (
             <label className="toggle small">
               <input
                 type="checkbox"

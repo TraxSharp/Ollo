@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Snapshot } from "@traxsharp/state-machine";
 import { context, stateOf } from "./machine";
 import {
+  choiceFromApp,
   isCallDevice,
   listInputs,
   preview,
@@ -27,6 +29,8 @@ export function RecordButton({ recorder }: { recorder: Recorder }) {
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The ▾: different inputs for this one meeting (in the app, the usual ones are in Settings → Recording). */
+  const [oneOff, setOneOff] = useState(false);
 
   if (!supported())
     return (
@@ -58,6 +62,24 @@ export function RecordButton({ recorder }: { recorder: Recorder }) {
         title={`Start recording${keyHint("record")}`}
         disabled={busy}
         onClick={() => {
+          if (inApp()) {
+            // The inputs from the app's Settings; if one of them isn't connected, ask for this meeting.
+            setBusy(true);
+            void choiceFromApp()
+              .then((c) => {
+                setBusy(false);
+                if (c) return void begin(c);
+                setError("One of the inputs in Settings → Recording isn't connected. Choose for this meeting, or change them in Settings.");
+                setOneOff(true);
+                setChoosing(true);
+              })
+              .catch((e: unknown) => {
+                setBusy(false);
+                setError(startError(e));
+                setChoosing(true);
+              });
+            return;
+          }
           const saved = savedChoice();
           if (saved) void begin(saved);
           else setChoosing(true);
@@ -65,7 +87,15 @@ export function RecordButton({ recorder }: { recorder: Recorder }) {
       >
         <span className="rec-dot" aria-hidden /> {busy ? "Starting…" : "Record"}
       </button>
-      <button className="split-more" aria-label="Choose what to record" title="Inputs" onClick={() => setChoosing(true)}>
+      <button
+        className="split-more"
+        aria-label="Choose what to record"
+        title={inApp() ? "Other inputs for this meeting" : "Inputs"}
+        onClick={() => {
+          setOneOff(inApp());
+          setChoosing(true);
+        }}
+      >
         ▾
       </button>
       {choosing && (
@@ -76,8 +106,10 @@ export function RecordButton({ recorder }: { recorder: Recorder }) {
             setChoosing(false);
             setError(null);
           }}
+          oneOff={oneOff}
           onStart={(choice) => {
-            saveChoice(choice);
+            // In the app, the usual inputs belong to Settings → Recording; the ▾ is for this meeting only.
+            if (!inApp()) saveChoice(choice);
             void begin(choice);
           }}
         />
@@ -193,9 +225,19 @@ export function RecordingControls({ recorder, live }: { recorder: Recorder; live
         </form>
       )}
       {recorder.muted && <p className="rec-hint quiet">You're muted here: only the call is being recorded.</p>}
-      {quietCall && (
+      {quietCall && recorder.callSide !== "none" && (
         <p className="rec-hint">
-          Nothing heard from the call yet. Is your call app's output set to your Multi-Output Device?
+          {recorder.callSide === "system" ? (
+            <>
+              Nothing heard from the call yet. If they're talking, macOS may not have let Ollo record this Mac's sound:{" "}
+              <button className="link" onClick={() => askApp("privacy.audio")}>
+                open System Settings
+              </button>{" "}
+              and allow Ollo under “System Audio Recording Only”.
+            </>
+          ) : (
+            "Nothing heard from the call yet. Is your call app's output set to your Multi-Output Device?"
+          )}
         </p>
       )}
     </div>
@@ -213,16 +255,22 @@ function Meter({ label, value }: { label: string; value: number }) {
   );
 }
 
-function DeviceDialog({
+export function DeviceDialog({
   error,
   busy,
   onCancel,
   onStart,
+  oneOff = false,
+  saveOnly = false,
 }: {
   error: string | null;
   busy: boolean;
   onCancel: () => void;
   onStart: (choice: DeviceChoice) => void;
+  /** In the app: for this meeting only, with a way to the usual ones in Settings. */
+  oneOff?: boolean;
+  /** Settings in a browser: Save instead of Start. */
+  saveOnly?: boolean;
 }) {
   const [inputs, setInputs] = useState<MediaDeviceInfo[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -281,7 +329,8 @@ function DeviceDialog({
   }, [testing]);
   const stopTest = () => setTesting(null);
 
-  return (
+  // At the top of the page: drawn inside the sidebar, its backdrop could cover only the sidebar.
+  return createPortal(
     <div
       className="dialog-backdrop"
       onClick={() => {
@@ -299,7 +348,16 @@ function DeviceDialog({
           onStart(choice());
         }}
       >
-        <h3>What to record</h3>
+        <h3>{oneOff ? "What to record this time" : "What to record"}</h3>
+        {oneOff && (
+          <p className="muted small">
+            For this meeting only. Your usual inputs are in{" "}
+            <button type="button" className="link small" onClick={() => askApp("settings.recording")}>
+              Settings → Recording
+            </button>
+            .
+          </p>
+        )}
         {inputs === null && !problem && <p className="muted">Asking the browser for your microphones…</p>}
         {(problem ?? error) && <p className="problem">{problem ?? error}</p>}
         {inputs && (
@@ -410,11 +468,12 @@ function DeviceDialog({
             Cancel
           </button>
           <button type="submit" className="primary" disabled={!ready || busy}>
-            {busy ? "Starting…" : "Start recording"}
+            {saveOnly ? "Save" : busy ? "Starting…" : "Start recording"}
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

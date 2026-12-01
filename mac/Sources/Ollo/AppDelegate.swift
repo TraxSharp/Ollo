@@ -47,6 +47,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             await self?.server.stop()
         }
         settings.onOpen = { [weak self] in self?.main.open($0) }
+        settings.onRecordingChange = { [weak self] in self?.main.sendRecordingChoice() }
+        settings.onSyncNow = { [weak self] in
+            self?.main.send(.sync)
+            if Config.mode == .remote { SyncJob.kickAgent() } else { self?.sync.runNow() }
+        }
+        settings.onAutoSync = { [weak self] in self?.main.tell($0 ? .autosyncOn : .autosyncOff) }
+        main.onVault = { [weak self] in self?.settings.vault = $0 }
         settings.onImportNotes = { [weak self] in
             SyncJob.forgetImports()
             if Config.mode == .remote { SyncJob.kickAgent() } else { self?.sync.runNow() }
@@ -196,6 +203,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .settingsStorage: settings.show(.storage)
         case .privacyMicrophone:
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+        case .settingsRecording:
+            settings.show(.recording)
+        case .settingsNotes:
+            settings.show(.notes)
         case .privacyAudio:
             // "Screen & System Audio Recording", where "System Audio Recording Only" lists Ollo once it has asked.
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
@@ -282,7 +293,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls where url.scheme?.lowercased() == "ollo" {
-            if let command = Command(rawValue: (url.host ?? "").lowercased()) { perform(command) }
+            let host = (url.host ?? "").lowercased()
+            if host == "settings" {
+                // ollo://settings, or ollo://settings/recording (general, recording, models, notes, shortcuts, storage)
+                let tabs: [String: SettingsWindow.Tab] = ["general": .general, "recording": .recording, "models": .models,
+                                                          "notes": .notes, "shortcuts": .shortcuts, "storage": .storage]
+                settings.show(tabs[url.pathComponents.dropFirst().first?.lowercased() ?? ""])
+                continue
+            }
+            if let command = Command(rawValue: host) { perform(command) }
         }
     }
 

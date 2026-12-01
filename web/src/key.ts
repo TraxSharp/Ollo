@@ -17,9 +17,16 @@ export function tellApp(message: { recording: boolean; muted: boolean }): void {
   if (inApp()) window.webkit?.messageHandlers?.ollo?.postMessage(message);
 }
 
+/** Tells the Mac app how the vault's sync is going, for its Settings → Notes & Sync; nothing in a browser. */
+export function tellAppVault(vault: { state: string; autoSync: boolean; syncedAt: string | null }): void {
+  if (inApp()) window.webkit?.messageHandlers?.ollo?.postMessage({ vault });
+}
+
 /** What the page can ask the Mac app to do: open one of its Settings tabs, or a place on the Mac. Nothing else. */
 export type AppAction =
   | "settings.general"
+  | "settings.recording"
+  | "settings.notes"
   | "settings.models"
   | "settings.storage"
   | "privacy.microphone"

@@ -174,10 +174,6 @@ export function CorrectionsView() {
   return (
     <div className="settings">
       <section>
-        <p className="muted">
-          Names and words Ollo keeps hearing wrong. Each one is fixed in every transcript, summary and search, old meetings
-          too.
-        </p>
         <CorrectionsEditor />
       </section>
     </div>

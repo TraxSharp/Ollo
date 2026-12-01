@@ -65,6 +65,8 @@ export const SYSTEM_CALL = "ollo:system";
 
 declare global {
   interface Window {
+    /** From the Mac app's Settings → Recording: the microphone's name, and the call side ("system", "none" or a name). */
+    olloRecording?: { mic: string; call: string };
     olloSystemAudio?: (base64: string, rate: number) => void;
     olloSystemAudioFailed?: (why: string) => void;
   }
@@ -73,6 +75,27 @@ declare global {
 /** Whether the Mac app can record what this Mac plays (macOS 14.4 and later). */
 export function systemAudioAvailable(): boolean {
   return !!window.olloApp?.systemAudio;
+}
+
+/** Fired when the choices change in the app's Settings. */
+export const APP_CHOICE_EVENT = "ollo:recording-choice";
+
+/**
+ * The Mac app's choices (Settings → Recording) as this page's inputs, matched by name; null when there are none, or
+ * the microphone or the call input isn't connected (then the page asks).
+ */
+export async function choiceFromApp(): Promise<DeviceChoice | null> {
+  const chosen = window.olloRecording;
+  if (!chosen) return null;
+  const found = await listInputs();
+  const named = (name: string) => found.find((d) => d.label === name) ?? found.find((d) => d.label && (d.label.includes(name) || name.includes(d.label)));
+  const mic = chosen.mic ? named(chosen.mic) : found.find((d) => !isCallDevice(d));
+  if (!mic) return null;
+  if (chosen.call === "none") return { micId: mic.deviceId, micLabel: mic.label, callId: "", callLabel: "" };
+  if (chosen.call === "system")
+    return systemAudioAvailable() ? { micId: mic.deviceId, micLabel: mic.label, callId: SYSTEM_CALL, callLabel: "Everything this Mac plays" } : null;
+  const call = named(chosen.call);
+  return call ? { micId: mic.deviceId, micLabel: mic.label, callId: call.deviceId, callLabel: call.label } : null;
 }
 
 function tellAppAudio(want: "start" | "stop"): void {

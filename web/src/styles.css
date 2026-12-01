@@ -1922,7 +1922,8 @@ kbd {
 }
 @media (max-width: 720px) {
   .rule-form,
-  .rules li {
+  .rules li,
+  .rules.suggestions li {
     grid-template-columns: minmax(0, 1fr);
   }
   .rule-form > span[aria-hidden],
@@ -2074,11 +2075,18 @@ kbd {
   background: var(--busy-soft);
   color: var(--busy);
 }
+/* A suggestion: heard → meant, Add and Dismiss, then the line it was heard in, across the whole row. */
 .rules.suggestions li {
-  flex-wrap: wrap;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto auto;
+  row-gap: 2px;
+  padding-right: 14px;
+}
+.rules li > span {
+  overflow-wrap: anywhere;
 }
 .suggestion-line {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -80,6 +80,20 @@ enum Config {
         set { defaults.set(newValue, forKey: "DecisionModel") }
     }
 
+    /// Your microphone for Record, by name (the page lists the same inputs under the same names). Nil or empty: the
+    /// Mac's default input.
+    static var recordMic: String? {
+        get { defaults.string(forKey: "RecordMic").flatMap { $0.isEmpty ? nil : $0 } }
+        set { defaults.set(newValue, forKey: "RecordMic") }
+    }
+
+    /// Where Record hears the other people: "system" (everything this Mac plays), "none" (just the microphone), or an
+    /// input's name (BlackHole). Nil: not chosen yet; Record asks the first time.
+    static var recordCall: String? {
+        get { defaults.string(forKey: "RecordCall").flatMap { $0.isEmpty ? nil : $0 } }
+        set { defaults.set(newValue, forKey: "RecordCall") }
+    }
+
     /// Accepts an https URL, or http only to this Mac, and keeps just its origin.
     static func origin(_ text: String) -> URL? {
         guard var parts = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
