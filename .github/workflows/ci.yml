@@ -1,0 +1,40 @@
+# The tests, on every push to main and every pull request. Each action is pinned by its full commit SHA.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host:
+    name: Server tests (NUnit, in the workbench)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The workbench is built through the egress proxy, as on a Mac (ops/test/run.sh). The sync job's checks
+      # (sync-test.sh) need a real meeting recording in the ollo_ami volume, which the repository doesn't ship, so
+      # only the NUnit suite runs here.
+      - name: Run the tests
+        run: bash ops/test/run.sh 'bash ops/test/host-tests.sh'
+
+  mac:
+    name: Mac app (swift build, swift test)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and test
+        run: cd mac && swift build && swift test
