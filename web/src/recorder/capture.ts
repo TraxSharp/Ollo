@@ -6,6 +6,7 @@
 // Firefox has no tab or app audio capture, so the call comes in as a second microphone; Firefox opens several
 // microphones at once. Both are opened raw: no echo cancelling (you wear headphones, and it would eat the call), no
 // noise suppression, no automatic gain (it pushed the microphone into clipping).
+import { closingOnThrow } from "./guard";
 import { pickMime } from "./mime";
 
 export interface Levels {
@@ -127,76 +128,90 @@ interface Graph {
 
 /** Both inputs, open, merged left/right, with a meter on each. */
 async function openGraph(choice: DeviceChoice): Promise<Graph> {
-  const mic = await open(choice.micId);
-  const streams = [mic];
   const system = choice.callId === SYSTEM_CALL;
-  // No call input ("just this microphone": an in-person meeting, or no BlackHole): the right channel stays silent.
-  if (choice.callId && !system) {
-    try {
-      streams.push(await open(choice.callId));
-    } catch (e) {
-      mic.getTracks().forEach((t) => t.stop());
-      throw e;
-    }
-  }
-  const ctx = new AudioContext();
-  // Without the worklets live text is off, but a BlackHole or microphone recording goes on; the Mac's sound needs one.
-  await loadWorklets(ctx).catch((e: unknown) => {
-    if (system) throw e;
-    console.warn("the page's audio worklets could not load", e);
-  });
-  const merger = ctx.createChannelMerger(2);
-  const gate = ctx.createGain();
-  gate.connect(merger, 0, 0);
-  const sources: AudioNode[] = streams.map((stream) => ctx.createMediaStreamSource(stream));
-  let graph: Graph | null = null;
-  if (system) {
-    // The app's pieces, played into the right channel, kept in step with the microphone (SYSTEM below).
-    const node = new AudioWorkletNode(ctx, "ollo-system", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
-    window.olloSystemAudio = (base64, rate) => {
-      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-      node.port.postMessage({ pcm: new Int16Array(bytes.buffer), rate });
-    };
-    window.olloSystemAudioFailed = (why) => graph?.onLost?.(why);
-    tellAppAudio("start");
-    sources.push(node);
-  }
-  const meters = sources.map((source, side) => {
-    if (side === 0) source.connect(gate);
-    else source.connect(merger, 0, side);
-    const meter = ctx.createAnalyser();
-    meter.fftSize = 1024;
-    source.connect(meter);
-    return meter;
-  });
-  const buffer = new Float32Array(1024);
-  const level = (meter: AnalyserNode) => {
-    meter.getFloatTimeDomainData(buffer);
-    let sum = 0;
-    for (const v of buffer) sum += v * v;
-    const db = 10 * Math.log10(sum / buffer.length + 1e-12);
-    return Math.min(1, Math.max(0, (db + 60) / 60));
-  };
+  const streams = await openInputs(choice, system);
+  let ctx: AudioContext | null = null;
+  let tapping = false;
   let closed = false;
-  graph = {
-    ctx,
-    streams,
-    merger,
-    gate,
-    levels: () => (closed ? { you: 0, call: 0 } : { you: level(meters[0]), call: meters[1] ? level(meters[1]) : 0 }),
-    async close() {
-      if (closed) return;
-      closed = true;
-      if (system) {
-        tellAppAudio("stop");
-        window.olloSystemAudio = undefined;
-        window.olloSystemAudioFailed = undefined;
-      }
-      streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
-      await ctx.close().catch(() => undefined);
-    },
+  // Everything opened so far, closed once: by the graph's close(), or by a setup step that throws.
+  const release = async () => {
+    if (closed) return;
+    closed = true;
+    if (tapping) {
+      tellAppAudio("stop");
+      window.olloSystemAudio = undefined;
+      window.olloSystemAudioFailed = undefined;
+    }
+    streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
+    await ctx?.close().catch(() => undefined);
   };
-  return graph;
+  return closingOnThrow(release, async () => {
+    const audio = new AudioContext();
+    ctx = audio;
+    // Without the worklets live text is off, but a BlackHole or microphone recording goes on; the Mac's sound needs one.
+    await loadWorklets(audio).catch((e: unknown) => {
+      if (system) throw e;
+      console.warn("the page's audio worklets could not load", e);
+    });
+    const merger = audio.createChannelMerger(2);
+    const gate = audio.createGain();
+    gate.connect(merger, 0, 0);
+    const sources: AudioNode[] = streams.map((stream) => audio.createMediaStreamSource(stream));
+    let graph: Graph | null = null;
+    if (system) {
+      // The app's pieces, played into the right channel, kept in step with the microphone (SYSTEM below).
+      const node = new AudioWorkletNode(audio, "ollo-system", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
+      window.olloSystemAudio = (base64, rate) => {
+        const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+        node.port.postMessage({ pcm: new Int16Array(bytes.buffer), rate });
+      };
+      window.olloSystemAudioFailed = (why) => graph?.onLost?.(why);
+      tapping = true;
+      tellAppAudio("start");
+      sources.push(node);
+    }
+    const meters = sources.map((source, side) => {
+      if (side === 0) source.connect(gate);
+      else source.connect(merger, 0, side);
+      const meter = audio.createAnalyser();
+      meter.fftSize = 1024;
+      source.connect(meter);
+      return meter;
+    });
+    graph = {
+      ctx: audio,
+      streams,
+      merger,
+      gate,
+      levels: () => (closed ? { you: 0, call: 0 } : { you: level(meters[0]), call: meters[1] ? level(meters[1]) : 0 }),
+      close: release,
+    };
+    return graph;
+  });
+}
+
+/** Your microphone, and the call's input when it is one (not the Mac's sound, which the app sends). */
+async function openInputs(choice: DeviceChoice, system: boolean): Promise<MediaStream[]> {
+  const mic = await open(choice.micId);
+  // No call input ("just this microphone": an in-person meeting, or no BlackHole): the right channel stays silent.
+  if (!choice.callId || system) return [mic];
+  try {
+    return [mic, await open(choice.callId)];
+  } catch (e) {
+    mic.getTracks().forEach((t) => t.stop());
+    throw e;
+  }
+}
+
+const meterBuffer = new Float32Array(1024);
+
+/** A meter's loudness right now, 0–1 (-60 dB to 0 dB). */
+function level(meter: AnalyserNode): number {
+  meter.getFloatTimeDomainData(meterBuffer);
+  let sum = 0;
+  for (const v of meterBuffer) sum += v * v;
+  const db = 10 * Math.log10(sum / meterBuffer.length + 1e-12);
+  return Math.min(1, Math.max(0, (db + 60) / 60));
 }
 
 /** Opens both inputs and only shows their levels: the dialog's Test. */
@@ -283,6 +298,11 @@ export async function startCapture(
 ): Promise<Capture> {
   const graph = await openGraph(choice);
   graph.onLost = onLost;
+  return closingOnThrow(graph.close, () => record(graph, onPiece, onLive, onLost));
+}
+
+/** Records the open graph: the two-channel file in pieces, and the live pieces beside it. */
+function record(graph: Graph, onPiece: (piece: Blob) => void, onLive: (piece: LivePiece) => void, onLost: (why: string) => void): Capture {
   const { ctx, merger, streams } = graph;
   const out = ctx.createMediaStreamDestination();
   out.channelCount = 2;
