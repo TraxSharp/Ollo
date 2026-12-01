@@ -7,6 +7,7 @@ import type { Snapshot } from "@traxsharp/state-machine";
 import { recordingUploaded, saveMarks, startRecording, TraxOperationError } from "../trax/index.g";
 import { problemText } from "../format";
 import { sessionKey } from "../key";
+import { sha256OfBlob } from "../sha256";
 import { audioOf } from "./store";
 import { context, stateOf, type RecContext, type RecTrigger } from "./machine";
 
@@ -36,7 +37,7 @@ export async function runStep(snapshot: Snapshot): Promise<StepResult | null> {
 async function announce(ctx: RecContext): Promise<StepResult> {
   const audio = await audioOf(ctx.id, ctx.mime);
   if (audio.size === 0) return fail("The recording's audio is missing from this browser.");
-  const sha256 = await hash(audio);
+  const sha256 = await sha256OfBlob(audio);
   const answer = await startRecording({
     fileName: ctx.fileName,
     sizeBytes: audio.size,
@@ -83,9 +84,4 @@ async function confirm(ctx: RecContext): Promise<StepResult> {
   // Arrived was already fired (a reload between the call and its answer): the meeting has moved on.
   if (problem === "NO_TRANSITION" && state && state !== "Announced") return { trigger: "Confirmed" };
   return fail(problemText(problem));
-}
-
-async function hash(blob: Blob): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
