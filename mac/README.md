@@ -47,7 +47,7 @@ in* chooses one place, and a failed read says so: it never falls back to another
 
 | Where | For | |
 |---|---|---|
-| **Nowhere: new keys each time** | This Mac (the default) | Two random keys per launch, in memory only. They only keep other apps and websites from reaching Ollo on 127.0.0.1. Open in Browser signs the browser in (the key goes in the address's #fragment, never sent). |
+| **Nowhere: new keys each time** | This Mac (the default) | Two random keys per launch, in memory only. They only keep other apps and websites from reaching Ollo on 127.0.0.1. Open in Browser signs the browser in with a one-time code from the server, never the key itself. |
 | **This Mac's Keychain** | Either (the default for a server) | Generic passwords "Ollo user key" and "Ollo sync key" in the login Keychain. On this Mac they're made once; for a server, the app asks for the ones its setup printed. |
 | **1Password** | Either | `op read` of the items in Settings, each time Ollo starts, and nothing else: no Keychain, no file, no cache. Setups from before the choice existed stay here. |
 | **Nowhere: ask each time** | A server | The app asks when it opens and keeps them until it quits. |

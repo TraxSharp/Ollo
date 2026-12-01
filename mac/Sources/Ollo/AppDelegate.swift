@@ -348,19 +348,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func menuCorrections() { main.open(.corrections) }
     @objc private func reload() { main.reload() }
 
-    /// The page in your browser. With keys nobody saw (made fresh, or in the Keychain) it carries the user key in
-    /// the address's #fragment, which never leaves the Mac in a request; the page takes it and drops it from the
-    /// address. With 1Password, the browser asks for the key as before.
+    /// The page in your browser. With keys nobody saw (made fresh, or in the Keychain) the browser is signed in with
+    /// a one-time code from the server (BrowserHandoff), never the key itself; without a code the page asks for the
+    /// key. With 1Password, the browser asks for the key as before.
     @objc private func openInBrowser() {
         guard let url = Config.pageURL else { return }
-        guard Keys.source != .onePassword else { NSWorkspace.shared.open(url); return }
+        guard Keys.source != .onePassword else { NSWorkspace.shared.open(BrowserHandoff.page(url, code: nil)); return }
         Task {
-            guard let key = try? await Keys.read(.user), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-                NSWorkspace.shared.open(url)
-                return
-            }
-            parts.fragment = "key=" + key
-            NSWorkspace.shared.open(parts.url ?? url)
+            var code: String?
+            if let key = try? await Keys.read(.user) { code = await BrowserHandoff.mint(server: url, userKey: key) }
+            NSWorkspace.shared.open(BrowserHandoff.page(url, code: code))
         }
     }
 
