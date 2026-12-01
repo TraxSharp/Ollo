@@ -37,8 +37,7 @@ public class LoadTranscript(MeetingPaths paths, MeetingCatalog catalog, IOptions
             about.Append("\nThe recorder's notes at moments in the meeting (use them, and keep any links):");
             foreach (var m in marks)
             {
-                var t = TimeSpan.FromSeconds(Math.Floor(m.At));
-                about.Append(CultureInfo.InvariantCulture, $"\n[{(int)t.TotalMinutes}:{t.Seconds:00}] {m.Text.Replace('\n', ' ')}");
+                about.Append(CultureInfo.InvariantCulture, $"\n[{m.Stamp()}] {m.Text.Replace('\n', ' ')}");
             }
         }
 

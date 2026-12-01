@@ -58,8 +58,7 @@ internal static class MeetingExcerpt
             sb.Append("The user's notes: ").Append(m.Notes.Trim()).Append('\n');
         foreach (var mark in m.Marks)
         {
-            var t = TimeSpan.FromSeconds(Math.Floor(mark.At));
-            sb.Append(CultureInfo.InvariantCulture, $"The user's note at {(int)t.TotalMinutes}:{t.Seconds:00}: {mark.Text.Replace('\n', ' ')}\n");
+            sb.Append(CultureInfo.InvariantCulture, $"The user's note at {mark.Stamp()}: {mark.Text.Replace('\n', ' ')}\n");
         }
         return sb.ToString();
     }

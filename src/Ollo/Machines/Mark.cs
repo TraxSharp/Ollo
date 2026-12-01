@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 
 namespace Ollo.Machines;
 
@@ -10,4 +11,18 @@ public sealed record Mark
 
     [MaxLength(EntryLimits.Mark)]
     public string Text { get; init; } = "";
+
+    /// <summary>
+    /// The moment as minutes:seconds ("12:34"). A time that isn't a sane moment (stored before saveMarks bounded it)
+    /// reads as the nearest one rather than failing the note, the summary or a question.
+    /// </summary>
+    public string Stamp()
+    {
+        var seconds = double.IsFinite(At) ? Math.Clamp(Math.Floor(At), 0, MostSeconds) : 0;
+        var t = TimeSpan.FromSeconds(seconds);
+        return string.Create(CultureInfo.InvariantCulture, $"{(int)t.TotalMinutes}:{t.Seconds:00}");
+    }
+
+    /// <summary>The latest moment <see cref="Stamp"/> shows: a year.</summary>
+    private const double MostSeconds = 365d * 24 * 60 * 60;
 }

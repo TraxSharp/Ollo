@@ -118,8 +118,7 @@ public static class NoteWriter
     /// <summary><c>&gt; [!note] 12:34</c>, then the note's text, each line quoted.</summary>
     private static void Callout(StringBuilder sb, Machines.Mark mark)
     {
-        var t = TimeSpan.FromSeconds(Math.Floor(mark.At));
-        sb.Append(CultureInfo.InvariantCulture, $"> [!note] {(int)t.TotalMinutes}:{t.Seconds:00}\n");
+        sb.Append("> [!note] ").Append(mark.Stamp()).Append('\n');
         foreach (var text in mark.Text.Split('\n'))
             sb.Append("> ").Append(text).Append('\n');
         sb.Append('\n');
