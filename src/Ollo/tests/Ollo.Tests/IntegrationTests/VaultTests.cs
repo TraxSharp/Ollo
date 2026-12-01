@@ -161,6 +161,68 @@ public class VaultTests
         Assert.That((await Vault().ConfigureAwait(false)).GetProperty("remote").GetString(), Is.EqualTo(kept));
     }
 
+    [Test]
+    public async Task ASyncNobodyStarts_FailsWhenItsTimeIsUp_AndCanBeAskedAgain()
+    {
+        await Report("git@example.com:me/notes.git").ConfigureAwait(false);
+        await Do("requestSync", "{}", UserKey).ConfigureAwait(false);
+
+        TimeIsUp();
+
+        Assert.That(await StateOnceTimersRun("Failed").ConfigureAwait(false), Is.EqualTo("Failed"), "the Mac never answered");
+        Assert.That(await Do("requestSync", "{}", UserKey).ConfigureAwait(false), Is.EqualTo(("SyncRequested", (string?)null)));
+    }
+
+    [Test]
+    public async Task ASyncThatNeverFinishes_FailsWhenItsTimeIsUp()
+    {
+        await Report("git@example.com:me/notes.git").ConfigureAwait(false);
+        await Do("requestSync", "{}", UserKey).ConfigureAwait(false);
+        await Progress(await RequestId().ConfigureAwait(false), "started").ConfigureAwait(false);
+
+        TimeIsUp();
+
+        Assert.That(await StateOnceTimersRun("Failed").ConfigureAwait(false), Is.EqualTo("Failed"), "the sync never finished");
+    }
+
+    [Test]
+    public async Task ASyncStillWithinItsTime_IsLeftAlone()
+    {
+        await Report("git@example.com:me/notes.git").ConfigureAwait(false);
+        await Do("requestSync", "{}", UserKey).ConfigureAwait(false);
+        await Progress(await RequestId().ConfigureAwait(false), "started").ConfigureAwait(false);
+
+        Assert.That(await StateOnceTimersRun("Failed", TimeSpan.FromSeconds(8)).ConfigureAwait(false), Is.EqualTo("Syncing"));
+    }
+
+    /// <summary>
+    /// Makes the vault's pending timer due now, as 5 or 15 minutes going by would: Trax keeps the due time beside the
+    /// snapshot on the database's clock, so the host's own TimeProvider can't move it.
+    /// </summary>
+    private void TimeIsUp()
+    {
+        using var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(_root, "meetings.db")}");
+        db.Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "update snapshot_draft set due_at = '2000-01-01 00:00:00+00:00' where machine = 'vault' and due_at is not null";
+        Assert.That(cmd.ExecuteNonQuery(), Is.EqualTo(1), "the vault has a timer pending");
+    }
+
+    /// <summary>Waits for the host's timer sweep to move the vault to <paramref name="want"/>, or for the time to be up.</summary>
+    private async Task<string?> StateOnceTimersRun(string want, TimeSpan? within = null)
+    {
+        var start = TimeProvider.System.GetTimestamp();
+        string? state;
+        do
+        {
+            state = (await Vault().ConfigureAwait(false)).GetProperty("state").GetString();
+            if (string.Equals(state, want, StringComparison.Ordinal))
+                return state;
+            await Task.Delay(250).ConfigureAwait(false);
+        } while (TimeProvider.System.GetElapsedTime(start) < (within ?? TimeSpan.FromSeconds(30)));
+        return state;
+    }
+
     private WebApplicationFactory<Program> App => _app ?? throw new InvalidOperationException("Not started.");
 
     private static string Sha(string content) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
