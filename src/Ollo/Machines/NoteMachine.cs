@@ -10,13 +10,15 @@ namespace Ollo.Machines;
 /// <code>
 /// (export) Offered --Fetched (sync)--> Delivered --Offer (export, the meeting changed)--> Offered
 ///             └──Offer──┘ (a newer version before the Mac fetched the last)
+/// Offered, Delivered --Withdraw (the meeting was discarded)--> Withdrawn --Removed (sync)--> Gone
 /// </code>
 /// </summary>
 /// <remarks>
 /// The Delivery machine of the design, for notes. The export train offers; the Mac's sync job lists what is offered
 /// (<c>pendingNotes</c>), copies it, checks its hash, and says <c>noteFetched</c> for that version. Your edits in
 /// Obsidian come back the other way (<c>noteEdited</c>) as moves on the meeting's Entry, which the next export offers
-/// again as a new version.
+/// again as a new version. A discarded meeting's note is withdrawn: the sync job lists those (<c>withdrawnNotes</c>),
+/// deletes the vault's copy, and says <c>noteWithdrawn</c>.
 /// </remarks>
 public sealed class NoteMachine : Machine<NoteState, NoteTrigger>
 {
@@ -53,13 +55,24 @@ public sealed class NoteMachine : Machine<NoteState, NoteTrigger>
             .Reduce(KeepOffer)
             .To(NoteState.Offered)
             .On(NoteTrigger.Fetched)
-            .To(NoteState.Delivered);
+            .To(NoteState.Delivered)
+            .On(NoteTrigger.Withdraw)
+            .To(NoteState.Withdrawn);
 
         m.In(NoteState.Delivered)
             .Context<NoteContext>()
             .On(NoteTrigger.Offer)
             .WithInput<NoteOfferInput>()
             .Reduce(KeepOffer)
-            .To(NoteState.Offered);
+            .To(NoteState.Offered)
+            .On(NoteTrigger.Withdraw)
+            .To(NoteState.Withdrawn);
+
+        m.In(NoteState.Withdrawn)
+            .Context<NoteContext>()
+            .On(NoteTrigger.Removed)
+            .To(NoteState.Gone);
+
+        m.In(NoteState.Gone).Context<NoteContext>();
     }
 }

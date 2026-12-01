@@ -296,6 +296,54 @@ public class NoteSyncTests
     }
 
     [Test]
+    public async Task ADiscardedMeeting_LosesItsFiles_AndItsNoteIsWithdrawnFromTheVault()
+    {
+        Start();
+        var delivered = await Transcribed("discard delivered").ConfigureAwait(false);
+        var offered = await Transcribed("discard offered").ConfigureAwait(false);
+        Assert.That(await Export().ConfigureAwait(false), Is.EqualTo(2));
+        var version = (await Pending().ConfigureAwait(false))[delivered].Version;
+        Assert.That((await Do("noteFetched", $"{{ sha256: \"{delivered}\", version: {version.ToString(System.Globalization.CultureInfo.InvariantCulture)} }}", SyncKey).ConfigureAwait(false)).Problem, Is.Null);
+        Directory.CreateDirectory(Path.Combine(_root, "index"));
+        Directory.CreateDirectory(Path.Combine(_root, "summaries"));
+        await File.WriteAllTextAsync(Path.Combine(_root, "index", delivered + ".json"), "{}").ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(_root, "summaries", delivered + ".md"), "summary").ConfigureAwait(false);
+        await SendBack(delivered, "an edit on its way").ConfigureAwait(false);
+        var outbox = await SyncStateOutbox().ConfigureAwait(false);
+
+        Assert.That(await Discard(delivered).ConfigureAwait(false), Is.EqualTo("Discarded"));
+        Assert.That(await Discard(offered).ConfigureAwait(false), Is.EqualTo("Discarded"));
+
+        foreach (var sha in new[] { delivered, offered })
+            foreach (var file in new[] { $"transcripts/{sha}.json", $"transcripts/{sha}.md", $"summaries/{sha}.json", $"summaries/{sha}.md", $"index/{sha}.json", $"notes/{sha}.md", $"notes-in/{sha}" })
+                Assert.That(File.Exists(Path.Combine(_root, file)), Is.False, file);
+        Assert.That(await Pending().ConfigureAwait(false), Is.Empty, "a discarded meeting's note is not offered");
+        Assert.That(await Withdrawn().ConfigureAwait(false), Is.EquivalentTo(new[] { delivered, offered }));
+        Assert.That(await SyncStateOutbox().ConfigureAwait(false), Is.Not.EqualTo(outbox), "the sync job is told there is work");
+        Assert.That(await Export().ConfigureAwait(false), Is.Zero);
+
+        Assert.That(await Do("noteWithdrawn", $"{{ sha256: \"{delivered}\" }}", SyncKey).ConfigureAwait(false), Is.EqualTo(("Gone", (string?)null)));
+        Assert.That(await Withdrawn().ConfigureAwait(false), Is.EqualTo(new[] { offered }));
+        Assert.That((await Do("noteWithdrawn", $"{{ sha256: \"{delivered}\" }}", SyncKey).ConfigureAwait(false)).Problem, Is.Not.Null, "only once");
+        Assert.That((await Do("noteWithdrawn", $"{{ sha256: \"{new string('9', 64)}\" }}", SyncKey).ConfigureAwait(false)).Problem, Is.EqualTo("NO_NOTE"));
+    }
+
+    [Test]
+    public async Task ANoteForADiscardedMeeting_IsNotImported()
+    {
+        Start();
+        var sha = await Transcribed("discard then import").ConfigureAwait(false);
+        await Export().ConfigureAwait(false);
+        var note = await File.ReadAllTextAsync(Path.Combine(_root, "notes", sha + ".md")).ConfigureAwait(false);
+        Assert.That(await Discard(sha).ConfigureAwait(false), Is.EqualTo("Discarded"));
+        var hash = await SendBack(sha, note).ConfigureAwait(false);
+
+        Assert.That(await Do("noteImported", $"{{ sha256: \"{sha}\", hash: \"{hash}\" }}", SyncKey).ConfigureAwait(false), Is.EqualTo(("Discarded", (string?)"DISCARDED")));
+        Assert.That(File.Exists(Path.Combine(_root, "transcripts", sha + ".json")), Is.False);
+        Assert.That(File.Exists(Path.Combine(_root, "notes-in", sha)), Is.False);
+    }
+
+    [Test]
     public async Task ANoteAtAMomentPastTheRecording_IsRefused_AndTheNotesStillExport()
     {
         Start();
@@ -364,6 +412,38 @@ public class NoteSyncTests
         client.DefaultRequestHeaders.Add("X-Api-Key", SyncKey);
         using var response = await client.GetAsync(new Uri($"/notes/{sha}", UriKind.Relative)).ConfigureAwait(false);
         return response.StatusCode;
+    }
+
+    /// <summary>The outbox version <c>GET /sync/state</c> answers without a key: the sync job's cue to ask what changed.</summary>
+    private async Task<string?> SyncStateOutbox()
+    {
+        using var response = await App.CreateClient().GetAsync(new Uri("/sync/state", UriKind.Relative)).ConfigureAwait(false);
+        using var state = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+        return state.RootElement.GetProperty("outbox").GetString();
+    }
+
+    private async Task<List<string?>> Withdrawn()
+    {
+        using var response = await Post("query { discover { meetings { withdrawnNotes { notes { sha256 } } } } }", SyncKey).ConfigureAwait(false);
+        Assert.That(ErrorCodes(response), Is.Empty, response.RootElement.ToString());
+        return response.RootElement.GetProperty("data").GetProperty("discover").GetProperty("meetings").GetProperty("withdrawnNotes").GetProperty("notes")
+            .EnumerateArray()
+            .Select(n => n.GetProperty("sha256").GetString())
+            .ToList();
+    }
+
+    /// <summary>Discards the meeting once it can be: the health train may be summarizing it just then.</summary>
+    private async Task<string?> Discard(string sha)
+    {
+        (string? State, string? Problem) answer = default;
+        for (var i = 0; i < 120; i++)
+        {
+            answer = await Do("discardMeeting", $"{{ sha256: \"{sha}\" }}", UserKey).ConfigureAwait(false);
+            if (answer.Problem is null)
+                break;
+            await Task.Delay(250).ConfigureAwait(false);
+        }
+        return answer.State;
     }
 
     private async Task<string> CreateProject(string name)

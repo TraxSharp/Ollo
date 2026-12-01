@@ -22,7 +22,8 @@ namespace Ollo.Trains.Notes.Junctions;
 /// note has no summary yet); files it with the note's title, date, project, tags, My notes, ticks, notes at moments
 /// and archived status, as far as the library allows (<see cref="ImportFiling"/>); and records the note as already in
 /// the vault, so the vault's copy isn't written over. Problems: <c>BAD_HASH</c>, <c>NOT_IN_NOTES_IN</c>,
-/// <c>HASH_MISMATCH</c>, <c>KNOWN</c>, <c>NOT_A_MEETING_NOTE</c>.
+/// <c>HASH_MISMATCH</c>, <c>KNOWN</c>, <c>DISCARDED</c> (the meeting was discarded here; nothing is brought back),
+/// <c>NOT_A_MEETING_NOTE</c>.
 /// </summary>
 public class ImportNote(IMachineInstances instances, MeetingCatalog catalog, MeetingPaths paths, AudioHasher hasher, IOptions<OlloOptions> options, TimeProvider clock)
     : EffectJunction<NoteImportedInput, MeetingAnswer>
@@ -50,7 +51,7 @@ public class ImportNote(IMachineInstances instances, MeetingCatalog catalog, Mee
         File.Delete(path);
 
         if (await catalog.StateOfMeeting(input.Sha256, CancellationToken).ConfigureAwait(false) is { } state)
-            return MeetingAnswer.Refused("KNOWN", state);
+            return MeetingAnswer.Refused(string.Equals(state, nameof(MeetingState.Discarded), StringComparison.Ordinal) ? "DISCARDED" : "KNOWN", state);
         var zone = Zones.Of(options.Value);
         if (NoteImport.Parse(text, zone) is not { } note || !string.Equals(note.Sha256, input.Sha256, StringComparison.Ordinal))
             return MeetingAnswer.Refused("NOT_A_MEETING_NOTE");

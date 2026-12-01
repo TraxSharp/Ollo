@@ -8,4 +8,10 @@ public enum NoteState
 
     /// <summary>The Mac has the offered version.</summary>
     Delivered,
+
+    /// <summary>The meeting was discarded: the Mac's sync job removes its note from the vault.</summary>
+    Withdrawn,
+
+    /// <summary>The Mac removed the discarded meeting's note from the vault. Final.</summary>
+    Gone,
 }

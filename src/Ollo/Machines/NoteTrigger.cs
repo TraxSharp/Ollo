@@ -7,4 +7,10 @@ public enum NoteTrigger
 
     /// <summary>Sync: the Mac copied the offered version into the vault.</summary>
     Fetched,
+
+    /// <summary>The app (discarding the meeting): the note is to leave the vault.</summary>
+    Withdraw,
+
+    /// <summary>Sync: the Mac removed the withdrawn note from the vault.</summary>
+    Removed,
 }
