@@ -26,7 +26,7 @@ You can also drop audio or video files into `~/Ollo/inbox` (anything ffmpeg read
 
 - **Meetings from your notes:** a note in your vault for a meeting this copy of Ollo doesn't have (recorded by
   another copy, or before a reinstall) brings the meeting back by itself: transcript, summary, decisions, action items
-  and your notes, but not the audio. In the Mac app, **Settings → Storage → Import from Notes…** offers every note again.
+  and your notes, but not the audio. In the Mac app, **Settings → Notes & Sync → Import from Notes…** offers every note again.
 - **Review:** once a meeting is summarized, a banner over the timeline offers its open questions, decisions and action
   items to **Keep** or **Dismiss** (`Y` / `N`, `U` to undo). Dismissed ones leave your notes, the Obsidian note, the
   brief before the project's next meeting and the follow-ups; the summary keeps them, so **Review** on the meeting
