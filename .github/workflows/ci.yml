@@ -15,8 +15,9 @@ permissions:
 
 concurrency:
   # A release's run (github.workflow_ref is then release.yml's) must not cancel, or be cancelled by, a push's.
+  # Only a pull request's run is cancelled by a newer push to it; every push to main is tested to the end.
   group: ci-${{ github.workflow_ref }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   host:
