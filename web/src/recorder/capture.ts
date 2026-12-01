@@ -77,9 +77,6 @@ export function systemAudioAvailable(): boolean {
   return !!window.olloApp?.systemAudio;
 }
 
-/** Fired when the choices change in the app's Settings. */
-export const APP_CHOICE_EVENT = "ollo:recording-choice";
-
 /**
  * The Mac app's choices (Settings → Recording) as this page's inputs, matched by name; null when there are none, or
  * the microphone or the call input isn't connected (then the page asks).

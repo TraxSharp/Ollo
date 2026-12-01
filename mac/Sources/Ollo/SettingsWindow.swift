@@ -917,9 +917,9 @@ private final class NotesPane: NSViewController {
     var vault: VaultInfo? { didSet { if isViewLoaded { showSync() } } }
 
     private let folderNote = UI.note("")
-    private let githubNote = UI.wrapping("")
-    private let githubButtons = UI.row([])
-    private let githubResult = UI.note("")
+    private let repoNote = UI.wrapping("")
+    private let repoButtons = UI.row([])
+    private let repoResult = UI.note("")
     private let auto = NSButton(checkboxWithTitle: "Sync on its own, once your notes have been quiet for 5 minutes", target: nil, action: nil)
     private let syncNote = UI.note("")
     private var working = false
@@ -934,9 +934,9 @@ private final class NotesPane: NSViewController {
                     ClosureButton(title: "Open in Obsidian") { Storage.openNotesInObsidian() }]),
             UI.separator(),
             UI.heading("Git repo"),
-            githubNote,
-            githubButtons,
-            githubResult,
+            repoNote,
+            repoButtons,
+            repoResult,
             UI.separator(),
             UI.heading("Syncing"),
             auto,
@@ -953,21 +953,21 @@ private final class NotesPane: NSViewController {
         _ = view
         folderNote.stringValue = "\(Storage.notes.path): one note per meeting, with its summary, decisions, action items and transcript. Open it in Obsidian as a vault. Ollo never deletes it."
         showSync()
-        Task { await showGitHub() }
+        Task { await showRepo() }
     }
 
-    private func showGitHub() async {
+    private func showRepo() async {
         let remote = await VaultGit.remote()
         if let remote {
-            githubNote.stringValue = "Syncs with \(remote)"
+            repoNote.stringValue = "Syncs with \(remote)"
                 + (VaultGit.isHTTPS(remote) ? ", over https with an access token kept in this Mac's Keychain for this repo only" : ", with your SSH key")
                 + ". Every sync commits your notes, brings in what others pushed, and pushes."
-            githubButtons.setViews([ClosureButton(title: "Check") { [weak self] in self?.run("Checking…") { await VaultGit.check() } },
+            repoButtons.setViews([ClosureButton(title: "Check") { [weak self] in self?.run("Checking…") { await VaultGit.check() } },
                                     ClosureButton(title: "Change…") { [weak self] in self?.askForRepo(current: remote) },
                                     ClosureButton(title: "Disconnect") { [weak self] in self?.disconnect() }], in: .leading)
         } else {
-            githubNote.stringValue = "Not connected: your notes stay on this Mac. Connect a private git repo (GitHub, Gitea…) to keep them backed up and on your other Macs."
-            githubButtons.setViews([ClosureButton(title: "Connect a Repo…") { [weak self] in self?.askForRepo(current: nil) }], in: .leading)
+            repoNote.stringValue = "Not connected: your notes stay on this Mac. Connect a private git repo (GitHub, Gitea…) to keep them backed up and on your other Macs."
+            repoButtons.setViews([ClosureButton(title: "Connect a Repo…") { [weak self] in self?.askForRepo(current: nil) }], in: .leading)
         }
     }
 
@@ -1047,12 +1047,12 @@ private final class NotesPane: NSViewController {
     private func run(_ doing: String, _ step: @escaping () async -> VaultGit.Result) {
         guard !working else { return }
         working = true
-        githubResult.stringValue = doing
+        repoResult.stringValue = doing
         Task {
             let result = await step()
             working = false
-            githubResult.stringValue = result.ok ? "Done: the repo answered." : Self.explain(result.output)
-            await showGitHub()
+            repoResult.stringValue = result.ok ? "Done: the repo answered." : Self.explain(result.output)
+            await showRepo()
             if result.ok { onSyncNow?() }
         }
     }

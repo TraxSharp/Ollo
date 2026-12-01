@@ -165,10 +165,10 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         return String(data: try! JSONEncoder().encode(["mic": mic, "call": call]), encoding: .utf8)!
     }
 
-    /// Tells the page the choices changed in Settings.
+    /// Gives the page the choices changed in Settings (it reads them when Record is pressed).
     func sendRecordingChoice() {
         guard server != nil, !statusShown else { return }
-        web.evaluateJavaScript("window.olloRecording = \(Self.recordingChoice); window.dispatchEvent(new Event('ollo:recording-choice'))")
+        web.evaluateJavaScript("window.olloRecording = \(Self.recordingChoice)")
     }
 
     /// Checks a user key read from 1Password before it is handed to anything.

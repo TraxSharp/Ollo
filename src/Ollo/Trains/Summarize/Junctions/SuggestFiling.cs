@@ -13,7 +13,7 @@ namespace Ollo.Trains.Summarize.Junctions;
 /// For a meeting filed under no project: asks <see cref="FitProjectTrain"/> about each active project that has summarized
 /// meetings, and keeps the most likely one as a suggestion. The page offers it with the summarizer's title; you file it.
 /// </summary>
-public class SuggestFiling(ITrainBus bus, MeetingCatalog catalog, MeetingPaths paths, ILogger<SuggestFiling> log) : EffectJunction<Review, Unit>
+public class SuggestFiling(ITrainBus bus, MeetingCatalog catalog, ILogger<SuggestFiling> log) : EffectJunction<Review, Unit>
 {
     private const int Projects = 12;
     private const int MeetingsEach = 5;
