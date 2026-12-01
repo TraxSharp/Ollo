@@ -45,7 +45,7 @@ check() { # $1: description, then a command
     local what=$1; shift
     if "$@"; then echo "  ok    $what"; pass=$((pass + 1)); else echo "  FAIL  $what"; fail=$((fail + 1)); fi
 }
-state_of() { # $1: sha256 → the Meeting's state, read by announcing it again (the only read)
+state_of() { # $1: sha256 → the Meeting's state, read by announcing it again (Trax has no host read of it yet)
     jq -n --arg q "mutation { dispatch { announceMeeting(input: { fileName: \"x.wav\", sizeBytes: 1, sha256: \"$1\" }) { output { state problem } } } }" '{query: $q}' |
         curl -fsS "$OLLO_URL" -H "X-Api-Key: $SYNC_KEY" -H 'Content-Type: application/json' --data-binary @- |
         jq -r .data.dispatch.announceMeeting.output.state
