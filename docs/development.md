@@ -38,7 +38,8 @@ base image digest, tool version or model builds it again on the next run, and th
 container, so several runs can share the machine.
 
 `sync-test.sh`, `live-check.sh` and `record-check.sh` need a real meeting recording: a 16 kHz mono WAV of at least six
-minutes, at `IS1009c.wav` in the `ollo_ami` volume. These checks used meeting IS1009c from the
+minutes, at `IS1009c.wav` in the `ollo_ami` volume. Without it they print "skipped" and pass, so
+`bash ops/test/run.sh` on a fresh clone runs the NUnit suite and skips the sync test. These checks used meeting IS1009c from the
 [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/) (CC BY 4.0). Any recording of people talking works:
 
 ```bash

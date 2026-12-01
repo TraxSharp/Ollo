@@ -5,6 +5,8 @@
 # right for 25–55 s ("the call"), then startRecording → PUT /recordings/<sha> → recordingUploaded → transcript.
 set -euo pipefail
 source /etc/profile.d/proxy.sh
+A=${OLLO_RECORDING:-/opt/stt/ami/IS1009c.wav} # a real meeting recording: the ollo_ami volume (docs/development.md)
+[ -f "$A" ] || { echo "skipped: no recording at $A (docs/development.md says how to add one)"; exit 0; }
 T=$(mktemp -d /tmp/record-e2e.XXXXXX); DATA=$T/data PORT=5401
 mkdir -p "$DATA/intake"
 KEY=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40)
@@ -14,9 +16,8 @@ Ollo__DataRoot=$DATA Ollo__Keys__User=$KEY ASPNETCORE_URLS=$URL ASPNETCORE_ENVIR
 HOST=$!; trap 'kill $HOST 2>/dev/null; wait $HOST 2>/dev/null' EXIT
 for _ in $(seq 60); do curl -fs "$URL/trax/health" >/dev/null && break; sleep 1; done
 
-A=/opt/stt/ami/IS1009c.wav
-ffmpeg -v error -y -ss 60 -t 25 -i $A -af "apad=whole_dur=55" -ac 1 -ar 48000 "$T/left.wav"
-ffmpeg -v error -y -ss 600 -t 30 -i $A -af "adelay=25000,apad=whole_dur=55" -ac 1 -ar 48000 "$T/right.wav"
+ffmpeg -v error -y -ss 60 -t 25 -i "$A" -af "apad=whole_dur=55" -ac 1 -ar 48000 "$T/left.wav"
+ffmpeg -v error -y -ss 600 -t 30 -i "$A" -af "adelay=25000,apad=whole_dur=55" -ac 1 -ar 48000 "$T/right.wav"
 ffmpeg -v error -y -i "$T/left.wav" -i "$T/right.wav" -filter_complex "[0][1]join=inputs=2:channel_layout=stereo[a]" -map "[a]" -c:a libopus -b:a 128k "$T/rec.ogg"
 SHA=$(sha256sum "$T/rec.ogg" | cut -d' ' -f1); SIZE=$(stat -c %s "$T/rec.ogg")
 

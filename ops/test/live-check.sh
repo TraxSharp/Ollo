@@ -4,6 +4,8 @@
 # (left: AMI speech 0–20 s; right: other AMI speech 20–40 s), endLive, then the lines with when each arrived.
 set -euo pipefail
 source /etc/profile.d/proxy.sh
+A=${OLLO_RECORDING:-/opt/stt/ami/IS1009c.wav} # a real meeting recording: the ollo_ami volume (docs/development.md)
+[ -f "$A" ] || { echo "skipped: no recording at $A (docs/development.md says how to add one)"; exit 0; }
 T=$(mktemp -d /tmp/live-e2e.XXXXXX); PORT=5401; URL=http://127.0.0.1:$PORT
 KEY=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40)
 dotnet build ~/Ollo/src/Ollo -c Release -nologo -v q >/dev/null
@@ -11,9 +13,8 @@ Ollo__DataRoot=$T/data Ollo__Keys__User=$KEY ASPNETCORE_URLS=$URL ASPNETCORE_ENV
     dotnet ~/Ollo/src/Ollo/bin/Release/net10.0/Ollo.dll >"$T/host.log" 2>&1 &
 HOST=$!; trap 'kill $HOST 2>/dev/null; wait $HOST 2>/dev/null' EXIT
 for _ in $(seq 60); do curl -fs "$URL/trax/health" >/dev/null && break; sleep 1; done
-A=/opt/stt/ami/IS1009c.wav
-ffmpeg -v error -ss 60 -t 20 -i $A -af apad=whole_dur=40 -ac 1 -ar 16000 -f s16le "$T/l.raw"
-ffmpeg -v error -ss 600 -t 20 -i $A -af adelay=20000,apad=whole_dur=40 -ac 1 -ar 16000 -f s16le "$T/r.raw"
+ffmpeg -v error -ss 60 -t 20 -i "$A" -af apad=whole_dur=40 -ac 1 -ar 16000 -f s16le "$T/l.raw"
+ffmpeg -v error -ss 600 -t 20 -i "$A" -af adelay=20000,apad=whole_dur=40 -ac 1 -ar 16000 -f s16le "$T/r.raw"
 ID=$(cat /proc/sys/kernel/random/uuid)
 gql() { jq -n --arg q "$1" '{query:$q}' | curl -fsS "$URL/trax/graphql" -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' --data-binary @-; }
 echo "start: $(gql "mutation { dispatch { startLive(input: { id: \"$ID\" }) { output { state problem } } } }" | jq -c .data.dispatch.startLive.output)"

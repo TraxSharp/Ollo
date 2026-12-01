@@ -14,7 +14,8 @@
 # (ops/test/workbench-tag.sh), so a change to a base image, a pin or a model builds it again; older ones are removed.
 # The repository is copied in (never mounted), so nothing the tests do can touch your checkout except what --out names.
 # The container's one way out is the proxy's build allowlist.
-# The recording, live and sync checks also need AMI meeting audio in the ollo_ami volume (docs/development.md).
+# The recording, live and sync checks also need AMI meeting audio in the ollo_ami volume (docs/development.md);
+# without it they say so and are skipped.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 cd "$(dirname "$0")/../.."

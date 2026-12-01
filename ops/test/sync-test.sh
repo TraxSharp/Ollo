@@ -7,6 +7,8 @@
 # ---------------------------------------------------------------------------
 set -euo pipefail
 source /etc/profile.d/proxy.sh
+A=${OLLO_RECORDING:-/opt/stt/ami/IS1009c.wav} # a real meeting recording: the ollo_ami volume (docs/development.md)
+[ -f "$A" ] || { echo "skipped: no recording at $A (docs/development.md says how to add one)"; exit 0; }
 ROOT=~/Ollo
 T=$(mktemp -d /tmp/sync-test.XXXXXX)
 DATA=$T/data PORT=5401
@@ -53,8 +55,8 @@ state_of() { # $1: sha256 → the Meeting's state, read by announcing it again (
         jq -r .data.dispatch.announceMeeting.output.state
 }
 
-ffmpeg -v error -y -i /opt/stt/ami/IS1009c.wav -t 90 "$T/clip.wav"
-ffmpeg -v error -y -ss 300 -i /opt/stt/ami/IS1009c.wav -t 20 "$T/other.wav"
+ffmpeg -v error -y -i "$A" -t 90 "$T/clip.wav"
+ffmpeg -v error -y -ss 300 -i "$A" -t 20 "$T/other.wav"
 SHA=$(sha256sum "$T/clip.wav" | cut -d' ' -f1)
 OTHER=$(sha256sum "$T/other.wav" | cut -d' ' -f1)
 
