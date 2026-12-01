@@ -5,6 +5,12 @@ public sealed class OlloOptions
 {
     public const string Section = "Ollo";
 
+    /// <summary>
+    /// The names the app answers to (the Host header), separated by <c>;</c>: on a Mac, the loopback names. A server or
+    /// a proxy that reaches it by another name adds that name. <c>*</c> answers to any.
+    /// </summary>
+    public string AllowedHosts { get; set; } = "localhost;127.0.0.1;[::1]";
+
     /// <summary>Holds <c>intake/</c>, <c>work/</c>, <c>transcripts/</c> and the SQLite database.</summary>
     public string DataRoot { get; set; } = "data";
 

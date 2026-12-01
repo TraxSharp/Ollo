@@ -60,6 +60,53 @@ public class HostTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
     }
 
+    [TestCase("http://localhost/", HttpStatusCode.OK)]
+    [TestCase("http://127.0.0.1:5400/", HttpStatusCode.OK)]
+    [TestCase("http://[::1]:5400/", HttpStatusCode.OK)]
+    [TestCase("http://rebound.example/", HttpStatusCode.BadRequest)]
+    public async Task OnlyTheAllowedHostNames_AreAnswered_HealthChecksToo(string address, HttpStatusCode expected)
+    {
+        using var client = App.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri(address) });
+
+        using var response = await client.GetAsync(new Uri("/trax/health", UriKind.Relative)).ConfigureAwait(false);
+
+        Assert.That(response.StatusCode, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task AllowedHostsStar_AnswersAnyName_AndASetListReplacesTheLoopbackNames()
+    {
+        await using var any = App.WithWebHostBuilder(host => host.UseSetting("Ollo:AllowedHosts", "*"));
+        await using var named = App.WithWebHostBuilder(host => host.UseSetting("Ollo:AllowedHosts", "ollo.example.ts.net; localhost"));
+
+        Assert.That(await HealthAt(any, "http://rebound.example/").ConfigureAwait(false), Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(await HealthAt(named, "https://ollo.example.ts.net/").ConfigureAwait(false), Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(await HealthAt(named, "http://127.0.0.1:5400/").ConfigureAwait(false), Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [Test]
+    public async Task ThePage_RunsOnlyItsOwnScripts_AndNeitherItNorTheConsoleIsFramed()
+    {
+        using var client = App.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        using var page = await client.GetAsync(new Uri("/", UriKind.Relative)).ConfigureAwait(false);
+        using var console = await client.GetAsync(new Uri("/trax/dashboard/", UriKind.Relative)).ConfigureAwait(false);
+
+        var policy = string.Join(", ", page.Headers.GetValues("Content-Security-Policy"));
+        Assert.That(policy, Does.StartWith("default-src 'none';").And.Contain("frame-ancestors 'none'").And.Contain("script-src 'self' blob:;"));
+        Assert.That(page.Headers.GetValues("X-Frame-Options"), Is.EqualTo(new[] { "DENY" }));
+        Assert.That(console.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(console.Headers.GetValues("Content-Security-Policy").Count(), Is.EqualTo(1), "the console keeps its own policy");
+        Assert.That(console.Headers.GetValues("X-Frame-Options"), Is.EqualTo(new[] { "DENY" }));
+    }
+
+    private static async Task<HttpStatusCode> HealthAt(WebApplicationFactory<Program> app, string address)
+    {
+        using var client = app.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri(address) });
+        using var response = await client.GetAsync(new Uri("/trax/health", UriKind.Relative)).ConfigureAwait(false);
+        return response.StatusCode;
+    }
+
     [Test]
     public async Task AnnounceThenArrived_TranscribesTheMeeting()
     {

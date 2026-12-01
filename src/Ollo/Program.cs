@@ -15,6 +15,7 @@
 //   Ollo:DecisionModel      optional: a decision model on that server (/systemone), such as nimble-9b-v3
 //   Ollo:EmbeddingModel     optional: an embedding model on that server (/embeddings), such as qwen3-embedding-0.6b
 //   Ollo:TimeZone           the Mac's time zone, for the Obsidian notes (set by ops/mac/install.sh)
+//   Ollo:AllowedHosts       the Host names it answers to, ;-separated (default localhost;127.0.0.1;[::1]; * for any)
 //   ConnectionStrings:Trax      optional; defaults to SQLite at <DataRoot>/meetings.db
 //
 //   http://127.0.0.1:5400/trax/graphql     send X-Api-Key with every operation
@@ -81,6 +82,7 @@ if (!string.IsNullOrEmpty(syncKey) || !string.IsNullOrEmpty(userKey))
     });
 builder.Services.AddAuthentication();
 builder.Services.AddAuthorization();
+builder.Services.AddHostAndFraming(options.AllowedHosts);
 
 // -- Trax ------------------------------------------------------------------------
 // SQLite: one host, one file. It holds the runs, the work queue and every Meeting's snapshot.
@@ -164,6 +166,8 @@ builder.Services.AddHealthChecks().AddTraxHealthCheck();
 
 var app = builder.Build();
 
+// Only the names in Ollo:AllowedHosts, and no page of the app in a frame (Auth/HostAndFraming.cs).
+app.UseHostAndFraming();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseTraxGraphQL();
