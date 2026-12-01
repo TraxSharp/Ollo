@@ -2,7 +2,7 @@
 # Ollo on a Mac with Docker Desktop. Two ways to use it:
 #
 #   Docker only (profile "local"): everything on this Mac. `bash ops/docker/local.sh` builds and starts it; the page
-#   is http://127.0.0.1:5400/. No Tailscale, no 1Password, nothing installed on the Mac but Docker.
+#   is http://127.0.0.1:5400/. No Tailscale, no password manager, nothing installed on the Mac but Docker.
 #     app       the app. Its network is internal: the one way out is the proxy, which lets it reach a model server on
 #               the Mac (LM Studio :1234 or Ollama :11434) and nothing else. Data in `ollo_data`.
 #     ingress   forwards the Mac's 127.0.0.1:5400 to the app (an internal network cannot publish a port itself).

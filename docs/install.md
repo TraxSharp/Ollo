@@ -62,8 +62,9 @@ the server setup provides. Check the license of the model you pick: Bespoke-Nimb
 
 ## 3. BlackHole, to record the other side of the call
 
-Without it only your microphone is recorded. `local.sh` checks for it at the end and offers to install it with
-Homebrew. Setting it up takes a few minutes: [recording-calls.md](recording-calls.md).
+Without it only your microphone is recorded. `local.sh` checks for it at the end, and when it's missing prints the
+commands to install it yourself; it never installs anything. Setting it up takes a few minutes:
+[recording-calls.md](recording-calls.md).
 
 ## Settings
 

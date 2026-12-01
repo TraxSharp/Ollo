@@ -3,7 +3,7 @@
 # Writes ~podstacks/Ollo/deploy/secrets.yaml (mode 600): two Kubernetes Secrets. Runs as podstacks; every key
 # comes in on stdin, one per line (ops/server/keys.sh), never in argv:
 #   ollo-keys  the app's keys, mounted read-only into the app as files under /keys:
-#                    line 1 Ollo__Keys__Sync, line 2 Ollo__Keys__User   (from 1Password on the Mac)
+#                    line 1 Ollo__Keys__Sync, line 2 Ollo__Keys__User   (from where you keep them, by way of your Mac)
 #                    line 4 Ollo__ModelApiKey   (optional: the model server's API key, which your account's side
 #                                                    of the ssh command appends from OLLO_LLM_KEY_FILE, since
 #                                                    podstacks cannot read your files)

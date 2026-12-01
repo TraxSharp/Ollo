@@ -64,7 +64,8 @@ The first run builds everything from source, which takes 10 to 15 minutes, then 
 
 For summaries, start [LM Studio](https://lmstudio.ai) or [Ollama](https://ollama.com) with a model before running
 the script; it finds them on their usual ports. To record the other side of a call, install BlackHole: the script
-offers to at the end, and [docs/recording-calls.md](docs/recording-calls.md) has the few minutes of setup.
+checks for it at the end and prints the commands to run, and [docs/recording-calls.md](docs/recording-calls.md) has
+the few minutes of setup.
 
 ## Docs
 

@@ -1,7 +1,7 @@
 // The user key. In a browser it is kept in this browser's storage for the server's origin. Storage can be unavailable
 // (private window, blocked site data), so every access is guarded and the page then just asks again.
 // In the Mac app (mac/), the app hands over the key it keeps for this Mac (made fresh, from the macOS Keychain, from
-// 1Password, or typed into its Settings → General) as window.olloApp before this page runs; it is never stored here,
+// a command such as a password manager's, or typed when it asks) as window.olloApp before this page runs; it is never stored here,
 // since the app already keeps it.
 const STORAGE = "ollo.userKey";
 

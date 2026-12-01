@@ -7,7 +7,7 @@ namespace Ollo.Intake;
 /// The Mac's sync job, reaching the app over HTTPS (the tailnet) instead of copying files into a container:
 /// <list type="bullet">
 /// <item><c>GET /sync/state</c>, no key: the notes outbox's version, the last Sync now request's id, and whether
-/// auto-sync is on. Nothing in it is private, and it lets an idle run decide without asking 1Password for the key.</item>
+/// auto-sync is on. Nothing in it is private, and it lets an idle run decide without reading the key.</item>
 /// <item><c>GET /notes/{sha256}</c>, sync key: the note the app offers for that meeting.</item>
 /// <item><c>PUT /notes-in/{sha256}</c>, sync key: a note you edited in Obsidian, for <c>noteEdited</c> to read.</item>
 /// </list>

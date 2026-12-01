@@ -26,7 +26,8 @@ mode is the exception: it runs the same server on your Mac, without a container
 ```
 
 **With a server** ([server.md](server.md)): the same app runs in a rootless Podman pod on a Linux machine, reached
-over Tailscale with HTTPS. The Mac keeps the browser page, a launchd sync job and the keys in 1Password.
+over Tailscale with HTTPS. The Mac keeps the browser page and the sync job, and you keep the keys where you like: the
+Keychain, or a password manager the sync job reads with a command.
 
 In both setups:
 - **The app's network is closed:** its only route is to the model server.

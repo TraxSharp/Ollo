@@ -71,9 +71,14 @@ logs them.
 - **Docker-only:** `ops/docker/local.sh` makes the keys inside a throwaway container with no network. It writes them
   straight into their volumes, readable only by the user that needs each one, and prints the user key once.
   `--rotate-keys` replaces both.
-- **Server:** you keep the keys, in 1Password or wherever you like. `ops/server/keys.sh` reads them with `op read`, or
-  asks for them at hidden prompts, and sends them over ssh's standard input to a file only the stack user can read.
-  No key is ever a command-line argument.
+- **Server:** you keep the keys wherever you like, such as a password manager or the macOS Keychain.
+  `ops/server/keys.sh` gets each from a command that prints it (`OLLO_SYNC_KEY_COMMAND`, `OLLO_USER_KEY_COMMAND`:
+  for example `op read …`, `bw get password …`, `pass show …` or `security find-generic-password … -w`), or asks for it
+  at a hidden prompt, and sends them over ssh's standard input to a file only the stack user can read. It shows a
+  command's error output if it fails, never what it printed. No key is ever a command-line argument.
+- **The sync job without the Mac app:** it reads the sync key from a command (`OLLO_SYNC_KEY_COMMAND`), run only on
+  a run that has something to send, or from a file (`OLLO_SYNC_KEY_FILE`). It never logs the key or anything else
+  the command printed.
 
 When the Mac app opens the page in your browser (**Open in Browser**), it never puts the user key in the address.
 It asks the server for a one-time code (`POST /key-handoff`, with the user key) and opens `<server>/#handoff=<code>`.
@@ -120,14 +125,18 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   signature matches the EdDSA public key inside the app ([docs/releasing.md](docs/releasing.md)). This and the first
   start's downloads are the app's only calls out, besides the model server you choose.
 - **Where the keys can be kept** (Settings → General → *Keep them in*):
-  - **Nowhere, new keys each time** (the default for this mode): two random keys per launch, in memory only.
-  - **This Mac's Keychain:** generic passwords of service "Ollo" in your login Keychain.
-  - **1Password:** read with `op read` each time Ollo starts, and kept nowhere else.
-  - **Nowhere, ask each time** (for a server): typed when the app opens, kept in memory until it quits.
+  - **This Mac's Keychain** (the default): generic passwords of service "Ollo" in your login Keychain.
+  - **Nowhere:** in memory only. In this mode, two random keys made each launch; with a server, typed when the app
+    opens and kept until it quits.
+  - **A command:** one per key, such as your password manager's (`op read …`, `bw get password …`, `pass show …`,
+    `security find-generic-password … -w`). Ollo runs it with `/bin/sh -c`, no input and a 60-second limit, and the
+    first line it prints is the key. It shows a failing command's error output, never what it printed. Ollo only
+    reads keys this way and never writes them: in this mode it makes the keys once and shows them for you to save.
 
-  Wherever they come from, the server gets both keys on its stdin, and the sync job gets the sync key on its stdin
-  (with 1Password it runs `op read` itself). They are never on a command line, in an environment variable or in a
-  file the app writes.
+  Wherever they come from, the server gets both keys on its stdin, and the sync job gets the sync key on its stdin.
+  With a command, the sync job runs the sync key's command itself, only on a run that has something to send: the
+  command is in its environment, the key never is. Keys are never on a command line, in an environment variable or in
+  a file the app writes.
 - **Where your data and logs live:**
 
   | What | Where |
@@ -142,8 +151,8 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
 - **Wiping it.** In Settings → Storage, choose **Uninstall Ollo…** and tick **Also delete my meetings**. That
   removes the app, its data, speech tools, logs and settings, Ollo's two keys in your Keychain, and the notes
   repo's access token if Ollo saved it (a git login you set up yourself stays). It leaves your notes and any keys
-  in 1Password, so then run `rm -rf ~/Ollo`, delete the two items from 1Password if you used it, and clear the
-  site data for `127.0.0.1` in any browser you opened Ollo in.
+  in your password manager, so then run `rm -rf ~/Ollo`, delete the two keys from your password manager if you kept
+  them there, and clear the site data for `127.0.0.1` in any browser you opened Ollo in.
 
 ## Wiping everything
 

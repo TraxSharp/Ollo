@@ -1,6 +1,6 @@
 #!/bin/bash
 # ---------------------------------------------------------------------------
-# Ollo on this Mac with nothing but Docker Desktop (no Tailscale, no 1Password, no server). Run from anywhere:
+# Ollo on this Mac with nothing but Docker Desktop (no Tailscale, no password manager, no server). Run from anywhere:
 #   bash ops/docker/local.sh              build (the first time, or after an update) and start; prints the page
 #   bash ops/docker/local.sh --no-build   start what was built last
 #   bash ops/docker/local.sh --user-key   print the key the page asks for

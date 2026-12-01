@@ -14,7 +14,7 @@
 //   Ollo:ModelUrl, :Model   the model server for summaries (default http://localhost:1234/v1, qwen3.6-35b-a3b)
 //   Ollo:DecisionModel      optional: a decision model on that server (/systemone), such as nimble-9b-v3
 //   Ollo:EmbeddingModel     optional: an embedding model on that server (/embeddings), such as qwen3-embedding-0.6b
-//   Ollo:TimeZone           the Mac's time zone, for the Obsidian notes (set by ops/mac/install.sh)
+//   Ollo:TimeZone           the time zone for the Obsidian notes' dates and file names
 //   Ollo:AllowedHosts       the Host names it answers to, ;-separated (default localhost;127.0.0.1;[::1]; * for any)
 //   ConnectionStrings:Trax      optional; defaults to SQLite at <DataRoot>/meetings.db
 //
@@ -61,12 +61,12 @@ Directory.CreateDirectory(Path.Combine(options.DataRoot, "intake"));
 // Two keys, two roles. No key in configuration means nobody can call: the host still starts (the tests start
 // it that way), and every operation is refused.
 // In a container the keys are files in their own volume or secret (one per key, named like Ollo__Keys__Sync),
-// mounted read-only at Ollo:KeysDir: ops/docker/local.sh makes them, ops/server/keys.sh sends them from 1Password.
+// mounted read-only at Ollo:KeysDir: ops/docker/local.sh makes them, ops/server/keys.sh sends them from where you keep them.
 var keysDir = builder.Configuration["Ollo:KeysDir"];
 if (!string.IsNullOrEmpty(keysDir))
     builder.Configuration.AddKeyPerFile(keysDir, optional: true, reloadOnChange: false);
 // In the Mac app (mac/), the app starts this host as its child and writes the keys it has (from the Keychain or
-// 1Password, or made fresh) to its stdin, one "Sync=<key>" or "User=<key>" per line, then a blank line: never on the
+// a command, or made fresh) to its stdin, one "Sync=<key>" or "User=<key>" per line, then a blank line: never on the
 // command line, in the environment or in a file, where another process could read them.
 if (builder.Configuration.GetValue<bool>("Ollo:KeysFromStdin"))
     builder.Configuration.AddInMemoryCollection(KeysFromStdin.ReadStdin());
