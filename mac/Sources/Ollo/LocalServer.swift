@@ -180,19 +180,37 @@ final class LocalServer {
     }
 
     /// A server left running by an earlier copy of the app that didn't get to stop it (a crash, a force quit). Only a
-    /// process that is this app's server is stopped.
+    /// process that is this app's server is stopped (isLeftover).
     private func stopLeftover() {
         guard let text = try? String(contentsOf: pidFile, encoding: .utf8), let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
         try? FileManager.default.removeItem(at: pidFile)
+        guard kill(pid, 0) == 0 else { return }
         var buffer = [UInt8](repeating: 0, count: Int(MAXPATHLEN) * 4)
         let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
-        guard length > 0 else { return }
-        let running = String(decoding: buffer.prefix(Int(length)), as: UTF8.self)
-        let ours = Paths.server.appendingPathComponent("Ollo")
-        guard running == ours.path || running == ours.resolvingSymlinksInPath().path else { return }
+        let path = length > 0 ? String(decoding: buffer.prefix(Int(length)), as: UTF8.self) : nil
+        var name = [CChar](repeating: 0, count: 64)
+        let named = proc_name(pid, &name, UInt32(name.count)) > 0
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return }
+        let parent = pid_t(info.pbi_ppid)
+        guard Self.isLeftover(pid: pid, path: path, name: named ? String(decoding: name.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self) : nil, parent: parent,
+                              ours: Paths.server, me: getpid()) else { return }
         kill(pid, SIGTERM)
         for _ in 0..<40 where kill(pid, 0) == 0 { usleep(200_000) }
         if kill(pid, 0) == 0 { kill(pid, SIGKILL) }
+    }
+
+    /// Whether the process our pid file names is a server of ours: this copy's server, or, once its app has quit
+    /// (the process belongs to launchd), the server of an earlier copy that an update or a reinstall replaced, whose
+    /// executable now sits in the Trash or a temporary folder, or is gone. Never this app itself.
+    nonisolated static func isLeftover(pid: pid_t, path: String?, name: String?, parent: pid_t, ours: URL, me: pid_t) -> Bool {
+        guard pid != me, pid > 1 else { return false }
+        let executable = ours.appendingPathComponent("Ollo")
+        if let path, path == executable.path || path == executable.resolvingSymlinksInPath().path { return true }
+        guard parent == 1 else { return false }
+        if let path { return path.hasSuffix(".app/Contents/Resources/server/Ollo") }
+        return name == "Ollo"
     }
 
     /// Whether nothing is listening on the port. Bound with SO_REUSEADDR, as the server binds it: connections the old

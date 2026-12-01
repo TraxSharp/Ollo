@@ -88,3 +88,34 @@ import Testing
         #expect(!s.isRunning)
     }
 }
+
+/// Which process a pid file names is ours to stop: this app's server, or one an earlier copy left running after an
+/// update replaced the app (its executable moved to the Trash or deleted).
+@Suite struct LeftoverServerTests {
+    let ours = URL(fileURLWithPath: "/Applications/Ollo.app/Contents/Resources/server", isDirectory: true)
+
+    func leftover(path: String?, name: String? = "Ollo", parent: pid_t = 1, pid: pid_t = 4242) -> Bool {
+        LocalServer.isLeftover(pid: pid, path: path, name: name, parent: parent, ours: ours, me: 77)
+    }
+
+    @Test func thisAppsServer() {
+        #expect(leftover(path: "/Applications/Ollo.app/Contents/Resources/server/Ollo", parent: 300))
+    }
+
+    @Test func aServerFromACopyThatWasReplaced() {
+        #expect(leftover(path: "/Users/someone/.Trash/Ollo.app/Contents/Resources/server/Ollo"))
+        #expect(leftover(path: "/private/var/folders/x/T/Ollo.app/Contents/Resources/server/Ollo"))
+        #expect(leftover(path: nil)) // its executable is gone
+    }
+
+    @Test func notAnythingElse() {
+        #expect(!leftover(path: "/usr/bin/python3"))
+        #expect(!leftover(path: nil, name: "python3"))
+        #expect(!leftover(path: "/Applications/Ollo.app/Contents/MacOS/Ollo"))
+        // Another copy's server that is still owned by that copy is left alone.
+        #expect(!leftover(path: "/Users/someone/Desktop/Ollo.app/Contents/Resources/server/Ollo", parent: 300))
+        #expect(!leftover(path: nil, parent: 300))
+        // Never this app itself (its pid reused).
+        #expect(!leftover(path: "/Applications/Ollo.app/Contents/Resources/server/Ollo", pid: 77))
+    }
+}
