@@ -1,0 +1,218 @@
+# A release, from a version tag (v1.2.3): the Mac app as a disk image, and the appcast its updater reads, on a GitHub
+# release. docs/releasing.md says how to cut one and which secrets it uses. Each action is pinned by its full commit
+# SHA, and each runner by its image version. Only the last job, which runs no project code, may write to the repo.
+#   server   (Linux) the Mac app's server, built in Docker through the egress proxy (GitHub's macOS runners have no
+#            Docker)
+#   app      (macOS) the app and its disk image; with the secrets for them, signed with a Developer ID, notarized and
+#            stapled, and signed for Sparkle with an appcast
+#   publish  the GitHub release, with the notes from CHANGELOG.md
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  server:
+    name: The app's server (in Docker)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: bash mac/build-server.sh
+      # Packed first: an artifact keeps no file modes, and the server's executable must stay executable.
+      - name: Pack
+        run: tar -C mac/build -cf server.tar server
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server
+          path: server.tar
+          retention-days: 7
+          if-no-files-found: error
+
+  app:
+    name: The app and its disk image
+    needs: server
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      SPARKLE: "2.10.1" # the same version as mac/Package.swift
+      SPARKLE_SHA256: 1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27
+      REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+      # Whether each optional secret exists, so a step can depend on it without seeing it.
+      HAS_DEVELOPER_ID: ${{ secrets.MAC_SIGN_IDENTITY != '' && secrets.MAC_CERT_P12 != '' }}
+      HAS_NOTARY: ${{ secrets.NOTARY_KEY != '' && secrets.NOTARY_KEY_ID != '' && secrets.NOTARY_ISSUER != '' }}
+      HAS_SPARKLE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the version from the tag
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+          BUILD: ${{ github.run_number }}
+        run: |
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::the tag must look like v1.2.3, not $TAG"; exit 1; }
+          echo "version=${TAG#v}" >>"$GITHUB_OUTPUT"
+          echo "build=$BUILD" >>"$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server
+      - name: Unpack the server
+        run: mkdir -p mac/build && tar -C mac/build -xf server.tar && rm server.tar && test -x mac/build/server/Ollo
+
+      - name: Import the Developer ID certificate
+        if: env.HAS_DEVELOPER_ID == 'true'
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -base64 24)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$MAC_CERT_P12" | base64 --decode >"$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign >/dev/null
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+
+      - name: Build the app
+        env:
+          MAC_SIGN_IDENTITY: ${{ secrets.MAC_SIGN_IDENTITY || '-' }}
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ steps.version.outputs.build }}
+        run: bash mac/build.sh --release --version "$VERSION" --build "$BUILD"
+      - name: Check the app's signature
+        run: codesign --verify --deep --strict --verbose=2 mac/build/Ollo.app
+      - name: Make the disk image
+        env:
+          MAC_SIGN_IDENTITY: ${{ secrets.MAC_SIGN_IDENTITY || '-' }}
+        run: bash mac/make-dmg.sh
+
+      # With a Developer ID and an App Store Connect API key: notarize, staple, and check what Gatekeeper will say.
+      - name: Notarize and staple
+        if: env.HAS_DEVELOPER_ID == 'true' && env.HAS_NOTARY == 'true'
+        env:
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          dmg="mac/build/Ollo-$VERSION.dmg"
+          key="$RUNNER_TEMP/notary.p8"
+          (umask 077; printf '%s\n' "$NOTARY_KEY" >"$key")
+          trap 'rm -f "$key"' EXIT
+          auth=(--key "$key" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER")
+          xcrun notarytool submit "$dmg" "${auth[@]}" --wait --output-format json >"$RUNNER_TEMP/notary.json"
+          id=$(plutil -extract id raw "$RUNNER_TEMP/notary.json")
+          status=$(plutil -extract status raw "$RUNNER_TEMP/notary.json")
+          # The log lists warnings even for an accepted submission (the server in Contents/Resources, for one).
+          xcrun notarytool log "$id" "${auth[@]}"
+          [ "$status" = Accepted ] || { echo "::error::notarization: $status"; exit 1; }
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+          spctl -a -vvv -t open --context context:primary-signature "$dmg"
+          spctl -a -vvv -t exec mac/build/Ollo.app
+
+      - name: Sign for Sparkle and write the appcast
+        if: env.HAS_SPARKLE_KEY == 'true'
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ steps.version.outputs.build }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          tools="$RUNNER_TEMP/sparkle"
+          mkdir -p "$tools"
+          curl -fsSL --retry 3 -o "$tools/sparkle.tar.xz" \
+            "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE/Sparkle-$SPARKLE.tar.xz"
+          echo "$SPARKLE_SHA256  $tools/sparkle.tar.xz" | shasum -a 256 -c --quiet
+          tar -xJf "$tools/sparkle.tar.xz" -C "$tools" ./bin/sign_update
+          dmg="mac/build/Ollo-$VERSION.dmg"
+          signature=$(printf '%s' "$SPARKLE_PRIVATE_KEY" | "$tools/bin/sign_update" --ed-key-file - -p "$dmg")
+          [[ $signature =~ ^[A-Za-z0-9+/=]+$ ]] || { echo "::error::sign_update gave no signature"; exit 1; }
+          cat >mac/build/appcast.xml <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+            <channel>
+              <title>Ollo</title>
+              <link>$REPO_URL</link>
+              <item>
+                <title>Ollo $VERSION</title>
+                <pubDate>$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')</pubDate>
+                <sparkle:version>$BUILD</sparkle:version>
+                <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
+                <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+                <sparkle:releaseNotesLink>$REPO_URL/releases/tag/$TAG</sparkle:releaseNotesLink>
+                <enclosure url="$REPO_URL/releases/download/$TAG/Ollo-$VERSION.dmg" length="$(stat -f %z "$dmg")"
+                  type="application/octet-stream" sparkle:edSignature="$signature"/>
+              </item>
+            </channel>
+          </rss>
+          XML
+          xmllint --noout mac/build/appcast.xml
+
+      - name: Write the release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md >mac/build/notes.md
+          [ -s mac/build/notes.md ] || { echo "::error::CHANGELOG.md has no section for $VERSION"; exit 1; }
+          if [ "$HAS_DEVELOPER_ID" != true ] || [ "$HAS_NOTARY" != true ]; then
+            cat >>mac/build/notes.md <<'MD'
+
+          ### Opening it the first time
+
+          This build isn't signed with an Apple Developer ID yet, so macOS stops it once. On macOS 14, Control-click
+          Ollo in Applications and choose **Open**. On macOS 15 and later, open it, close the warning, then click
+          **Open Anyway** in System Settings → Privacy & Security. Updates after that come through the app.
+          MD
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            mac/build/Ollo-${{ steps.version.outputs.version }}.dmg
+            mac/build/appcast.xml
+            mac/build/notes.md
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    name: The GitHub release
+    needs: app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          files=(release/*.dmg)
+          [ -f release/appcast.xml ] && files+=(release/appcast.xml)
+          gh release create "$TAG" "${files[@]}" --verify-tag --title "Ollo ${TAG#v}" --notes-file release/notes.md
