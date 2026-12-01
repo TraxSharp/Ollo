@@ -4,8 +4,10 @@
 
 Local notetakers exist, but the ones looked at were unsandboxed, updated themselves from one maintainer's GitHub,
 and had product analytics turned on by default. Recording and summarizing a conversation needs none of that. Ollo
-is built so that every component can be read, and so that nothing it runs can reach anything it doesn't need. No
-project code runs on your Mac itself; it all runs in containers.
+is built so that every component can be read, and so that nothing it runs can reach anything it doesn't need. In
+the two setups below, no project code runs on your Mac itself; it all runs in containers. The Mac app's "This Mac"
+mode is the exception: it runs the same server on your Mac, without a container
+([SECURITY.md](../SECURITY.md#this-mac-the-mac-app)).
 
 ## The two setups
 

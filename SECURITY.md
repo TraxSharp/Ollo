@@ -6,10 +6,13 @@ the setup protects against.
 ## Reporting a vulnerability
 
 Please report it privately, through GitHub's **Report a vulnerability** button on this repository's Security tab,
-not in a public issue. Include what you found, how to reproduce it, and which setup it affects (Docker-only or
-server).
+not in a public issue. Include what you found, how to reproduce it, and which setup it affects (Docker-only,
+server, or the Mac app's "This Mac").
 
 ## What it protects against
+
+This section is about the Docker-only and server setups. The Mac app's "This Mac" mode protects less, and
+[its own section](#this-mac-the-mac-app) says how.
 
 - **Your recordings leaving your machine.** The app has no route to the internet. In the Docker-only setup its
   network is internal, and its one way out is a proxy that lets it reach a model server on your Mac (ports 1234 and
@@ -53,8 +56,9 @@ There are two keys, each 40 random letters and digits.
   sync job has fetched it, so a stolen sync key reads only the notes still in flight, and a meeting changed later
   becomes readable again until its new note is fetched.
 
-The app reads both from files mounted read-only, never from environment variables. It checks them on every request,
-and never logs them.
+In the Docker-only and server setups the app reads both from files mounted read-only, never from environment
+variables (the Mac app hands them to its server on its stdin instead). It checks them on every request, and never
+logs them.
 
 - **Docker-only:** `ops/docker/local.sh` makes the keys inside a throwaway container with no network. It writes them
   straight into their volumes, readable only by the user that needs each one, and prints the user key once.
@@ -80,6 +84,46 @@ works once, within 60 seconds, so the browser's history keeps nothing that opens
 
 Every GraphQL operation needs a key, and the server checks what that key's role may do. Operations aren't limited to
 a fixed, registered list, so anyone holding the user key can send any query their role allows.
+
+## This Mac (the Mac app)
+
+In this mode the Mac app runs Ollo's server itself, on your Mac, with no container around it.
+
+- **What runs unsandboxed.** The server (the same .NET app as in the image, built in Docker by `mac/build-server.sh`
+  and shipped inside the app), ffmpeg and the sherpa-onnx speech tools, and the sync job (`ops/mac/ollo-sync.sh`)
+  all run as your own user. There is no seccomp profile, no egress proxy and no firewall: they can reach anything
+  your user can, the network included. The server listens on `127.0.0.1` only, and every request still needs a key.
+  The Swift app itself is compiled on your Mac (`mac/build.sh`). Transcripts go only to the model server you choose
+  in Settings → AI Models.
+- **What is downloaded at first start.** About 700 MB of speech tools and models, into
+  `~/Library/Application Support/Ollo/stt`: sherpa-onnx and the models from sherpa-onnx's GitHub releases, and
+  ffmpeg from ffmpeg.martin-riedl.de. Every file is checked against a SHA-256 sum that ships inside the app (the same
+  `ops/docker/models.sha256` the image uses, and `mac/Resources/stt-macos.sha256` for the macOS tools). The folder
+  is put in place only once every file matches; anything that doesn't is deleted, never run.
+- **Where the keys can be kept** (Settings → General → *Keep them in*):
+  - **Nowhere, new keys each time** (the default for this mode): two random keys per launch, in memory only.
+  - **This Mac's Keychain:** generic passwords of service "Ollo" in your login Keychain.
+  - **1Password:** read with `op read` each time Ollo starts, and kept nowhere else.
+  - **Nowhere, ask each time** (for a server): typed when the app opens, kept in memory until it quits.
+
+  Wherever they come from, the server gets both keys on its stdin, and the sync job gets the sync key on its stdin
+  (with 1Password it runs `op read` itself). They are never on a command line, in an environment variable or in a
+  file the app writes.
+- **Where your data and logs live:**
+
+  | What | Where |
+  |---|---|
+  | Meetings: the database, transcripts, summaries, notes waiting to be fetched | `~/Library/Application Support/Ollo/data` |
+  | Speech tools and models | `~/Library/Application Support/Ollo/stt` |
+  | Logs (`server.log`, `sync.log`) | `~/Library/Logs/Ollo` |
+  | Inbox, Obsidian notes, the sync job's state | `~/Ollo` |
+  | Settings | the app's preferences (`net.ollo.app`) |
+
+- **Wiping it.** In Settings → Storage, choose **Uninstall Ollo…** and tick **Also delete my meetings**. That
+  removes the app, its data, speech tools, logs and settings. It leaves your notes and keys, so then run
+  `rm -rf ~/Ollo`, delete the two "Ollo" items from your Keychain
+  (`security delete-generic-password -s Ollo`, twice) or from 1Password, and clear the site data for
+  `127.0.0.1` in any browser you opened Ollo in.
 
 ## Wiping everything
 

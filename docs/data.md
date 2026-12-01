@@ -1,5 +1,7 @@
 # Where your data lives
 
+In the Docker-only setup:
+
 | What | Where | For how long |
 |---|---|---|
 | A recording in progress | Your browser's storage (IndexedDB), in pieces | Until it's uploaded, then deleted |
@@ -23,3 +25,22 @@ rm -rf ~/Ollo
 
 Then clear the site's data for 127.0.0.1:5400 in your browser. To make new keys instead, run
 `bash ops/docker/local.sh --rotate-keys`.
+
+## This Mac (the Mac app)
+
+When the Mac app runs Ollo on this Mac, there is no Docker: the server, the speech tools and the sync job run as
+your own user, with your user's network access. The server listens on `127.0.0.1` only.
+
+| What | Where | For how long |
+|---|---|---|
+| Meetings: the database, transcripts, summaries, search indexes | `~/Library/Application Support/Ollo/data` | Until you delete them |
+| A recording waiting to be transcribed | `intake/` in that folder | Until its transcript is written, then deleted |
+| Speech tools and models (about 700 MB, downloaded at first start and checked against the SHA-256 sums inside the app) | `~/Library/Application Support/Ollo/stt` | Until you uninstall, or *Re-download* in Settings → Storage |
+| Logs (`server.log`, `sync.log`) | `~/Library/Logs/Ollo` | Each is started afresh past 10 MB, keeping one older copy |
+| Inbox, notes | `~/Ollo/inbox`, `~/Ollo/notes` | As above |
+| The two keys | In memory (new each launch), your login Keychain (service "Ollo"), or 1Password: Settings → General → *Keep them in* | Until you change them |
+
+**Deleting everything:** Settings → Storage → **Uninstall Ollo…**, with **Also delete my meetings** ticked, removes
+the app, its data, speech tools, logs and settings. Your notes and keys stay: remove them with `rm -rf ~/Ollo` and
+`security delete-generic-password -s Ollo` (run it twice, once per key), or in 1Password. Then clear the site data
+for `127.0.0.1` in any browser you opened Ollo in. [SECURITY.md](../SECURITY.md#this-mac-the-mac-app) has more.
