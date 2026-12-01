@@ -106,8 +106,10 @@ job; `.github/release/release-workflow.test.mjs` checks the workflow's shape and
 
 ## Secrets
 
-Set in the repository's Settings → Secrets and variables → Actions (or with `gh secret set`). Each step that needs a
-secret runs only when it exists, so a release works with none of them: then it is signed ad hoc and has no appcast.
+Set them as secrets of the `release` environment (Settings → Environments → release → Environment secrets, or
+`gh secret set --env release`), not as repository secrets: only the jobs behind that environment's approval (the
+release and the app) can read them. Each step that needs a secret runs only when it exists, so a release works with
+none of them: then it is signed ad hoc and has no appcast.
 
 | Secret | For | Now or later |
 |---|---|---|
@@ -135,7 +137,7 @@ Make it on your own Mac, never in CI or by an agent:
 4. Hand the private key to GitHub straight from the Keychain, so it is never written to a file:
    ```bash
    security find-generic-password -s https://sparkle-project.org -a ed25519 -w |
-     gh secret set SPARKLE_PRIVATE_KEY --repo TraxSharp/Ollo
+     gh secret set SPARKLE_PRIVATE_KEY --env release --repo TraxSharp/Ollo
    ```
    This is the same text `generate_keys -x <file>` would export, but `-x` only writes to a new file, so it can't be
    piped.

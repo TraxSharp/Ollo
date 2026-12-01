@@ -137,6 +137,9 @@ jobs:
     name: The app and its disk image
     needs: [release, server]
     if: needs.release.outputs.released == 'true'
+    # The signing secrets (Sparkle's key now; a Developer ID later) are the release environment's, not the
+    # repository's, so only a run someone approved can read them.
+    environment: release
     runs-on: macos-15
     timeout-minutes: 90
     permissions:

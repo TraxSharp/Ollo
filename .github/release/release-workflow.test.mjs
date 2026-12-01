@@ -109,7 +109,7 @@ describe('server and app jobs', () => {
   ]) {
     it(`${name} builds the tag with a read-only token, only when something was released`, () => {
       assert.deepEqual(job.permissions, { contents: 'read' });
-      assert.equal(job.environment, undefined);
+      assert.equal(job.environment, name === 'app' ? 'release' : undefined);
       assert.equal(job.if, "needs.release.outputs.released == 'true'");
       const checkout = step(job, 'Checkout the tag');
       assert.equal(checkout.with.ref, 'refs/tags/v${{ needs.release.outputs.version }}');
