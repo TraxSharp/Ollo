@@ -40,10 +40,10 @@
 #   OLLO_SYNC_KEY_STDIN=1      on stdin, once (the Mac app, with the keys in its Keychain or made fresh);
 #   OLLO_SYNC_KEY_FILE=<path>  a file (the Docker-only setup's sync container, from its own volume);
 #   OLLO_SYNC_KEY_COMMAND=<command>  the first line a command prints, e.g. a password manager's:
-#       op read "op://Private/Ollo sync key/password"      1Password
+#       op read "op://<vault>/Ollo sync key/password"      1Password
 #       bw get password "Ollo sync key"                    Bitwarden
 #       pass show ollo/sync-key                            pass
-#       security find-generic-password -s ollo-sync -w     the macOS Keychain
+#       security find-generic-password -s "Ollo sync key" -w   the macOS Keychain
 #     It runs with /bin/sh -c, no stdin, and up to OLLO_SYNC_KEY_TIMEOUT seconds (default 60: an unlock prompt may be
 #     waiting), and only on a run that has something to send (a recording, a note fetched or edited, a vault change
 #     to report, a sync), so an idle run never asks. Its stderr goes to the log; what it prints never does.
