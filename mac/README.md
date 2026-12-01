@@ -91,17 +91,41 @@ recordings and notes don't go to both; switching back to a server turns it on ag
 Ollo has two keys: the user key opens it, the sync key sends recordings and notes. Settings → General → *Keep them
 in* chooses one place, and a failed read says so: it never falls back to another place.
 
-| Where | For | |
+| Where | | |
 |---|---|---|
-| **Nowhere: new keys each time** | This Mac (the default) | Two random keys per launch, in memory only. They only keep other apps and websites from reaching Ollo on 127.0.0.1. Open in Browser signs the browser in with a one-time code from the server, never the key itself. |
-| **This Mac's Keychain** | Either (the default for a server) | Generic passwords "Ollo user key" and "Ollo sync key" in the login Keychain. On this Mac they're made once; for a server, the app asks for the ones its setup printed. |
-| **1Password** | Either | `op read` of the two items you choose in Settings (their secret references), each time Ollo starts, and nothing else: no Keychain, no file, no cache. |
-| **Nowhere: ask each time** | A server | The app asks when it opens and keeps them until it quits. |
+| **This Mac's Keychain** (the default) | Either mode | Generic passwords "Ollo user key" and "Ollo sync key" in the login Keychain. On this Mac they're made once; for a server, the app asks for the ones its setup printed. |
+| **Nowhere** | This Mac | Two random keys each launch, in memory only. They only keep other apps and websites from reaching Ollo on 127.0.0.1. |
+| | A server | The app asks for them when it opens and keeps them until it quits. |
+| **A command** | Either mode | Two commands you set, one per key, such as your password manager's command-line tool. Ollo only reads them: it never writes a key there. |
 
-Wherever they come from, the page gets the user key in memory; the server gets both on its stdin when the app starts
-it; the sync job gets the sync key on its stdin (with 1Password, it reads it itself with `op read`). Never on a command
-line, in an environment or in a file. With a server and 1Password, the sync job is the LaunchAgent; with any other
-source the app runs it, since only the app holds the key.
+A command runs as `/bin/sh -c '<command>'`, with no stdin, `/opt/homebrew/bin` and `/usr/local/bin` added to the
+PATH (an app opened from Finder doesn't get your shell's), and a minute to finish, so a password manager can ask to be
+unlocked. The first line it prints, trimmed, is the key, and it must look like one (32 or more letters and digits).
+A command that fails, takes too long, prints nothing or prints something else shows the end of its stderr, never what
+it printed. *Test*, next to each command in Settings, runs it and says only "OK, a valid key" or what went wrong.
+
+Examples, for the user key (the sync key's are the same with "sync"):
+
+| Password manager | Command |
+|---|---|
+| 1Password | `op read "op://<vault>/Ollo user key/password"` |
+| Bitwarden | `bw get password "Ollo user key"` (`bw` needs an unlocked session, `BW_SESSION`, which an app doesn't have; a wrapper script that unlocks it works) |
+| pass | `pass show ollo/user-key` (gpg asks for its passphrase through pinentry-mac) |
+| macOS Keychain, an item of your own | `security find-generic-password -s "Ollo user key" -w` |
+
+On this Mac, before the commands are set, Ollo makes two new keys and shows them once, with a Copy button each and
+these examples: save them in your password manager, then set the commands. It uses them until it quits.
+
+Wherever they come from, the page gets the user key in memory, and the server gets both on its stdin when the app
+starts it. The sync job gets the sync key on its stdin, or, with commands, the sync key's command
+(`OLLO_SYNC_KEY_COMMAND`), which it runs itself only on a run that has something to send. Never a key on a command
+line, in an environment or in a file. With a server and commands, a LaunchAgent you set up for the sync job
+(`net.traxsharp.ollo.sync`, [docs/server.md](../docs/server.md)) is the job, and the app writes the command into it;
+without one, or with any other source, the app runs the job, since only the app holds the key.
+
+Settings from before these three: keys in 1Password became commands (`op read --no-newline "<the item>"`), and
+"new keys each time" and "ask each time" became *Nowhere*. That happens once, on the first launch of this version,
+with a line in `~/Library/Logs/Ollo/app.log`.
 
 ## Shortcuts and links (Raycast, Alfred, Shortcuts)
 
@@ -128,7 +152,7 @@ source the app runs it, since only the app holds the key.
 Settings (⌘,) has six tabs:
 
 - **General**: where Ollo runs (this Mac or a server) and its port, opening at login, checking for updates on its
-  own, and where the keys are kept (with 1Password, which items hold them).
+  own, and where the keys are kept (with commands, the two commands and a *Test* for each).
 - **Recording**: the microphone and where the other people come from (*Everything this Mac plays*, BlackHole, or
   nobody), with a *Test* showing both levels, and the buttons for the permissions they need. Record uses these every
   time and just starts; its ▾ picks other inputs for one meeting. The page gets them by the inputs' names.
@@ -154,8 +178,8 @@ Settings (⌘,) has six tabs:
   *Delete All* meetings, clear the logs, and **Uninstall Ollo…**, which removes the app, its speech tools, logs and
   settings (and the meetings, if you tick the box), turns the server's sync job back on if Ollo turned it off, and
   moves the app to the Trash. Ollo's keys in the Keychain go too, and so does the notes repo's access token if
-  Ollo saved it (a login you set up yourself stays). Your notes folder, keys kept in 1Password and LM Studio's
-  models stay.
+  Ollo saved it (a login you set up yourself stays). Your notes folder, keys kept in your password manager and LM
+  Studio's models stay.
 
 This window is the only Settings in the app: the page's own Settings view (a browser's) isn't shown, and its Settings
 link opens this window. The two things from it that are about meetings rather than settings open in the main window:
@@ -166,17 +190,16 @@ microphone page, Audio MIDI Setup, or the notes folder in Finder or Obsidian: th
 nothing else (`PageAction`).
 
 While it starts, the window lists the steps (speech tools, the keys, the AI app, the server) with the one it's on,
-and says when 1Password or the Keychain is waiting for approval. A step that takes more than 12 seconds adds *Show the
+and says when a password manager or the Keychain may be waiting for you. A step that takes more than 12 seconds adds *Show the
 Log* and *Settings…*.
 
-When something stops Ollo from starting, its window says what, with the button for it: *Try Again*, *Create the
-Keys in 1Password* (on this Mac, where any random keys do: `op item create` makes them, and the app reads them with
-`op read` like always), *How to Install It* for the 1Password CLI, or *Show the Log*.
+When something stops Ollo from starting, its window says what, with the button for it: *Try Again*, *Settings…*
+(a key command that failed, with the end of its stderr), or *Show the Log*.
 
 The rest is in defaults, and none of it is a secret:
 
 ```bash
-defaults write net.traxsharp.ollo UserKeyRef "op://<vault>/Ollo user key/password"   # what Choose the Items… sets
-defaults write net.traxsharp.ollo SyncKeyRef "op://<vault>/Ollo sync key/password"
-defaults write net.traxsharp.ollo OpPath /opt/homebrew/bin/op                           # if op is somewhere else
+defaults write net.traxsharp.ollo KeySource command                                # nothing, keychain or command
+defaults write net.traxsharp.ollo UserKeyCommand 'pass show ollo/user-key'        # what Settings → General sets
+defaults write net.traxsharp.ollo SyncKeyCommand 'pass show ollo/sync-key'
 ```

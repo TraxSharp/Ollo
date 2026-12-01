@@ -3,44 +3,36 @@ import Security
 
 /// Where Ollo's two keys come from: the user key (opens Ollo) and the sync key (the sync job's uploads and
 /// notes). Chosen in Settings → General, one source at a time: a failed read says so, and never falls back to another
-/// source. With 1Password chosen, only `op read` is used; nothing else is touched.
+/// source.
 enum KeySource: String, CaseIterable {
-    /// New random keys each time Ollo starts, held in memory only ("This Mac" only: nobody types them).
-    case fresh
+    /// Nothing stored: on this Mac, new random keys each time Ollo starts; with a server, asked for when Ollo
+    /// opens. Either way they're held in memory only.
+    case nothing
     /// The macOS Keychain, this app's own items.
     case keychain
-    /// 1Password's command-line tool (`op read`), at the item references in Settings.
-    case onePassword
-    /// Asked for when Ollo opens, held in memory only (a server).
-    case ask
+    /// Two commands the person sets, one per key, such as their password manager's CLI (KeyCommand). Read only:
+    /// Ollo never writes keys there.
+    case command
 
-    var name: String {
+    func name(for mode: Mode) -> String {
         switch self {
-        case .fresh: "Nowhere: new keys each time Ollo starts"
+        case .nothing: mode == .local ? "Nowhere: new keys each time Ollo starts" : "Nowhere: ask each time Ollo opens"
         case .keychain: "This Mac's Keychain"
-        case .onePassword: "1Password"
-        case .ask: "Nowhere: ask each time Ollo opens"
+        case .command: "A command (your password manager)"
         }
     }
 
     /// Where a key comes from, in a startup step ("Your key, from the Keychain").
-    var from: String {
+    func from(_ mode: Mode) -> String {
         switch self {
-        case .fresh: "made for this session"
+        case .nothing: mode == .local ? "made for this session" : "from you"
         case .keychain: "from the Keychain"
-        case .onePassword: "from 1Password"
-        case .ask: "from you"
+        case .command: "from your command"
         }
     }
 
-    /// The sources that fit a mode: fresh keys only on this Mac (a server's keys come from its setup), asking only
-    /// for a server (on this Mac, nobody knows keys to type).
-    static func choices(for mode: Mode) -> [KeySource] {
-        mode == .local ? [.fresh, .keychain, .onePassword] : [.keychain, .onePassword, .ask]
-    }
-
-    /// For someone who hasn't chosen: no stored keys on this Mac, the Keychain for a server.
-    static func standard(for mode: Mode) -> KeySource { mode == .local ? .fresh : .keychain }
+    /// For someone who hasn't chosen, in either mode.
+    static let standard: KeySource = .keychain
 }
 
 enum KeyName: String {
@@ -61,26 +53,30 @@ enum Keys {
     /// Keys made or typed this session, in memory only.
     private static var session: [KeyName: String] = [:]
 
-    /// The source in use for the current mode: the one chosen, if it fits the mode, else the standard one.
-    static var source: KeySource {
-        let mode = Config.mode ?? .local
-        if let chosen = Config.keySource, KeySource.choices(for: mode).contains(chosen) { return chosen }
-        return KeySource.standard(for: mode)
-    }
+    /// Shows keys made fresh because no command is set yet (FreshKeysSheet), once; set by the app.
+    static var showFresh: (([KeyName: String]) -> Void)?
+
+    /// The source chosen in Settings, else the standard one.
+    static var source: KeySource { Config.keySource ?? .standard }
+
+    /// Where a key comes from in the current mode, for the startup steps.
+    static var from: String { source.from(Config.mode ?? .local) }
 
     /// A key from the chosen source. `asking`: whether a key that isn't there yet may be asked for (the sync job's
     /// runs never ask: they wait until Ollo has the keys).
     static func read(_ key: KeyName, asking: Bool = true) async throws -> String {
+        if let k = session[key] { return k }
         switch source {
-        case .onePassword:
-            guard let ref = key == .user ? Config.userKeyRef : Config.syncKeyRef else {
-                throw Failure(message: "Ollo keeps its keys in 1Password, but no item is set for its \(key.label) yet. Choose them in Settings → General.")
-            }
-            return try await OnePassword.read(ref)
-        case .fresh:
-            if let k = session[key] { return k }
+        case .command:
+            return try await fromCommand(key, asking: asking)
+        case .nothing where Config.mode != .remote:
             let k = try random()
             session[key] = k
+            return k
+        case .nothing:
+            guard asking else { throw Failure(message: "No \(key.label) was given yet.", cancelled: true) }
+            try ask(save: false)
+            guard let k = session[key] else { throw Failure(message: "No \(key.label) was given.", cancelled: true) }
             return k
         case .keychain:
             // Only a key that isn't there is made or asked for: a Keychain that is locked, or that wasn't allowed to
@@ -96,13 +92,28 @@ enum Keys {
             try ask(save: true)
             guard let k = try Keychain.read(key) else { throw Failure(message: "The Keychain has no Ollo \(key.label).") }
             return k
-        case .ask:
-            if let k = session[key] { return k }
-            guard asking else { throw Failure(message: "No \(key.label) was given yet.", cancelled: true) }
-            try ask(save: false)
-            guard let k = session[key] else { throw Failure(message: "No \(key.label) was given.", cancelled: true) }
-            return k
         }
+    }
+
+    /// A key read with its command, kept in memory until Ollo quits or the settings change. On this Mac, a key
+    /// with no command yet is made fresh, along with any other key missing one, and shown once to be saved.
+    private static func fromCommand(_ key: KeyName, asking: Bool) async throws -> String {
+        guard let command = Config.keyCommand(key) else {
+            guard Config.mode != .remote else {
+                throw Failure(message: "No command is set for your \(key.label) yet. Set it in Settings → General.")
+            }
+            guard asking else { throw Failure(message: "No \(key.label) yet.") }
+            var made: [KeyName: String] = [:]
+            for name in [KeyName.user, .sync] where Config.keyCommand(name) == nil && session[name] == nil {
+                made[name] = try random()
+            }
+            session.merge(made) { old, _ in old }
+            if !made.isEmpty { showFresh?(made) }
+            return session[key]!
+        }
+        let k = try await KeyCommand.run(command)
+        session[key] = k
+        return k
     }
 
     /// Forgets keys held in memory (a new source, or new keys typed).
@@ -144,7 +155,7 @@ enum Keys {
         }
     }
 
-    static func looksRight(_ key: String) -> Bool {
+    nonisolated static func looksRight(_ key: String) -> Bool {
         key.count >= 32 && key.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
     }
 

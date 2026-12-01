@@ -230,6 +230,9 @@ private final class GeneralPane: NSViewController {
     private let keys = UI.note("")
     private let keyPopup = NSPopUpButton()
     private let keyButtons = UI.row([])
+    private let commandBox = UI.stack([], spacing: 6)
+    private var commandFields: [KeyName: NSTextField] = [:]
+    private var commandResults: [KeyName: NSTextField] = [:]
     private let runSpinner = NSProgressIndicator()
     private let runNote = UI.note("", width: 560)
 
@@ -247,6 +250,7 @@ private final class GeneralPane: NSViewController {
         autoUpdate.action = #selector(toggleAutoUpdate)
         keyPopup.target = self
         keyPopup.action = #selector(keySourceChanged)
+        buildCommandBox()
         let portLine = UI.labeled("Port on this Mac", UI.row([port, UI.note("Change only if another app already uses it.", width: 360)]))
         view = UI.page([
             UI.heading("Where Ollo runs"),
@@ -263,6 +267,7 @@ private final class GeneralPane: NSViewController {
             UI.labeled("Keep them in", keyPopup),
             keys,
             keyButtons,
+            commandBox,
             UI.row([runSpinner, runNote]),
             UI.separator(),
             UI.heading("In the Ollo window"),
@@ -306,15 +311,19 @@ private final class GeneralPane: NSViewController {
         let mode = Config.mode ?? .local
         let source = Keys.source
         keyPopup.removeAllItems()
-        for choice in KeySource.choices(for: mode) {
-            keyPopup.addItem(withTitle: choice == KeySource.standard(for: mode) ? "\(choice.name) (recommended)" : choice.name)
+        for choice in KeySource.allCases {
+            let name = choice.name(for: mode)
+            keyPopup.addItem(withTitle: choice == KeySource.standard ? "\(name) (recommended)" : name)
             keyPopup.lastItem?.representedObject = choice.rawValue
         }
         if let item = keyPopup.itemArray.first(where: { ($0.representedObject as? String) == source.rawValue }) { keyPopup.select(item) }
         keyButtons.setViews([], in: .leading)
+        commandBox.isHidden = source != .command
         switch source {
-        case .fresh:
+        case .nothing where mode == .local:
             keys.stringValue = "Ollo makes two random keys each time it starts and keeps them only in memory: nothing to set up, nothing stored. They only stop other apps and websites from reaching Ollo on this Mac. Open in Browser signs the browser in for you."
+        case .nothing:
+            keys.stringValue = "Ollo asks for your server's keys each time it opens, and keeps them only until it quits. Nothing is stored on this Mac."
         case .keychain where mode == .local:
             keys.stringValue = "Two random keys, made once and kept in your login Keychain (“Ollo user key” and “Ollo sync key”), so they stay the same between launches."
             keyButtons.setViews([ClosureButton(title: "Make New Keys") { [weak self] in
@@ -329,56 +338,66 @@ private final class GeneralPane: NSViewController {
                 do { try Keys.ask(save: true); self?.onRestartServer?() } catch {}
                 self?.showKeys()
             }], in: .leading)
-        case .ask:
-            keys.stringValue = "Ollo asks for your server's keys each time it opens, and keeps them only until it quits. Nothing is stored on this Mac."
-        case .onePassword:
-            if let user = Config.userKeyRef, let sync = Config.syncKeyRef {
-                keys.stringValue = """
-                Ollo reads its two keys with 1Password's command-line tool (`op read`) each time it starts, and never saves them anywhere else:
-                  • “\(OnePassword.itemName(user))” (\(user)) opens Ollo.
-                  • “\(OnePassword.itemName(sync))” (\(sync)) lets the sync job send recordings and notes.
-                """
-            } else {
-                keys.stringValue = "Ollo reads its two keys with 1Password's command-line tool (`op read`) each time it starts, and never saves them anywhere else. Choose the two items that hold them."
+        case .command:
+            keys.stringValue = (mode == .local
+                ? "Ollo runs a command for each key when it starts, such as your password manager's, and uses the first line it prints. It never writes keys anywhere: with no commands set yet, it makes new keys and shows them once, to save in your password manager."
+                : "Ollo runs a command for each key when it opens, such as your password manager's, and uses the first line it prints. It never writes keys anywhere.")
+                + " The sync job runs the sync key's command itself, only when it has something to send. Each command gets a minute, so a password manager can ask to be unlocked."
+            for name in [KeyName.user, .sync] {
+                commandFields[name]?.stringValue = Config.keyCommand(name) ?? ""
+                commandResults[name]?.stringValue = ""
             }
-            keyButtons.setViews([ClosureButton(title: "Choose the Items…") { [weak self] in
-                if Self.chooseItems() { self?.onRestartServer?() }
-                self?.showKeys()
-            }], in: .leading)
         }
     }
 
-    /// Asks which 1Password items hold the two keys, as secret references (1Password's Copy Secret Reference).
-    /// Whether they were set.
-    private static func chooseItems() -> Bool {
-        let user = NSTextField(string: Config.userKeyRef ?? "")
-        let sync = NSTextField(string: Config.syncKeyRef ?? "")
-        user.placeholderString = "op://<vault>/Ollo user key/password"
-        sync.placeholderString = "op://<vault>/Ollo sync key/password"
-        for f in [user, sync] { f.widthAnchor.constraint(equalToConstant: 360).isActive = true }
-        let box = NSStackView(views: [user, sync])
-        box.orientation = .vertical
-        box.spacing = 8
-        box.frame = NSRect(x: 0, y: 0, width: 360, height: 56)
-        let alert = NSAlert()
-        alert.messageText = "Which 1Password items hold Ollo's keys?"
-        alert.informativeText = "Their secret references: in 1Password, open the item and choose Copy Secret Reference on its password. On this Mac, items that don't exist yet can be made when Ollo starts."
-        alert.accessoryView = box
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = user
-        while alert.runModal() == .alertFirstButtonReturn {
-            let u = user.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            let s = sync.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            if OnePassword.isReference(u), OnePassword.isReference(s), u != s {
-                Config.userKeyRef = u
-                Config.syncKeyRef = s
-                Keys.forget()
-                return true
-            }
-            alert.informativeText = "Each is a reference such as op://<vault>/<item>/password, and the two are different items."
+    /// The two command fields, each with a Test that runs it and says only whether it gave a valid key.
+    private func buildCommandBox() {
+        for name in [KeyName.user, .sync] {
+            let field = NSTextField()
+            field.placeholderString = KeyCommand.examples(name)[2].command
+            field.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+            field.widthAnchor.constraint(equalToConstant: 330).isActive = true
+            field.cell?.sendsActionOnEndEditing = true
+            field.target = self
+            field.action = #selector(commandChanged)
+            let result = UI.note("", width: UI.width - 140)
+            let test = ClosureButton(title: "Test") { [weak self] in self?.test(name) }
+            commandFields[name] = field
+            commandResults[name] = result
+            commandBox.addArrangedSubview(UI.labeled(name == .user ? "User key command" : "Sync key command", UI.row([field, test])))
+            commandBox.addArrangedSubview(UI.labeled("", result))
         }
-        return false
+        let examples = KeyCommand.examples(.user).map { "\($0.manager): \($0.command)" }.joined(separator: "\n")
+        commandBox.addArrangedSubview(UI.note("For example, for the user key:\n" + examples))
+    }
+
+    @objc private func commandChanged() {
+        var changed = false
+        for (name, field) in commandFields where field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) != (Config.keyCommand(name) ?? "") {
+            Config.setKeyCommand(name, field.stringValue)
+            changed = true
+        }
+        guard changed else { return }
+        Keys.forget()
+        onRestartServer?()
+    }
+
+    private func test(_ name: KeyName) {
+        guard let command = commandFields[name]?.stringValue, !command.trimmingCharacters(in: .whitespaces).isEmpty else {
+            commandResults[name]?.stringValue = "Type a command first."
+            return
+        }
+        commandResults[name]?.stringValue = "Running it…"
+        Task {
+            do {
+                _ = try await KeyCommand.run(command)
+                commandResults[name]?.stringValue = "OK, a valid key."
+            } catch let failure as KeyCommand.Failure {
+                commandResults[name]?.stringValue = failure.said.isEmpty ? failure.message : "\(failure.message)\n\(failure.said)"
+            } catch {
+                commandResults[name]?.stringValue = error.localizedDescription
+            }
+        }
     }
 
     @objc private func toggleAutoUpdate() {
@@ -1226,7 +1245,7 @@ private final class StoragePane: NSViewController {
             lmSize,
             UI.separator(),
             UI.heading("Uninstall"),
-            UI.note("Removes Ollo, its speech tools, logs and settings from this Mac, its keys in the Keychain, and a notes repo token it saved, and moves the app to the Trash. You choose whether your meetings go too. Your notes folder and keys kept in 1Password stay."),
+            UI.note("Removes Ollo, its speech tools, logs and settings from this Mac, its keys in the Keychain, and a notes repo token it saved, and moves the app to the Trash. You choose whether your meetings go too. Your notes folder and keys kept in your password manager stay."),
             uninstall,
         ])
     }

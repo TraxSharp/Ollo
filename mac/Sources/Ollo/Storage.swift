@@ -2,8 +2,8 @@ import AppKit
 import ServiceManagement
 
 /// What Ollo keeps on this Mac, how much room each part takes, and removing it: the speech tools, the meetings, the
-/// logs, or everything (Uninstall). The notes folder (~/Ollo) and keys kept in 1Password are the person's and are
-/// never removed here; Ollo's own Keychain items (its keys, and a notes repo token it saved) go with Uninstall.
+/// logs, or everything (Uninstall). The notes folder (~/Ollo) and keys kept in a password manager are the person's and
+/// are never removed here; Ollo's own Keychain items (its keys, and a notes repo token it saved) go with Uninstall.
 enum Storage {
     static let olloFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Ollo", isDirectory: true)
     static let notes = olloFolder.appendingPathComponent("notes", isDirectory: true)
@@ -98,9 +98,8 @@ enum Storage {
     static func keysOnUninstall(_ source: KeySource) -> String {
         switch source {
         case .keychain: "Ollo's two keys in this Mac's Keychain (“Ollo user key” and “Ollo sync key”) are removed."
-        case .onePassword: "Your keys in 1Password stay: Ollo only ever read them. Any Ollo keys in this Mac's Keychain are removed."
-        case .fresh: "Ollo's keys were never stored: it made new ones each time it started. Any Ollo keys in this Mac's Keychain are removed."
-        case .ask: "Ollo's keys were never stored on this Mac (whoever set up your server has them). Any Ollo keys in this Mac's Keychain are removed."
+        case .command: "Your keys in your password manager stay: Ollo only ever read them, with your commands. Any Ollo keys in this Mac's Keychain are removed."
+        case .nothing: "Ollo's keys were never stored on this Mac. Any Ollo keys in this Mac's Keychain are removed."
         }
     }
 

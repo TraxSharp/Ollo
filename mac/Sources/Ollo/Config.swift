@@ -6,21 +6,19 @@ enum Mode: String {
 }
 
 /// The app's settings, in its defaults (net.traxsharp.ollo). None of them is a secret: the keys themselves are kept where
-/// Settings says (Keys: made fresh, the Keychain, or 1Password), and these hold only which place and where in it.
+/// Settings says (Keys: nowhere, the Keychain, or a command), and these hold only which place and how to read it.
 ///   defaults write net.traxsharp.ollo Mode local|remote
 ///   defaults write net.traxsharp.ollo ServerURL https://ollo.<tailnet>.ts.net
-///   defaults write net.traxsharp.ollo UserKeyRef "op://<vault>/Ollo user key/password"   (1Password only)
-///   defaults write net.traxsharp.ollo SyncKeyRef "op://<vault>/Ollo sync key/password"
+///   defaults write net.traxsharp.ollo KeySource nothing|keychain|command
+///   defaults write net.traxsharp.ollo UserKeyCommand 'pass show ollo/user-key'   (the command source only)
+///   defaults write net.traxsharp.ollo SyncKeyCommand 'pass show ollo/sync-key'
 ///   defaults write net.traxsharp.ollo LocalPort 5410
 ///   defaults write net.traxsharp.ollo ModelURL http://localhost:1234/v1     (This Mac: the summaries' model server)
 ///   defaults write net.traxsharp.ollo Model qwen3.6-35b-a3b
 ///   defaults write net.traxsharp.ollo EmbeddingModel text-embedding-nomic-embed-text-v1.5   (optional)
 ///   defaults write net.traxsharp.ollo DecisionModel nimble-9b-v3                            (optional, llama-server)
-///   defaults write net.traxsharp.ollo OpPath /opt/homebrew/bin/op
 enum Config {
     private static var defaults: UserDefaults { .standard }
-
-    static var opPath: String? { defaults.string(forKey: "OpPath") }
 
     static var mode: Mode? {
         get { defaults.string(forKey: "Mode").flatMap(Mode.init(rawValue:)) }
@@ -46,30 +44,20 @@ enum Config {
     /// The page's server in the current mode.
     static var pageURL: URL? { mode == .local ? localURL : serverURL }
 
-    /// The 1Password items holding the keys (op://vault/item/field): the ones set in Settings, else the sync job's.
-    /// Nil until someone sets them: there is no default item.
-    static var userKeyRef: String? {
-        get { keyRef(.user, stored: defaults.string(forKey: "UserKeyRef"), syncJobRef: syncJob()?["OLLO_SYNC_KEY_REF"]) }
-        set { defaults.set(newValue, forKey: "UserKeyRef") }
+    /// The command that prints a key (the command source), or nil when none is set.
+    static func keyCommand(_ key: KeyName) -> String? {
+        defaults.string(forKey: key == .user ? "UserKeyCommand" : "SyncKeyCommand")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    static var syncKeyRef: String? {
-        get { keyRef(.sync, stored: defaults.string(forKey: "SyncKeyRef"), syncJobRef: syncJob()?["OLLO_SYNC_KEY_REF"]) }
-        set { defaults.set(newValue, forKey: "SyncKeyRef") }
+    static func setKeyCommand(_ key: KeyName, _ command: String?) {
+        defaults.set(command?.trimmingCharacters(in: .whitespacesAndNewlines), forKey: key == .user ? "UserKeyCommand" : "SyncKeyCommand")
     }
 
-    /// A key's item: the one stored, else the sync job's (its user key is the item named alike), else none.
-    static func keyRef(_ key: KeyName, stored: String?, syncJobRef: String?) -> String? {
-        if let stored, !stored.isEmpty { return stored }
-        guard let syncJobRef, !syncJobRef.isEmpty else { return nil }
-        return key == .sync ? syncJobRef : syncJobRef.replacingOccurrences(of: "Ollo sync key", with: "Ollo user key")
-    }
-
-    /// The source for someone who used Ollo before there was a choice: their keys were in 1Password, at items
-    /// they had set (or their sync job's). Nil: nothing to change. A new install has no items set, so it keeps the
-    /// standard source for its mode.
-    static func earlierSource(chosen: KeySource?, mode: Mode?, hasKeyRefs: Bool) -> KeySource? {
-        chosen == nil && mode != nil && hasKeyRefs ? .onePassword : nil
+    /// Settings from before the three key sources, moved over once (KeyMigration), with a line in the app's log.
+    static func migrateKeySettings() {
+        guard let line = KeyMigration.run(defaults, syncJobRef: syncJob()?["OLLO_SYNC_KEY_REF"]) else { return }
+        Paths.note(line)
     }
 
     /// This Mac's model server for summaries and Ask (any OpenAI-compatible API: LM Studio, Ollama, llama-server).
@@ -103,7 +91,7 @@ enum Config {
         set { defaults.set(newValue, forKey: "ModelOnDemand") }
     }
 
-    /// Where the keys come from (Settings → General); nil: the standard one for the mode (KeySource.standard).
+    /// Where the keys come from (Settings → General); nil: the standard one (KeySource.standard).
     static var keySource: KeySource? {
         get { defaults.string(forKey: "KeySource").flatMap(KeySource.init(rawValue:)) }
         set { defaults.set(newValue?.rawValue, forKey: "KeySource") }
@@ -139,7 +127,7 @@ enum Config {
         return parts.url
     }
 
-    /// The sync job's settings (ops/mac/install.sh writes them), to start from on first launch.
+    /// The sync job's LaunchAgent settings, if someone set one up for a server (docs/server.md has an example).
     static func syncJob() -> [String: String]? {
         let plist = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/net.traxsharp.ollo.sync.plist")
         guard let dict = NSDictionary(contentsOf: plist) as? [String: Any] else { return nil }

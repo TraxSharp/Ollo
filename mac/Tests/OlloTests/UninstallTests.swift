@@ -6,7 +6,7 @@ import Testing
 @Suite struct UninstallTests {
     @Test func saysWhatHappensToTheKeysForEachSource() {
         #expect(Storage.keysOnUninstall(.keychain).contains("removed"))
-        #expect(Storage.keysOnUninstall(.onePassword).contains("stay"))
+        #expect(Storage.keysOnUninstall(.command).contains("stay"))
         for source in KeySource.allCases {
             #expect(!Storage.keysOnUninstall(source).isEmpty)
         }

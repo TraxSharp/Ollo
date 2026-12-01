@@ -171,7 +171,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     /// Checks a key the app read (Keys) before it is handed to anything.
     static func checkKey(_ key: String, name: String) throws -> String {
         guard Keys.looksRight(key) else {
-            throw Keys.Failure(message: "The \(name) \(Keys.source.from) doesn't look right: it should be 40 letters and digits.")
+            throw Keys.Failure(message: "The \(name) \(Keys.from) doesn't look right: it should be 40 letters and digits.")
         }
         return key
     }
@@ -204,8 +204,8 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         var later = false
     }
 
-    /// One step of starting up, in the list under the title: done, happening now (with a note: "approve Ollo in
-    /// 1Password"), or still to come.
+    /// One step of starting up, in the list under the title: done, happening now (with a note: "unlock your
+    /// password manager"), or still to come.
     struct StatusStep: Encodable {
         enum State: String, Encodable { case done, now, todo }
         let title: String

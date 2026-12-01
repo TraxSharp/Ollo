@@ -3,7 +3,7 @@ import Foundation
 /// The notes vault's link to its git repo (~/Ollo/notes is a git repo; the sync job commits, pulls and pushes it),
 /// set up from Settings → Notes & Sync instead of a terminal: which repo it syncs with, connecting one, and checking
 /// it answers. Any git server: over https with an access token in the Keychain, or over SSH with your own SSH setup
-/// (1Password asks to use the key, as for any git push).
+/// (an SSH agent, a password manager's say, may ask to use the key, as for any git push).
 struct VaultGit: Sendable {
     /// The vault: a git repo of its own. git never looks above it, so a repo around it (dotfiles in your home
     /// folder, say) is never used in its place.
@@ -232,7 +232,7 @@ extension VaultGit {
             return "The server's SSH host key isn't the one this Mac saw before, so git stopped. If the server was set up again, remove its old key with ssh-keygen -R and its name in Terminal, then press Check."
         }
         if output.contains("Permission denied") || output.contains("publickey") {
-            return "The server didn't accept your SSH key. Add it to your account there (or turn on 1Password's SSH agent), then press Check."
+            return "The server didn't accept your SSH key. Add it to your account there (or turn on your password manager's SSH agent), then press Check."
         }
         if output.contains("Authentication failed") || output.contains("could not read Username") || output.contains("401") || output.contains("403") {
             return "The server didn't accept the user name and token. Make a new token with read and write access to repositories, then Change… and paste it."

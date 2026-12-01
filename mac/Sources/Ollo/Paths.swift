@@ -3,7 +3,7 @@ import Foundation
 /// Where the app keeps what it needs to run Ollo on this Mac.
 ///   ~/Library/Application Support/Ollo/data   the meetings (meetings.db, transcripts): Ollo:DataRoot
 ///   ~/Library/Application Support/Ollo/stt    the speech tools and models, downloaded once (SpeechTools)
-///   ~/Library/Logs/Ollo                        server.log and sync.log
+///   ~/Library/Logs/Ollo                        server.log, sync.log and app.log
 enum Paths {
     static let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Ollo", isDirectory: true)
@@ -29,6 +29,13 @@ enum Paths {
         let handle = try? FileHandle(forWritingTo: file)
         _ = try? handle?.seekToEnd()
         return handle
+    }
+
+    /// One line in the app's own log (app.log), with the time: something the app changed by itself.
+    static func note(_ line: String) {
+        guard let handle = log("app.log") else { return }
+        defer { try? handle.close() }
+        handle.write(Data("\(ISO8601DateFormatter().string(from: Date())) \(line)\n".utf8))
     }
 
     /// The last lines of a log, for an error page.

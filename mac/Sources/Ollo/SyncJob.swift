@@ -1,16 +1,17 @@
 import Foundation
 
-/// The notes and inbox sync (ops/mac/ollo-sync.sh, bundled in the app). With a server, the LaunchAgent
-/// net.traxsharp.ollo.sync runs it every 30 seconds. With Ollo on this Mac, the app runs it instead, against 127.0.0.1, and
-/// the LaunchAgent is turned off so the two never send the same inbox or notes to different servers. With 1Password the
-/// script reads the sync key with `op read` itself, only on a run that has something to send; from any other source
-/// the app hands it over on the script's stdin.
+/// The notes and inbox sync (ops/mac/ollo-sync.sh, bundled in the app), run by the app every 30 seconds. With Ollo
+/// on this Mac it runs against 127.0.0.1, and a LaunchAgent for a server (net.traxsharp.ollo.sync, if someone set one
+/// up) is turned off so the two never send the same inbox or notes to different servers. With keys from a command, the
+/// script runs the sync key's command itself (OLLO_SYNC_KEY_COMMAND), only on a run that has something to send, and
+/// with a server that LaunchAgent, where there is one, is the job; from any other source the app hands the key over
+/// on the script's stdin.
 @MainActor
 final class SyncJob {
     static let label = "net.traxsharp.ollo.sync"
     static let plist = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/\(label).plist")
 
-    /// The Ollo the job talks to: this Mac's, or a server's when the app runs the job for it (keys not in 1Password).
+    /// The Ollo the job talks to: this Mac's, or a server's when the app runs the job for it.
     var url: URL = Config.localURL
     private var timer: Timer?
     private var running: Process?
@@ -57,12 +58,10 @@ final class SyncJob {
     func runNow() {
         guard running == nil else { again = true; return }
         guard let script = Bundle.main.url(forResource: "ollo-sync", withExtension: "sh") else { return }
-        // With 1Password the script reads the sync key itself (`op read`), only on a run with something to send.
-        // From any other source the app hands it over through a pipe on the script's stdin: never in the
-        // environment, the arguments or a file.
-        if Keys.source == .onePassword {
-            guard Config.syncKeyRef != nil else { return } // no item set yet: Settings says so
-            launch(script, key: nil)
+        // With a command, the script runs it itself, only on a run with something to send. From any other source the
+        // app hands the key over through a pipe on the script's stdin: never in the environment, the arguments or a file.
+        if let command = Self.keyCommand(source: Keys.source, command: Config.keyCommand(.sync)) {
+            launch(script, key: nil, command: command)
         } else {
             running = Process() // a run is starting: a second Sync now waits for it
             Task {
@@ -70,23 +69,35 @@ final class SyncJob {
                 let key = try? await Keys.read(.sync, asking: false)
                 self.running = nil
                 guard let key else { return }
-                self.launch(script, key: key)
+                self.launch(script, key: key, command: nil)
             }
         }
     }
 
-    private func launch(_ script: URL, key: String?) {
+    /// The sync key's command, when the script should run it: the command source, with one set. Without one (on
+    /// this Mac, before the commands are set) the app holds keys made fresh and hands the key over instead.
+    static func keyCommand(source: KeySource, command: String?) -> String? {
+        guard source == .command, let command = command?.trimmingCharacters(in: .whitespacesAndNewlines), !command.isEmpty else { return nil }
+        return command
+    }
+
+    /// The script's environment: where Ollo is, and how it gets the sync key, one way only (the command, or stdin).
+    static func environment(url: URL, home: String, keyCommand: String?) -> [String: String] {
+        var env = [
+            "HOME": home,
+            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin",
+            "OLLO_URL": url.appendingPathComponent("trax/graphql").absoluteString,
+            "LANG": "en_US.UTF-8",
+        ]
+        if let keyCommand { env["OLLO_SYNC_KEY_COMMAND"] = keyCommand } else { env["OLLO_SYNC_KEY_STDIN"] = "1" }
+        return env
+    }
+
+    private func launch(_ script: URL, key: String?, command: String?) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
         p.arguments = [script.path]
-        p.environment = [
-            "HOME": FileManager.default.homeDirectoryForCurrentUser.path,
-            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin",
-            "OLLO_URL": url.appendingPathComponent("trax/graphql").absoluteString,
-            "OLLO_SYNC_KEY_REF": Config.syncKeyRef ?? "",
-            "OLLO_SYNC_KEY_STDIN": key == nil ? "0" : "1",
-            "LANG": "en_US.UTF-8",
-        ]
+        p.environment = Self.environment(url: url, home: FileManager.default.homeDirectoryForCurrentUser.path, keyCommand: command)
         let log = Paths.log("sync.log")
         p.standardOutput = log
         p.standardError = log
@@ -131,7 +142,39 @@ final class SyncJob {
         _ = launchctl(["kickstart", "\(domain)/\(label)"])
     }
 
-    // MARK: The LaunchAgent (the job for a server)
+    // MARK: The LaunchAgent (the job for a server, set up by hand)
+
+    /// Whether a server's job is the LaunchAgent: only with keys from a command (the script reads the key itself, so
+    /// it runs without the app), and only where one was set up. Otherwise the app runs the job.
+    static func usesAgent(mode: Mode, keyCommand: String?, agentInstalled: Bool) -> Bool {
+        mode == .remote && keyCommand != nil && agentInstalled
+    }
+
+    static var agentInstalled: Bool { FileManager.default.fileExists(atPath: plist.path) }
+
+    /// The LaunchAgent's environment with the sync key's command in it, in place of any other way to the key (a
+    /// 1Password item from before, stdin, a file).
+    static func agentEnvironment(_ env: [String: String], keyCommand: String) -> [String: String] {
+        var new = env
+        for old in ["OLLO_SYNC_KEY_REF", "OLLO_SYNC_KEY_STDIN", "OLLO_SYNC_KEY_FILE"] { new[old] = nil }
+        new["OLLO_SYNC_KEY_COMMAND"] = keyCommand
+        return new
+    }
+
+    /// Writes the sync key's command into the LaunchAgent, and loads it again if that changed anything.
+    static func updateAgent(keyCommand: String) {
+        guard let dict = NSMutableDictionary(contentsOf: plist) else { return }
+        let env = dict["EnvironmentVariables"] as? [String: String] ?? [:]
+        let new = agentEnvironment(env, keyCommand: keyCommand)
+        guard new != env else { return }
+        dict["EnvironmentVariables"] = new
+        guard let data = try? PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0),
+              (try? data.write(to: plist, options: .atomic)) != nil else { return }
+        if agentLoaded {
+            _ = launchctl(["bootout", "\(domain)/\(label)"])
+            _ = launchctl(["bootstrap", domain, plist.path])
+        }
+    }
 
     private static var domain: String { "gui/\(getuid())" }
 
