@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { configureTrax } from "./trax/index.g";
 import { App } from "./App";
 import { Logo } from "./Logo";
-import { askApp, forgetKey, inApp, readKey, saveKey, useKeyForSession } from "./key";
+import { askApp, forgetKey, inApp, readKey, redeemHandoff, saveKey, takeHandoff, useKeyForSession } from "./key";
 import { Working } from "./Working";
 import "./styles.css";
 
@@ -20,13 +20,41 @@ function connect(key: string) {
   });
 }
 
+// "Open in Browser" from the Mac app hands the key over as a one-time code; it's swapped once, as the page loads.
+const handoff = takeHandoff();
+const fromHandoff: Promise<string | null> | null = handoff ? redeemHandoff(handoff).catch(() => null) : null;
+
 function Root() {
   const [key, setKey] = useState<string | null>(() => {
+    if (fromHandoff) return null;
     const k = readKey();
     if (k) connect(k);
     return k;
   });
+  const [handingOver, setHandingOver] = useState(fromHandoff !== null);
   const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!fromHandoff) return;
+    let live = true;
+    void fromHandoff.then((handed) => {
+      if (!live) return;
+      const k = handed ?? readKey();
+      if (!k) setNotice("The link from the Mac app had expired. Choose Open in Browser again, or paste your key.");
+      if (k) connect(k);
+      setKey(k);
+      setHandingOver(false);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  if (handingOver)
+    return (
+      <div className="loading-screen">
+        <Working size={72} tile />
+      </div>
+    );
 
   // In the Mac app the key comes from the app, never typed: without one (the app is restarting Ollo with new
   // keys, say) the page waits for the app to load it again, rather than asking for a key nobody has seen.

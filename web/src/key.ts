@@ -58,15 +58,55 @@ export function useKeyForSession(key: string | null): void {
   current = key;
 }
 
+/** What the address's #fragment carries from the Mac app's "Open in Browser", if anything. */
+export type FromApp = { key: string } | { handoff: string } | null;
+
+export function parseFragment(hash: string): FromApp {
+  const key = /^#key=([A-Za-z0-9]{32,})$/.exec(hash)?.[1];
+  if (key) return { key };
+  const handoff = /^#handoff=([A-Za-z0-9_-]{32,128})$/.exec(hash)?.[1];
+  return handoff ? { handoff } : null;
+}
+
+/**
+ * "Open in Browser" from the Mac app: a one-time code in the address's #fragment (never sent to the server), which the
+ * server swaps once for the key. The code is dropped from the address before anything else happens. Null when the
+ * address has none, or in the Mac app itself.
+ */
+export function takeHandoff(): string | null {
+  if (inApp()) return null;
+  const from = parseFragment(window.location.hash);
+  if (!from || !("handoff" in from)) return null;
+  window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  return from.handoff;
+}
+
+/** Swaps a handoff code for the key (a code works once, for a minute); null when the server no longer has it. */
+export async function redeemHandoff(
+  code: string,
+  post: (url: string, init: RequestInit) => Promise<Response> = (url, init) => fetch(url, init),
+): Promise<string | null> {
+  const response = await post("/key-handoff/redeem", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code }),
+  });
+  if (!response.ok) return null;
+  const { key } = (await response.json().catch(() => ({}))) as { key?: unknown };
+  if (typeof key !== "string" || !/^[A-Za-z0-9]{32,}$/.test(key)) return null;
+  saveKey(key);
+  return key;
+}
+
 export function readKey(): string | null {
   if (inApp()) return window.olloApp?.userKey ?? null;
-  // "Open in Browser" from the Mac app, when its keys were never shown to you: the key comes in the address's
-  // #fragment (never sent to the server). It's taken, kept like a typed one, and dropped from the address.
-  const fromApp = /^#key=([A-Za-z0-9]{32,})$/.exec(window.location.hash)?.[1];
-  if (fromApp) {
+  // From an older Mac app's "Open in Browser": the key itself in the #fragment. It's taken, kept like a typed one,
+  // and dropped from the address.
+  const from = parseFragment(window.location.hash);
+  if (from && "key" in from) {
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    saveKey(fromApp);
-    return fromApp;
+    saveKey(from.key);
+    return from.key;
   }
   try {
     return window.localStorage.getItem(STORAGE);
