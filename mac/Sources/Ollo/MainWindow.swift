@@ -69,6 +69,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     func load(server: URL, userKey: String) {
         self.server = server
         statusShown = false
+        onPageShown?(true)
         let scripts = web.configuration.userContentController
         scripts.removeAllUserScripts()
         scripts.addUserScript(WKUserScript(source: Self.handOver(userKey), injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -101,6 +102,11 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     var onVault: ((VaultInfo) -> Void)?
     /// A button on one of the app's own status pages (Try Again, Open Settings…).
     var onStatusAction: ((String) -> Void)?
+    /// The page has asked the server for a sync (Sync now): the sync job can run now and find the request.
+    var onSyncRequested: (() -> Void)?
+    /// Whether the server's page is shown, rather than one of the app's status pages: the app's commands (Sync now,
+    /// auto-sync) reach the page only then.
+    var onPageShown: ((Bool) -> Void)?
 
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], message.frameInfo.isMainFrame else { return }
@@ -109,23 +115,14 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
             if let id = body["statusAction"] as? String { onStatusAction?(id) }
             return
         }
-        guard isServer(message.frameInfo.request.url) else { return }
-        if let vault = body["vault"] as? [String: Any] {
-            // The page's dates are JavaScript's toISOString, with milliseconds.
-            let at = (vault["syncedAt"] as? String).flatMap {
-                (try? Date($0, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) ?? (try? Date($0, strategy: .iso8601))
-            }
-            onVault?(VaultInfo(state: vault["state"] as? String ?? "Unknown", autoSync: vault["autoSync"] as? Bool ?? false, syncedAt: at))
-            return
+        guard isServer(message.frameInfo.request.url), let message = PageMessage(body) else { return }
+        switch message {
+        case .vault(let info): onVault?(info)
+        case .systemAudio(let start): start ? startSystemAudio() : stopSystemAudio()
+        case .action(let action): onPageAction?(action)
+        case .syncRequested: onSyncRequested?()
+        case .recording(let recording, let muted): onRecording?(recording, muted)
         }
-        if let want = body["systemAudio"] as? String {
-            return want == "start" ? startSystemAudio() : stopSystemAudio()
-        }
-        if let action = (body["action"] as? String).flatMap(PageAction.init(rawValue:)) {
-            onPageAction?(action)
-            return
-        }
-        onRecording?(body["recording"] as? Bool ?? false, body["muted"] as? Bool ?? false)
     }
 
     // MARK: The call's side without BlackHole
@@ -228,6 +225,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     func showStatus(_ title: String, detail: String = "", progress: Double? = nil, problem: Bool = false,
                     steps: [StatusStep] = [], buttons: [StatusButton] = [], log: String? = nil) {
         server = nil
+        onPageShown?(false)
         stopSystemAudio()
         func json<T: Encodable>(_ v: T) -> String { String(data: try! JSONEncoder().encode(v), encoding: .utf8)! }
         let buttonList = buttons.map { ["id": $0.id, "title": $0.title, "primary": $0.primary ? "1" : "", "later": $0.later ? "1" : ""] }
@@ -477,6 +475,41 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
     init(_ target: any WKScriptMessageHandler) { self.target = target }
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         target?.userContentController(c, didReceive: message)
+    }
+}
+
+/// What the page tells the app (web/src/key.ts and recorder/capture.ts post these). Anything else is ignored.
+enum PageMessage: Equatable {
+    /// How the vault's sync is going, for Settings → Notes & Sync.
+    case vault(VaultInfo)
+    /// Record what this Mac plays (start), or stop.
+    case systemAudio(start: Bool)
+    /// One of the page's buttons that the app answers (a Settings tab, a place on the Mac).
+    case action(PageAction)
+    /// The server has the page's sync request (`requestSync` answered without a problem).
+    case syncRequested
+    /// Whether the page is recording, and muted, for the menu bar item.
+    case recording(Bool, muted: Bool)
+
+    init?(_ body: [String: Any]) {
+        if let vault = body["vault"] as? [String: Any] {
+            // The page's dates are JavaScript's toISOString, with milliseconds.
+            let at = (vault["syncedAt"] as? String).flatMap {
+                (try? Date($0, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) ?? (try? Date($0, strategy: .iso8601))
+            }
+            self = .vault(VaultInfo(state: vault["state"] as? String ?? "Unknown", autoSync: vault["autoSync"] as? Bool ?? false, syncedAt: at))
+        } else if let want = body["systemAudio"] as? String {
+            self = .systemAudio(start: want == "start")
+        } else if let name = body["action"] as? String {
+            guard let action = PageAction(rawValue: name) else { return nil }
+            self = .action(action)
+        } else if body["syncRequested"] as? Bool == true {
+            self = .syncRequested
+        } else if let recording = body["recording"] as? Bool {
+            self = .recording(recording, muted: body["muted"] as? Bool ?? false)
+        } else {
+            return nil
+        }
     }
 }
 

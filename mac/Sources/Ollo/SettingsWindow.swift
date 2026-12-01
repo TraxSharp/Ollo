@@ -21,6 +21,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         get { notes.vault }
         set { notes.vault = newValue }
     }
+    /// Whether Ollo's page is shown in its window: Sync Now and syncing on its own go through it.
+    var pageShown: Bool {
+        get { notes.pageShown }
+        set { notes.pageShown = newValue }
+    }
     /// How starting Ollo is going, under General's Keys: a spinner while it starts, then how it went.
     func showRun(_ text: String, working: Bool) {
         general.showRun(text, working: working)
@@ -901,7 +906,7 @@ private final class RecordingPane: NSViewController {
 // MARK: - Notes & Sync
 
 /// What the page tells the app about the vault's sync (its state on the server, and whether it syncs on its own).
-struct VaultInfo {
+struct VaultInfo: Equatable {
     var state: String
     var autoSync: Bool
     var syncedAt: Date?
@@ -915,7 +920,9 @@ private final class NotesPane: NSViewController {
     var onAutoSync: ((Bool) -> Void)?
     var onImportNotes: (() -> Void)?
     var vault: VaultInfo? { didSet { if isViewLoaded { showSync() } } }
+    var pageShown = false { didSet { if isViewLoaded, pageShown != oldValue { showSync() } } }
 
+    private lazy var syncNow = ClosureButton(title: "Sync Now") { [weak self] in self?.onSyncNow?() }
     private let folderNote = UI.note("")
     private let repoNote = UI.wrapping("")
     private let repoButtons = UI.row([])
@@ -941,7 +948,7 @@ private final class NotesPane: NSViewController {
             UI.heading("Syncing"),
             auto,
             syncNote,
-            ClosureButton(title: "Sync Now") { [weak self] in self?.onSyncNow?() },
+            syncNow,
             UI.separator(),
             UI.heading("Meetings from your notes"),
             UI.note("A note for a meeting Ollo doesn't have (recorded by another copy of Ollo, or before a reinstall) brings the meeting back by itself, without its audio. Import offers every note again."),
@@ -972,6 +979,12 @@ private final class NotesPane: NSViewController {
     }
 
     private func showSync() {
+        syncNow.isEnabled = pageShown
+        guard pageShown else {
+            auto.isEnabled = false
+            syncNote.stringValue = "Ollo isn't open yet (it is starting, or couldn't start): syncing can be changed once its window shows your meetings."
+            return
+        }
         guard let vault else {
             auto.isEnabled = false
             syncNote.stringValue = "Open the Ollo window to see how syncing is going."

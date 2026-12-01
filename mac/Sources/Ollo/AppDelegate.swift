@@ -52,15 +52,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         settings.onOpen = { [weak self] in self?.main.open($0) }
         settings.onRecordingChange = { [weak self] in self?.main.sendRecordingChoice() }
-        settings.onSyncNow = { [weak self] in
-            self?.main.send(.sync)
-            if Config.mode == .remote { SyncJob.kickAgent() } else { self?.sync.runNow() }
-        }
+        // Sync now goes through the page, which asks the server for it; the job runs once the server has the request.
+        settings.onSyncNow = { [weak self] in self?.main.send(.sync) }
+        main.onSyncRequested = { [weak self] in self?.runSync() }
+        main.onPageShown = { [weak self] in self?.settings.pageShown = $0 }
         settings.onAutoSync = { [weak self] in self?.main.tell($0 ? .autosyncOn : .autosyncOff) }
         main.onVault = { [weak self] in self?.settings.vault = $0 }
         settings.onImportNotes = { [weak self] in
             SyncJob.forgetImports()
-            if Config.mode == .remote { SyncJob.kickAgent() } else { self?.sync.runNow() }
+            self?.runSync()
         }
         main.onPageAction = { [weak self] in self?.pageAction($0) }
         main.onStatusAction = { [weak self] in self?.statusAction($0) }
@@ -317,11 +317,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .record, .mute:
             main.send(command)
         case .sync:
-            main.send(command)
-            if Config.mode == .local {
-                Task { try? await Task.sleep(for: .seconds(1.5)); sync.runNow() }
-            }
+            main.send(command) // the page posts syncRequested once the server has it: runSync
         }
+    }
+
+    /// One run of the sync job now: the app's own when it runs one (this Mac, or a server's keys not in
+    /// 1Password), else the LaunchAgent's.
+    private func runSync() {
+        if sync.isActive { sync.runNow() } else { SyncJob.kickAgent() }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

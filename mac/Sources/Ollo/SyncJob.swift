@@ -29,6 +29,9 @@ final class SyncJob {
         timer = nil
     }
 
+    /// Whether the app runs the job (started, and not stopped).
+    var isActive: Bool { timer != nil }
+
     /// One run now (also after Sync now, so it doesn't wait for the next tick). A run already going is never doubled.
     func runNow() {
         guard running == nil else { again = true; return }
