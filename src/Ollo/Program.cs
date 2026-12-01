@@ -120,6 +120,7 @@ builder.Services.AddSingleton<IToolRunner, ProcessToolRunner>();
 builder.Services.AddScoped<MeetingCatalog>();
 builder.Services.AddSingleton<ModelStatus>();
 builder.Services.AddSingleton<ModelLoading>();
+builder.Services.AddSingleton<KeyHandoffs>();
 builder.Services.AddScoped<Ollo.Index.MeetingIndexer>();
 builder.Services.AddScoped<Ollo.Trains.Summarize.EarlierMeetings>();
 
@@ -178,6 +179,8 @@ app.MapRecordingUpload();
 app.MapRecordingAudio();
 app.MapLiveAudio();
 app.MapNoteFiles();
+// "Open in Browser" from the Mac app hands the page the user key through a one-time code (Intake/KeyHandoff.cs).
+app.MapKeyHandoff();
 
 // The Ollo page (web/, built into wwwroot). Like the console's shell it carries no data; it asks for the user
 // key and reads everything through GraphQL.
