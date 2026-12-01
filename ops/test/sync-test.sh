@@ -322,9 +322,9 @@ took=$(($(date +%s) - start))
 check "a command that hangs is stopped at the timeout (took $took s)" test "$took" -lt 20
 check "and logged as such" grep -q "did not finish within 2 s" <<<"$out"
 check "the recording still stays in the inbox" test -f "$OLLO_INBOX/keyless.wav"
-out=$(OLLO_SYNC_KEY_FILE=/dev/null sync)
+out=$(OLLO_SYNC_KEY_FILE=/dev/null sync) || true # it exits 1
 check "two key sources at once are refused" grep -q "set exactly one of" <<<"$out"
-out=$(OLLO_SYNC_KEY_COMMAND= sync)
+out=$(OLLO_SYNC_KEY_COMMAND= sync) || true
 check "and so is none" grep -q "set exactly one of" <<<"$out"
 out=$(OLLO_SYNC_KEY_COMMAND='printf "  %s \r\nsecond line\n" "$TEST_KEY"' sync)
 check "the first line, trimmed, is the key: the app knows the recording" grep -q "keyless.wav (.*): the app already has it" <<<"$out"
