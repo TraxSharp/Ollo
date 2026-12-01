@@ -7,7 +7,8 @@
 #   app    -> the Ollo app (localhost/ollo-app:current, built here by build.sh). No network of its own: it is
 #             reached through the ts container's serve, and reaches the model server through a Unix socket (/run/llm),
 #             which the host's ollo-llm.socket forwards to 127.0.0.1:@LLM_PORT@. Keys: Secret ollo-keys, as files.
-# Nothing is published to the host. Images are never pulled (imagePullPolicy: Never).
+# Nothing is published to the host. The pod never pulls an image (imagePullPolicy: Never): install.sh pulls the
+# Tailscale image once, by the digest below, and build.sh builds the app's.
 apiVersion: v1
 kind: Pod
 metadata:

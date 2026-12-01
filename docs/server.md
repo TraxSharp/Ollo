@@ -107,7 +107,7 @@ bash ops/server/keys.sh --tailscale
 1. Reads the two keys with `op read`, and asks for the Tailscale auth key at a hidden prompt.
 2. Sends them over ssh's standard input to a file that only podstacks can read. The model server's key is added on
    the server itself.
-3. Installs the pod and starts it.
+3. Installs the pod and starts it. The first time, it pulls the Tailscale image, pinned by its digest in `pod.yaml.in`.
 
 The node then appears in your tailnet, and the page is at `https://<hostname>.<tailnet>.ts.net/`.
 

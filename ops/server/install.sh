@@ -55,6 +55,12 @@ if [ ! -s ~/.config/containers/seccomp/apps-nouserns.json ]; then
     mv ~/.config/containers/seccomp/apps-nouserns.json.new ~/.config/containers/seccomp/apps-nouserns.json
 fi
 
+# The pod never pulls (imagePullPolicy: Never), so the images it doesn't build here (the Tailscale sidecar) are pulled
+# now, by the digest pod.yaml.in pins, and only when missing.
+for image in $(sed -n 's/^ *image: *\([^ ]*@sha256:[0-9a-f]\{64\}\) *$/\1/p' "$SRC/pod.yaml.in" | sort -u); do
+    podman image exists "$image" || podman pull -q "$image" >/dev/null
+done
+
 ln -sf "$D/ollo.kube" "$D/ollo.network" ~/.config/containers/systemd/
 ln -sf "$D/ollo-llm.socket" "$D/ollo-llm.service" ~/.config/systemd/user/
 systemctl --user daemon-reload
