@@ -83,27 +83,64 @@ public static partial class NoteReader
         return new DateTimeOffset(local, zone.GetUtcOffset(local));
     }
 
-    private static IEnumerable<string> Section(string[] lines, int from, string heading)
+    /// <summary>
+    /// The lines of the section under the last <paramref name="heading"/> in <c>[from, end)</c>, up to the next
+    /// level-2 heading. The app writes its own sections after the summary, which is free Markdown and may carry the
+    /// same heading, so the last one is the app's.
+    /// </summary>
+    private static IEnumerable<string> Section(string[] lines, int from, int end, string heading)
     {
-        var start = Array.FindIndex(lines, from, l => string.Equals(l.TrimEnd(), heading, StringComparison.OrdinalIgnoreCase));
+        var start = LastIndex(lines, from, end, heading);
         if (start < 0)
             yield break;
-        for (var i = start + 1; i < lines.Length && !lines[i].StartsWith("## ", StringComparison.Ordinal); i++)
+        for (var i = start + 1; i < end && !lines[i].StartsWith("## ", StringComparison.Ordinal); i++)
             yield return lines[i];
     }
 
+    /// <summary>
+    /// Where My notes and the transcript start: the last <c>## Transcript</c>, and the last <c>## My notes</c> before
+    /// it, as <see cref="NoteImport"/> finds them. Each is -1 when the note has none.
+    /// </summary>
+    internal static (int MyNotes, int Transcript) Anchors(string[] lines, int body)
+    {
+        var transcript = LastIndex(lines, body, lines.Length, NoteImport.TranscriptHeading);
+        var myNotes = LastIndex(lines, body, transcript < 0 ? lines.Length : transcript, NoteWriter.MyNotesHeading);
+        return (myNotes, transcript);
+    }
+
+    internal static int LastIndex(string[] lines, int from, int end, string heading)
+    {
+        for (var i = end - 1; i >= from; i--)
+            if (string.Equals(lines[i].TrimEnd(), heading, StringComparison.OrdinalIgnoreCase))
+                return i;
+        return -1;
+    }
+
+    /// <summary>
+    /// Everything between My notes and the transcript: your notes may have headings of their own, so they end only at
+    /// the next heading the app writes.
+    /// </summary>
     private static string? MyNotes(string[] lines, int body)
     {
-        var text = Comment.Replace(string.Join('\n', Section(lines, body, NoteWriter.MyNotesHeading)), "").Trim();
+        var (start, transcript) = Anchors(lines, body);
+        if (start < 0)
+            return null;
+        var end = transcript > start ? transcript : lines.Length;
+        var text = Comment.Replace(string.Join('\n', lines[(start + 1)..end]), "").Trim();
         return text.Length == 0 ? null : text;
     }
 
-    private static List<string> Done(string[] lines, int body) =>
-        Section(lines, body, NoteWriter.ActionsHeading)
+    /// <summary>The ticks in the app's Action items section: the last one before My notes.</summary>
+    private static List<string> Done(string[] lines, int body)
+    {
+        var (myNotes, transcript) = Anchors(lines, body);
+        var end = myNotes >= 0 ? myNotes : transcript >= 0 ? transcript : lines.Length;
+        return Section(lines, body, end, NoteWriter.ActionsHeading)
             .Select(l => TaskLine.Match(l))
             .Where(m => m.Success && m.Groups["x"].Value is "x" or "X")
             .Select(m => m.Groups["t"].Value.Trim())
             .ToList();
+    }
 
     private static string Unquote(string value)
     {

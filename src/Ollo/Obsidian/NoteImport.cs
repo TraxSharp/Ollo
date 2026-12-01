@@ -20,7 +20,7 @@ public static partial class NoteImport
     private const string Summary = "## Summary";
     private const string Decisions = "## Decisions";
     private const string Questions = "## Open questions";
-    private const string Transcript = "## Transcript";
+    internal const string TranscriptHeading = "## Transcript";
 
     /// <summary>The headings the app writes after the summary; a summary's own headings are anything else.</summary>
     private static readonly HashSet<string> AppHeadings = new(StringComparer.OrdinalIgnoreCase)
@@ -34,10 +34,9 @@ public static partial class NoteImport
         string? One(string key) => properties.TryGetValue(key, out var v) && v.Count > 0 && v[0].Length > 0 ? v[0] : null;
         if (One("meeting") is not { } sha || !MeetingPaths.IsSha256(sha))
             return null;
-        var transcript = LastIndex(lines, body, lines.Length, Transcript);
+        var (myNotes, transcript) = NoteReader.Anchors(lines, body);
         if (transcript < 0)
             return null;
-        var myNotes = LastIndex(lines, body, transcript, NoteWriter.MyNotesHeading);
         var notesEnd = myNotes < 0 ? transcript : myNotes;
 
         var (turns, marks) = ReadTranscript(lines, transcript + 1);
@@ -80,15 +79,20 @@ public static partial class NoteImport
         };
     }
 
-    /// <summary>Where the app's headings after the summary start: the run of them just before My notes.</summary>
+    /// <summary>
+    /// Where the app's headings after the summary start: the run of them just before My notes. The app writes each
+    /// once, so one seen again (the summary's own "Action items", say) is the summary's.
+    /// </summary>
     private static int TailStart(string[] lines, int from, int end)
     {
         var tail = end;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var i = end - 1; i >= from; i--)
         {
             if (!lines[i].StartsWith("## ", StringComparison.Ordinal))
                 continue;
-            if (!AppHeadings.Contains(lines[i].TrimEnd()))
+            var heading = lines[i].TrimEnd();
+            if (!AppHeadings.Contains(heading) || !seen.Add(heading))
                 break;
             tail = i;
         }
@@ -172,28 +176,20 @@ public static partial class NoteImport
     private static IEnumerable<string> Bullets(string[] lines, IEnumerable<int> section) =>
         section.Select(i => lines[i]).Where(l => l.StartsWith("- ", StringComparison.Ordinal)).Select(l => l[2..].Trim()).Where(l => l.Length > 0);
 
-    private static int LastIndex(string[] lines, int from, int end, string heading)
-    {
-        for (var i = end - 1; i >= from; i--)
-            if (Is(lines[i], heading))
-                return i;
-        return -1;
-    }
-
     private static bool Is(string line, string heading) => string.Equals(line.TrimEnd(), heading, StringComparison.OrdinalIgnoreCase);
 
     private static double Clock(string minutes, string seconds) =>
         int.Parse(minutes, CultureInfo.InvariantCulture) * 60 + int.Parse(seconds, CultureInfo.InvariantCulture);
 
-    [GeneratedRegex(@"^(?<t>.*?)(?: \[(?<m>\d+):(?<s>\d\d)\])?(?<maybe> \*\(maybe\)\*)?$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"^(?<t>.*?)(?: \[(?<m>\d{1,5}):(?<s>\d\d)\])?(?<maybe> \*\(maybe\)\*)?$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex DecisionLine { get; }
 
     [GeneratedRegex(@"^\s*-\s+\[[ xX]\]\s+\*\*(?<o>[^*]*)\*\*:\s*(?<t>.+)$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex ActionLine { get; }
 
-    [GeneratedRegex(@"^\*\*(?<n>[^*]+)\*\* \[(?<m>\d+):(?<s>\d\d)\] ?(?<t>.*)$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"^\*\*(?<n>[^*]+)\*\* \[(?<m>\d{1,5}):(?<s>\d\d)\] ?(?<t>.*)$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Turn { get; }
 
-    [GeneratedRegex(@"^> \[!note\] (?<m>\d+):(?<s>\d\d)\s*$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"^> \[!note\] (?<m>\d{1,5}):(?<s>\d\d)\s*$", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Callout { get; }
 }

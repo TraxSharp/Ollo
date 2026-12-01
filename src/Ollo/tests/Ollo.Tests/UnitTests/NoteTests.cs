@@ -99,4 +99,61 @@ public class NoteTests
         Assert.That(edit.ProjectName, Is.Null);
         Assert.That(edit.MyNotes, Is.Null);
     }
+
+    [Test]
+    public void AHeadingInYourNotes_KeepsTheRestOfThem()
+    {
+        var mine = "Thoughts\n## Follow-up\n- call Bob\n\n### Later\nMore.";
+        var text = NoteWriter.Render(Source(notes: mine), Denver);
+
+        Assert.That(NoteReader.Read(text, Denver).MyNotes, Is.EqualTo(mine));
+    }
+
+    [Test]
+    public void ASummaryWithItsOwnActionItemsHeading_DoesNotHideYourTicks()
+    {
+        var source = Source();
+        var summary = source.Summary is { } given ? given with { Notes = given.Notes with { Summary = "We met.\n\n## Action Items\n- Plan the launch" } } : null;
+        var text = NoteWriter.Render(source with { Summary = summary }, Denver)
+            .Replace("- [ ] **Speaker 1**: Book the room", "- [x] **Speaker 1**: Book the room", StringComparison.Ordinal);
+
+        Assert.That(NoteReader.Read(text, Denver).Done, Is.EqualTo(new[] { "Book the room" }));
+        var imported = NoteImport.Parse(text, Denver);
+        Assert.That(imported?.Notes?.Summary, Is.EqualTo("We met.\n\n## Action Items\n- Plan the launch"), "the summary keeps its own heading");
+        Assert.That(imported?.Notes?.ActionItems.Select(a => a.Task), Is.EqualTo(new[] { "Send the notes", "Book the room" }));
+    }
+
+    [Test]
+    public void ANoteWithNoTranscriptHeading_OrNoMeetingHash_IsNotAMeetingNote()
+    {
+        var text = NoteWriter.Render(Source(), Denver);
+
+        Assert.That(NoteImport.Parse(text.Replace("## Transcript\n", "", StringComparison.Ordinal), Denver), Is.Null);
+        Assert.That(NoteImport.Parse(text.Replace("meeting: \"" + new string('a', 64), "meeting: \"" + new string('A', 64), StringComparison.Ordinal), Denver), Is.Null);
+        Assert.That(NoteImport.Parse("just some text", Denver), Is.Null);
+    }
+
+    [Test]
+    public void ATranscriptWithNoTurns_IsReadAsEmpty()
+    {
+        var text = NoteWriter.Render(Source(), Denver);
+        var cut = text[..(text.IndexOf("## Transcript\n", StringComparison.Ordinal) + "## Transcript\n".Length)];
+
+        var note = NoteImport.Parse(cut, Denver);
+
+        Assert.That(note?.Lines, Is.Empty);
+        Assert.That(note?.AudioSeconds, Is.EqualTo(39 * 60));
+    }
+
+    [Test]
+    public void AnAbsurdTimeStamp_IsReadAsText_AndDoesNotThrow()
+    {
+        var text = NoteWriter.Render(Source(), Denver) + "**Speaker 2** [99999999999:00] Too late.\n> [!note] 99999999999:00\n> Nope\n";
+
+        var note = NoteImport.Parse(text, Denver);
+
+        Assert.That(note?.Lines.Select(l => l.Speaker), Is.EqualTo(new[] { "You", "Speaker 1" }));
+        Assert.That(note?.Lines[^1].Text, Does.Contain("Too late."));
+        Assert.That(note?.Marks, Is.Empty);
+    }
 }
