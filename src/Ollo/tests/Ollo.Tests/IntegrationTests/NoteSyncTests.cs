@@ -335,6 +335,76 @@ public class NoteSyncTests
     }
 
     [Test]
+    public async Task AnOfferedNote_WhoseFileIsGone_IsWrittenAgain_AsTheSameVersion()
+    {
+        Start();
+        var sha = await Transcribed("lost file").ConfigureAwait(false);
+        await Export().ConfigureAwait(false);
+        var offered = (await Pending().ConfigureAwait(false))[sha];
+        var path = Path.Combine(_root, "notes", sha + ".md");
+        var text = await File.ReadAllTextAsync(path).ConfigureAwait(false);
+
+        var outbox = await SyncStateOutbox().ConfigureAwait(false);
+        File.Delete(path); // as a fetch of the version before could, just as this one was written
+        await Export().ConfigureAwait(false); // or the scheduled one
+        Assert.That(await SyncStateOutbox().ConfigureAwait(false), Is.Not.EqualTo(outbox), "the sync job is told to look again");
+
+        Assert.That(await File.ReadAllTextAsync(path).ConfigureAwait(false), Is.EqualTo(text));
+        Assert.That((await Pending().ConfigureAwait(false))[sha], Is.EqualTo(offered));
+        Assert.That(await GetNote(sha).ConfigureAwait(false), Is.EqualTo(System.Net.HttpStatusCode.OK));
+    }
+
+    [Test]
+    public async Task ADeliveredNotesFile_IsDeletedByTheNextExport_ButANewerVersionIsKept()
+    {
+        Start();
+        var sha = await Transcribed("delivered before").ConfigureAwait(false);
+        await Export().ConfigureAwait(false);
+        var path = Path.Combine(_root, "notes", sha + ".md");
+        var text = await File.ReadAllTextAsync(path).ConfigureAwait(false);
+        var version = (await Pending().ConfigureAwait(false))[sha].Version;
+        await Do("noteFetched", $"{{ sha256: \"{sha}\", version: {version.ToString(System.Globalization.CultureInfo.InvariantCulture)} }}", SyncKey).ConfigureAwait(false);
+
+        // Fetches once kept the file: a data folder from then still has it.
+        await File.WriteAllTextAsync(path, text).ConfigureAwait(false);
+        await Export().ConfigureAwait(false);
+        Assert.That(File.Exists(path), Is.False, "the vault has this version");
+        Assert.That(await GetNote(sha).ConfigureAwait(false), Is.EqualTo(System.Net.HttpStatusCode.NotFound));
+
+        await File.WriteAllTextAsync(path, text + "\nnot the vault's\n").ConfigureAwait(false);
+        await Export().ConfigureAwait(false);
+        Assert.That(File.Exists(path), Is.True, "not the version the vault has");
+    }
+
+    [Test]
+    public async Task AMeetingDiscardedWithoutItsFilesOrWithdraw_IsTidiedByTheNextExport()
+    {
+        Start();
+        // Discarded before discards deleted anything: its files are there, and its note is in the vault.
+        var before = await Transcribed("discarded long ago").ConfigureAwait(false);
+        await Export().ConfigureAwait(false);
+        var version = (await Pending().ConfigureAwait(false))[before].Version;
+        await Do("noteFetched", $"{{ sha256: \"{before}\", version: {version.ToString(System.Globalization.CultureInfo.InvariantCulture)} }}", SyncKey).ConfigureAwait(false);
+        await DiscardOnTheMachineOnly(before).ConfigureAwait(false);
+
+        // An export that read the meeting before it was discarded, and offered its note after.
+        var raced = await Transcribed("discarded mid-export").ConfigureAwait(false);
+        Assert.That(await Discard(raced).ConfigureAwait(false), Is.EqualTo("Discarded"));
+        await WithInstances(i => i.Start<NoteMachine>(NoteMachine.KeyFor(raced), NoteMachine.ContextFor(raced, 1, new string('1', 64), "stub.md"), CancellationToken.None)).ConfigureAwait(false);
+        Directory.CreateDirectory(Path.Combine(_root, "notes"));
+        await File.WriteAllTextAsync(Path.Combine(_root, "notes", raced + ".md"), "a stub").ConfigureAwait(false);
+        var outbox = await SyncStateOutbox().ConfigureAwait(false);
+
+        await Export().ConfigureAwait(false);
+
+        foreach (var file in new[] { $"transcripts/{before}.json", $"transcripts/{before}.md", $"notes/{raced}.md" })
+            Assert.That(File.Exists(Path.Combine(_root, file)), Is.False, file);
+        Assert.That(await Pending().ConfigureAwait(false), Is.Empty);
+        Assert.That(await Withdrawn().ConfigureAwait(false), Is.EquivalentTo(new[] { before, raced }));
+        Assert.That(await SyncStateOutbox().ConfigureAwait(false), Is.Not.EqualTo(outbox), "the sync job is told there is work");
+    }
+
+    [Test]
     public async Task ANoteStoredPastTheEnd_IsKept_AndOnlyANewOneThereIsRefused()
     {
         Start();
@@ -467,6 +537,18 @@ public class NoteSyncTests
         using var response = await Post(document, UserKey).ConfigureAwait(false);
 
         Assert.That(ErrorCodes(response), Does.Contain("TRAX_AUTHORIZATION"));
+    }
+
+    /// <summary>Moves the meeting to Discarded on its machine alone, as discards did before they deleted anything.</summary>
+    private async Task DiscardOnTheMachineOnly(string sha)
+    {
+        for (var i = 0; i < 120; i++)
+        {
+            if (await WithInstances(m => m.Advance<MeetingMachine>(MeetingMachine.KeyFor(sha), nameof(MeetingTrigger.Discard), input: null, CancellationToken.None)).ConfigureAwait(false) is AdvanceOutcome.Advanced)
+                return;
+            await Task.Delay(250).ConfigureAwait(false);
+        }
+        Assert.Fail("the meeting could not be discarded");
     }
 
     private async Task<T> WithInstances<T>(Func<IMachineInstances, Task<T>> use)

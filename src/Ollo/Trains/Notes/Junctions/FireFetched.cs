@@ -10,15 +10,19 @@ namespace Ollo.Trains.Notes.Junctions;
 /// <summary>
 /// Fires Fetched for the version the Mac copied, then deletes the app's copy of it: the vault has it now, and a note
 /// (its summary and transcript) stays readable with the sync key only while it is on its way. A newer version written
-/// since is kept for the next fetch.
+/// since is kept for the next fetch. Done behind the <see cref="NoteGate"/>, so the export cannot offer a newer version
+/// between the check and the delete.
 /// </summary>
 public class FireFetched(IMachineInstances instances, MeetingCatalog catalog, MeetingPaths paths, AudioHasher hasher)
     : EffectJunction<NoteFetchedInput, MeetingAnswer>
 {
-    public override async Task<MeetingAnswer> Run(NoteFetchedInput input)
+    public override Task<MeetingAnswer> Run(NoteFetchedInput input) =>
+        MeetingPaths.IsSha256(input.Sha256)
+            ? NoteGate.Run(() => Fetched(input), CancellationToken)
+            : Task.FromResult(MeetingAnswer.Refused("BAD_HASH"));
+
+    private async Task<MeetingAnswer> Fetched(NoteFetchedInput input)
     {
-        if (!MeetingPaths.IsSha256(input.Sha256))
-            return MeetingAnswer.Refused("BAD_HASH");
         var note = (await catalog.Notes(CancellationToken).ConfigureAwait(false))
             .FirstOrDefault(n => string.Equals(n.Note.Sha256, input.Sha256, StringComparison.Ordinal));
         if (note is null)

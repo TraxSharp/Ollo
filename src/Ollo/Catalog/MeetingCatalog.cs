@@ -100,6 +100,10 @@ public sealed class MeetingCatalog(IDataContextProviderFactory trax)
     public async Task<string?> StateOfMeeting(string sha256, CancellationToken ct) =>
         await State(MeetingMachine.MachineId, MeetingMachine.KeyFor(sha256), ct).ConfigureAwait(false);
 
+    /// <summary>The state of the meeting's note (where it is between the app and the vault), or null when it has none.</summary>
+    public async Task<string?> StateOfNote(string sha256, CancellationToken ct) =>
+        await State(NoteMachine.MachineId, NoteMachine.KeyFor(sha256), ct).ConfigureAwait(false);
+
     /// <summary>The meeting's state, announced size and length, or null when there is no meeting for this hash.</summary>
     public async Task<MeetingFile?> FileOfMeeting(string sha256, CancellationToken ct)
     {

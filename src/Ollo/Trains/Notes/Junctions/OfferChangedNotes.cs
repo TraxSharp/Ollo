@@ -69,7 +69,7 @@ public class OfferChangedNotes(
                 continue;
             try
             {
-                if (await Offer(m, last?.Note, fileNames[m.Sha256], run).ConfigureAwait(false))
+                if (await Offer(m, last, fileNames[m.Sha256], run).ConfigureAwait(false))
                     offered++;
             }
             catch (JsonException e)
@@ -85,10 +85,13 @@ public class OfferChangedNotes(
         return new ExportNotesOutput { Offered = offered };
     }
 
-    /// <summary>Writes and offers the meeting's note when it changed; true when it was offered.</summary>
+    /// <summary>
+    /// Writes and offers the meeting's note when it changed; true when it was offered. An offered version whose file
+    /// is gone (a fetch of the version before deleted it) is written again, and counts as offered.
+    /// </summary>
     private async Task<bool> Offer(
         TimelineMeeting m,
-        NoteContext? last,
+        NoteRow? last,
         string fileName,
         (TimeZoneInfo Zone, Corrector Corrector, string Corrections, IReadOnlyDictionary<string, string> Projects) run
     )
@@ -96,8 +99,9 @@ public class OfferChangedNotes(
         var path = paths.Note(m.Sha256);
         var projectName = m.ProjectKey is { } key && run.Projects.TryGetValue(key, out var name) ? name : null;
         var fingerprint = NoteFingerprints.Of(m, projectName, fileName, paths.Summary(m.Sha256), paths.TranscriptJson(m.Sha256), run.Corrections, run.Zone.Id);
-        var sameName = last is not null && string.Equals(last.FileName, fileName, StringComparison.Ordinal);
-        if (sameName && NoteFingerprints.Unchanged(path, fingerprint, last?.Hash))
+        var sameName = last is not null && string.Equals(last.Note.FileName, fileName, StringComparison.Ordinal);
+        var lost = last is not null && string.Equals(last.State, nameof(NoteState.Offered), StringComparison.Ordinal) && !File.Exists(path);
+        if (sameName && !lost && NoteFingerprints.Unchanged(path, fingerprint, last?.Note.Hash))
             return false;
 
         var source = new NoteSource(
@@ -109,24 +113,39 @@ public class OfferChangedNotes(
         var text = NoteWriter.Render(source, run.Zone);
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
         NoteFingerprints.Record(path, fingerprint, hash);
-        if (sameName && string.Equals(last?.Hash, hash, StringComparison.Ordinal))
+        var same = sameName && string.Equals(last?.Note.Hash, hash, StringComparison.Ordinal);
+        if (same && !lost)
             return false;
+        return await NoteGate
+            .Run(() => Write(m.Sha256, last?.Note, path, text, same ? null : (hash, fileName)), CancellationToken)
+            .ConfigureAwait(false);
+    }
 
+    /// <summary>
+    /// Writes the note, and offers it as a new version unless <paramref name="offer"/> is null (the version already
+    /// offered, written again). False, writing nothing, when the meeting was discarded since this run read it.
+    /// </summary>
+    private async Task<bool> Write(string sha, NoteContext? last, string path, string text, (string Hash, string FileName)? offer)
+    {
+        if (await catalog.StateOfMeeting(sha, CancellationToken).ConfigureAwait(false) is not { } state || !WithTranscript.Contains(state))
+            return false;
         Directory.CreateDirectory(Path.GetDirectoryName(path) ?? ".");
         await File.WriteAllTextAsync(path + ".tmp", text, CancellationToken).ConfigureAwait(false);
         File.Move(path + ".tmp", path, overwrite: true);
+        if (offer is not { } o)
+            return true;
 
         if (last is null)
             await instances
-                .Start<NoteMachine>(NoteMachine.KeyFor(m.Sha256), NoteMachine.ContextFor(m.Sha256, 1, hash, fileName), CancellationToken)
+                .Start<NoteMachine>(NoteMachine.KeyFor(sha), NoteMachine.ContextFor(sha, 1, o.Hash, o.FileName), CancellationToken)
                 .ConfigureAwait(false);
         else
             await Advance
                 .Fire<NoteMachine>(
                     instances,
-                    NoteMachine.KeyFor(m.Sha256),
+                    NoteMachine.KeyFor(sha),
                     nameof(NoteTrigger.Offer),
-                    Advance.Input(new NoteOfferInput { Version = last.Version + 1, Hash = hash, FileName = fileName }),
+                    Advance.Input(new NoteOfferInput { Version = last.Version + 1, Hash = o.Hash, FileName = o.FileName }),
                     CancellationToken
                 )
                 .ConfigureAwait(false);
