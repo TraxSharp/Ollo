@@ -30,6 +30,11 @@ the app. It copies the repository in (it's never mounted), and runs:
 To run one script, pass it in quotes: `bash ops/test/run.sh 'bash ops/test/host-tests.sh'`. `--clean` removes the
 image afterwards; it's about 3.5 GB.
 
+The image's tag is a hash of `ops/docker/Dockerfile` and the `.sha256` files (`ops/test/workbench-tag.sh`), so a new
+base image digest, tool version or model builds it again on the next run, and the older image is removed.
+`OLLO_WORKBENCH=<image>` uses an image you already have instead, and `OLLO_TEST_CONTAINER=<name>` names the test
+container, so several runs can share the machine.
+
 `sync-test.sh`, `live-check.sh` and `record-check.sh` need a real meeting recording: a 16 kHz mono WAV of at least six
 minutes, at `IS1009c.wav` in the `ollo_ami` volume. These checks used meeting IS1009c from the
 [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/) (CC BY 4.0). Any recording of people talking works:

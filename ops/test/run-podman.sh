@@ -5,6 +5,8 @@
 #   bash ops/test/run-podman.sh 'bash ops/test/host-tests.sh'    one script (run from the copy's root)
 #   bash ops/test/run-podman.sh --out web/src/trax '...'         copy a file or folder back afterwards
 #   bash ops/test/run-podman.sh --clean                          remove the workbench image afterwards
+#   OLLO_WORKBENCH=localhost/ollo-workbench:latest         use this image instead (built if missing)
+# The workbench's tag is a hash of what it is built from (ops/test/workbench-tag.sh), as in run.sh.
 #
 # Downloads go through the egress proxy (ops/docker/egress) on an internal network, ollo-build, as in
 # ops/server/build.sh: rootless Podman cannot put a build on a named network, so the build runs in a jail container's
@@ -38,21 +40,25 @@ cleanup() {
 trap cleanup EXIT
 for _ in $(seq 30); do podman logs ollo-build-egress 2>&1 | grep -q "Accepting HTTP" && break; sleep 1; done
 
-if ! podman image exists localhost/ollo-workbench:latest; then
+IMAGE=${OLLO_WORKBENCH:-localhost/ollo-workbench:$(bash ops/test/workbench-tag.sh)}
+if ! podman image exists "$IMAGE"; then
     podman run -d --name ollo-build-jail --network ollo-build --cap-drop ALL \
         --entrypoint sleep localhost/ollo-egress:current infinity >/dev/null
     JAIL=$(podman inspect -f '{{.NetworkSettings.SandboxKey}}' ollo-build-jail)
     podman build --network "ns:$JAIL" \
         --build-arg HTTP_PROXY=http://$PROXY:3128 --build-arg HTTPS_PROXY=http://$PROXY:3128 \
         --build-arg http_proxy=http://$PROXY:3128 --build-arg https_proxy=http://$PROXY:3128 \
-        -f ops/docker/Dockerfile --target workbench -t localhost/ollo-workbench:latest .
+        -f ops/docker/Dockerfile --target workbench -t "$IMAGE" .
+    if [ -z "${OLLO_WORKBENCH:-}" ]; then # the workbenches built from older files
+        podman image ls localhost/ollo-workbench --format '{{.Repository}}:{{.Tag}}' | grep -vxF "$IMAGE" | xargs -r podman rmi >/dev/null 2>&1 || true
+    fi
 fi
 
 AMI=()
 podman volume exists ollo_ami && AMI=(-v ollo_ami:/opt/stt/ami:ro)
 # The image's proxy.sh names the proxy "egress", as Docker's DNS would.
 podman run -d --name ollo-test --network ollo-build --add-host "egress:$PROXY" ${AMI[@]+"${AMI[@]}"} \
-    --cap-drop ALL --security-opt no-new-privileges --entrypoint sleep localhost/ollo-workbench:latest infinity >/dev/null
+    --cap-drop ALL --security-opt no-new-privileges --entrypoint sleep "$IMAGE" infinity >/dev/null
 tar --no-xattrs --exclude bin --exclude obj --exclude node_modules --exclude wwwroot --exclude .git \
     --exclude TestResults --exclude .env --exclude server.env -cf - . |
     podman exec -i ollo-test sh -c 'mkdir -p /home/agent/Ollo && tar -xf - -C /home/agent/Ollo'
@@ -62,5 +68,5 @@ podman exec ollo-test bash -c "source /etc/profile.d/proxy.sh; cd /home/agent/Ol
 for path in ${OUT[@]+"${OUT[@]}"}; do
     podman exec ollo-test tar -cf - -C /home/agent/Ollo "$path" | tar -xf - && echo "copied back: $path"
 done
-[ "$CLEAN" = no ] || podman rmi localhost/ollo-workbench:latest >/dev/null
+[ "$CLEAN" = no ] || podman rmi "$IMAGE" >/dev/null
 exit $status
