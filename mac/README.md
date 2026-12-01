@@ -17,7 +17,7 @@ bash mac/build.sh --install   # → /Applications/Ollo.app, and opens it
 swift test --package-path mac # the app's tests (swift-testing; git ones use temporary folders, never your config)
 ```
 
-A release (the tag workflow runs these, [docs/releasing.md](../docs/releasing.md)):
+A release (the Release workflow runs these from the tag it cuts, [docs/releasing.md](../docs/releasing.md)):
 
 ```bash
 bash mac/build.sh --release --version 1.2.3 --build 45   # version and build number stamped into the app's Info.plist

@@ -15,7 +15,8 @@ download goes through the allowlist proxy in `ops/docker/egress/squid.conf`.
 | `mac/` | The Mac app ([mac/README.md](../mac/README.md)). |
 | `ops/server/` | The server setup: the pod, its firewall, the build, and the Mac-side `deploy.sh` and `keys.sh`. See [server.md](server.md). |
 | `ops/test/` | The test runner and the end-to-end checks. |
-| `.github/workflows/` | CI (`ci.yml`): the NUnit suite in the workbench, the page's type-check and `node --test`, and the Mac app's `swift build` and `swift test`. Releases (`release.yml`): see [releasing.md](releasing.md). |
+| `.github/workflows/` | CI (`ci.yml`): the NUnit suite in the workbench, the page's type-check and `node --test`, the Mac app's `swift build` and `swift test`, and the release tooling's `npm test`. Releases (`release.yml`), dispatched by hand: see [releasing.md](releasing.md). |
+| `package.json`, `.releaserc.json`, `.github/release/` | The release tooling: semantic-release and the plugin that adds pull requests' release notes, with their tests (`npm test` at the root, in a container: `docker run --rm -v "$PWD":/src:ro node:22-bookworm sh -c 'cp -r /src /w && cd /w && npm ci --ignore-scripts && npm test'`). See [releasing.md](releasing.md). |
 | `.github/brand/` | The logo, drawn by `draw.py`. |
 
 ## Running the tests

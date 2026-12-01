@@ -1,38 +1,108 @@
 # Releasing Ollo
 
-A release is the Mac app as a disk image on a GitHub release, plus the `appcast.xml` its updater reads. Pushing a
-version tag builds and publishes it (`.github/workflows/release.yml`). Nothing is built on your Mac.
+A release is the Mac app as a disk image on a GitHub release, plus the `appcast.xml` its updater reads. A maintainer
+starts one by hand from the Actions tab; the Release workflow (`.github/workflows/release.yml`) decides the version,
+tags it, builds from the tag and publishes. Nothing is built on your Mac, and nothing is committed back to `main`: the
+release notes are written from the commits and the pull requests, and live on the GitHub release.
+
+## Commits decide the version
+
+[semantic-release](https://github.com/semantic-release/semantic-release) reads every commit on `main` since the last
+`v*` tag, with its default (angular) preset, and cuts one version at the highest bump they call for. Pull requests are
+squash-merged with their title as the commit, so the title's type is what counts ([CONTRIBUTING.md](../CONTRIBUTING.md)):
+
+| Commit | Release |
+|---|---|
+| `feat:` | minor (0.1.0 → 0.2.0) |
+| `fix:`, `perf:` | patch (0.1.0 → 0.1.1) |
+| `revert:` | patch, but only with `This reverts commit <sha>.` in the body, which `git revert` writes |
+| `refactor:`, `docs:`, `test:`, `build:`, `ci:`, `chore:` | none |
+| `BREAKING CHANGE:` in the body or footer | major |
+| `feat!:`, `fix!:` without that footer | **none**: the angular preset doesn't read `!`, so the title doesn't parse |
+
+If no commit since the last tag calls for a release, the workflow tags nothing and builds nothing. A real fix merged
+as `chore:` or `refactor:` is invisible to it; an empty commit on `main` gives the next release something to cut:
+
+```bash
+git commit --allow-empty -m "fix(mac): <what the earlier commit fixed>"
+```
+
+To see what is waiting to be released:
+
+```bash
+git fetch --tags
+git log --oneline "$(git describe --tags --abbrev=0 --match 'v*' origin/main)"..origin/main
+```
+
+### Versions stay 0.x
+
+Ollo is 0.x, and stays there until its owner decides otherwise. The baseline tag `v0.0.0` sits on the commit before
+the one that brought in this release process, pushed once by whoever merged it:
+
+```bash
+git tag -s v0.0.0 <the commit before it> -m "Ollo's baseline: nothing released"
+git push origin v0.0.0
+```
+
+semantic-release counts from it, so the first `feat:` after it releases 0.1.0, and from then on `feat:` moves the
+minor version and `fix:` the patch. Without that tag, semantic-release would start at 1.0.0.
+
+semantic-release has no 0.x mode: a `BREAKING CHANGE:` footer releases **1.0.0** even from 0.x. While Ollo is 0.x,
+don't write one; a `feat:` (a minor version, which in 0.x may change what users rely on) is the right type for a
+breaking change, and the pull request's release notes say what breaks.
 
 ## Cutting a release
 
 1. Make sure `main` is green in CI.
-2. If a NuGet or npm package changed since the last release, regenerate the notices the app carries, and commit them:
+2. If a NuGet or npm package changed since the last release, regenerate the notices the app carries, and merge them
+   first:
    ```bash
    bash ops/test/run.sh --out THIRD_PARTY_NOTICES.md 'bash ops/licenses/notices.sh'
    ```
-3. In `CHANGELOG.md`, give the top section its version and date (`## [0.2.0] - 2027-01-15`) and start a new
-   `## [0.3.0] - Unreleased` above it if you like. The workflow uses that version's section as the release notes, and
-   fails if there isn't one.
-4. Tag the commit and push the tag:
-   ```bash
-   git tag -s v0.2.0 -m "Ollo 0.2.0"
-   git push origin v0.2.0
-   ```
+3. Open the repository's **Actions** tab, choose **Release**, and **Run workflow** on `main`.
+4. CI runs first, all of it, at that commit. Then the `release` job waits for an approval in the `release`
+   environment: approve it from the run's page (**Review deployments**).
+5. semantic-release decides the version from the commits since the last tag (`feat` → minor, `fix` → patch), tags
+   the commit (`v0.2.0`), and creates the GitHub release as a draft with its notes. If nothing calls for a release,
+   it says so and the run ends there.
+6. The server and the app are built from the tag, and the last job attaches the disk image and `appcast.xml` to the
+   draft and publishes it, which makes it the latest release.
 
-The tag must look like `v1.2.3`. The version (`CFBundleShortVersionString`) is the tag without its `v`; the build
-number (`CFBundleVersion`, which Sparkle compares) is the workflow's run number, so it grows with every release.
+The version (`CFBundleShortVersionString`) is the tag without its `v`; the build number (`CFBundleVersion`, which
+Sparkle compares) is the workflow's run number, so it grows with every release.
+
+### Release notes
+
+semantic-release writes one line per commit, grouped by type, and a squash-merged pull request is one commit. A pull
+request whose description has a `## Release notes` section gets that section copied into the release, under its
+title, above the commit list (`.github/release/pr-release-notes.mjs`). It is published as written, and only from an
+author with write access to the repository. Until the app is notarized, the workflow adds the steps for opening it
+the first time.
+
+### When a job fails
+
+The release stays a draft until the last job has attached its files, because the app's updater reads
+`releases/latest/download/appcast.xml`: a published release without one would break every copy's update check. If
+the `server`, `app` or `publish` job fails after the tag exists, fix what broke outside the repository (a secret, a
+flaky download) and use **Re-run failed jobs**: it builds the same tag again without cutting another version. If the
+code itself has to change, delete the draft and merge a `fix:`; the next run cuts the next patch version, and the
+tag without a release stays behind as a gap.
 
 ## What the workflow does
 
 | Job | Runner | Does |
 |---|---|---|
-| `server` | ubuntu-24.04 | `bash mac/build-server.sh`: the app's server, built in Docker through the egress proxy (GitHub's macOS runners have no Docker). Uploaded as an artifact, packed so its executable stays executable. |
-| `app` | macos-15 | `mac/build.sh --release --version … --build …`, `codesign --verify --deep --strict`, `mac/make-dmg.sh`. Then, for each secret that exists: Developer ID signing, notarization and stapling; the Sparkle signature and `appcast.xml`. Writes the release notes from `CHANGELOG.md`. |
-| `publish` | ubuntu-24.04 | `gh release create` with the disk image, `appcast.xml` (when there is one) and the notes. The only job that may write to the repository, and it runs no project code. |
+| `build-test` | (CI's) | The whole of `.github/workflows/ci.yml`, called with `workflow_call`, at the commit being released. Read-only. |
+| `release` | ubuntu-24.04 | Behind the `release` environment, and only for `main`. `npm ci --ignore-scripts` and `npx semantic-release` (`.releaserc.json`): the tag and the draft release, and the version written to `.release-version` for the jobs below. Its egress is limited to GitHub and npm (harden-runner). It holds the only token that can tag, and builds nothing. |
+| `server` | ubuntu-24.04 | From the tag: `bash mac/build-server.sh`, the app's server built in Docker through the egress proxy (GitHub's macOS runners have no Docker). Uploaded as an artifact, packed so its executable stays executable. |
+| `app` | macos-15 | From the tag: `mac/build.sh --release --version … --build …`, `codesign --verify --deep --strict`, `mac/make-dmg.sh`. Then, for each secret that exists: Developer ID signing, notarization and stapling; the Sparkle signature and `appcast.xml`. |
+| `publish` | ubuntu-24.04 | `gh release upload` of the disk image and `appcast.xml` (when there is one) to the draft, the first-launch steps added to its notes while the app isn't notarized, and the draft published. It runs no project code. |
 
 Every action is pinned by its commit SHA, and the Sparkle tools archive by its SHA-256 (in the workflow's `env`). When
 `mac/Package.swift` moves to a new Sparkle, update `SPARKLE` and `SPARKLE_SHA256` there too: GitHub shows each
-release asset's `sha256:` digest, and `shasum -a 256` on a download should match it.
+release asset's `sha256:` digest, and `shasum -a 256` on a download should match it. The release tooling is
+`package.json` and `package-lock.json` at the root (the same versions as Trax's), tested by CI's `Release tooling`
+job; `.github/release/release-workflow.test.mjs` checks the workflow's shape and runs its shell steps.
 
 ## Secrets
 
@@ -133,7 +203,13 @@ risk is that a file disappears (a pruned build, a replaced release asset), and n
 Settings that live on GitHub, not in the repository. Set them right after the repository goes public:
 
 - [ ] **A ruleset on `main`** (Settings → Rules → Rulesets): block force pushes and deletion, require a pull request,
-      and require the CI checks (`Server tests`, `Web page`, `Mac app`) to pass.
+      and require the CI checks (`Server tests`, `Web page`, `Mac app`, `Release tooling`) to pass.
+- [ ] **The `release` environment** (Settings → Environments → New environment `release`): required reviewer = the
+      owner, and deployment branches = `main` only (*Selected branches and tags*, a rule for `main`). The release
+      job waits on it, so no dispatch tags a version or creates a release until the owner approves it.
+- [ ] **Squash merging only**, with the pull request title as the commit message (Settings → General → Pull
+      Requests: allow squash merging, default commit message *Pull request title*; untick merge commits and
+      rebase merging), so the title's Conventional Commit type is what semantic-release reads.
 - [ ] **Fork pull requests** (Settings → Actions → General): require approval before running workflows for
       first-time contributors (the default), or for all outside contributors.
 - [ ] **Private vulnerability reporting** on (Settings → Code security), so SECURITY.md's *Report a vulnerability*
