@@ -25,6 +25,35 @@ The server is built in Docker through the egress proxy, like everything else her
 the Mac (Xcode command line tools). Without mac/build/server, the app can only connect to a server. Signed ad hoc,
 which is enough on your own Mac.
 
+## Updates
+
+The app updates itself with [Sparkle](https://sparkle-project.org) 2 (pinned in `Package.swift`). It reads the latest
+GitHub release's `appcast.xml` (`SUFeedURL` in `Resources/Info.plist`) and installs an update only if it is signed
+with the private half of the key in `Resources/sparkle-public-key.txt`, which `build.sh --release` writes into the app
+(`SUPublicEDKey`). A build without that key (any build made without `--release`, or before the key exists) doesn't
+update itself, and *Check for Updates…* says so. Making the key and a release: [docs/releasing.md](../docs/releasing.md).
+
+What Sparkle does with an app signed ad hoc, as releases are until there is a Developer ID:
+
+- **Updates work.** Sparkle accepts an update when *either* its EdDSA signature matches the running app's
+  `SUPublicEDKey` *or* the old and new apps have the same code-signing identity (`SUUpdateValidator`). An ad hoc app
+  has no identity that stays the same between builds, so the EdDSA signature alone is what lets an update in; without
+  `SUPublicEDKey` no update could be checked, which is why such a build has updates off. Sparkle doesn't need a
+  Developer ID (its maintainer says so); Apple's Gatekeeper is what makes one worth having.
+- **Library validation.** Under the hardened runtime, an ad hoc app can't load an ad hoc Sparkle.framework (dyld:
+  "mapping process and mapped file (non-platform) have different Team IDs"; checked on this Mac). So an ad hoc build,
+  and only that, is signed with `com.apple.security.cs.disable-library-validation`. Signed with a Developer ID, the
+  app and Sparkle share a Team ID and validation stays on. Sparkle's XPC services are only for sandboxed apps and are
+  left out.
+- **Quarantine.** The docs don't say; Sparkle's maintainer confirms that the installed update carries no quarantine
+  flag, though macOS still runs some checks on its first launch. Only the first copy, from the downloaded DMG, meets
+  Gatekeeper: on macOS 15 and later an ad hoc app needs System Settings → Privacy & Security → *Open Anyway* once.
+- **Translocation and read-only volumes.** Sparkle can't replace an app that runs from the DMG or from a translocated
+  copy (a quarantined app opened where it was downloaded), and by default doesn't tell you. So Ollo offers to move
+  itself to Applications when it runs from either.
+- **Checking on its own.** Sparkle asks on the second launch whether to check automatically (*Check Automatically*
+  is the default button); Settings → General changes it later.
+
 ## What "This Mac" needs, and where it goes
 
 The app is about 190 MB (the server, self-contained). The speech tools and models are not inside it: the first start

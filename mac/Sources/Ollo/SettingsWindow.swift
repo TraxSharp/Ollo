@@ -37,6 +37,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     var onImportNotes: (() -> Void)?
     /// Opens a place in the main window (the setup checklist, the word corrections).
     var onOpen: ((PagePlace) -> Void)?
+    /// Updates: General's "Check for updates automatically".
+    var updater: Updater? {
+        get { general.updater }
+        set { general.updater = newValue }
+    }
 
     private var window: NSWindow?
     private var tabs: NSTabViewController?
@@ -214,11 +219,14 @@ private final class GeneralPane: NSViewController {
     var onModeChange: ((Mode) -> Void)?
     var onRestartServer: (() -> Void)?
     var onOpen: ((PagePlace) -> Void)?
+    var updater: Updater?
 
     private let modePopup = NSPopUpButton()
     private let modeNote = UI.note("")
     private let port = NSTextField()
     private let login = NSButton(checkboxWithTitle: "Open Ollo when I log in (in the menu bar)", target: nil, action: nil)
+    private let autoUpdate = NSButton(checkboxWithTitle: "Check for updates automatically", target: nil, action: nil)
+    private let updateNote = UI.note("")
     private let keys = UI.note("")
     private let keyPopup = NSPopUpButton()
     private let keyButtons = UI.row([])
@@ -235,6 +243,8 @@ private final class GeneralPane: NSViewController {
         port.action = #selector(portChanged)
         login.target = self
         login.action = #selector(toggleLogin)
+        autoUpdate.target = self
+        autoUpdate.action = #selector(toggleAutoUpdate)
         keyPopup.target = self
         keyPopup.action = #selector(keySourceChanged)
         let portLine = UI.labeled("Port on this Mac", UI.row([port, UI.note("Change only if another app already uses it.", width: 360)]))
@@ -246,6 +256,8 @@ private final class GeneralPane: NSViewController {
             UI.separator(),
             UI.heading("Starting up"),
             login,
+            autoUpdate,
+            updateNote,
             UI.separator(),
             UI.heading("Keys"),
             UI.labeled("Keep them in", keyPopup),
@@ -272,6 +284,11 @@ private final class GeneralPane: NSViewController {
         port.stringValue = "\(Config.localPort)"
         port.isEnabled = local
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        autoUpdate.isEnabled = updater?.isOn == true
+        autoUpdate.state = updater?.checksAutomatically == true ? .on : .off
+        updateNote.stringValue = updater?.isOn == true
+            ? "About once a day. Ollo asks before installing an update, and Ollo → Check for Updates… looks now."
+            : "This copy was built without the key release updates are signed with, so it doesn't update itself."
         showKeys()
     }
 
@@ -362,6 +379,10 @@ private final class GeneralPane: NSViewController {
             alert.informativeText = "Each is a reference such as op://<vault>/<item>/password, and the two are different items."
         }
         return false
+    }
+
+    @objc private func toggleAutoUpdate() {
+        updater?.checksAutomatically = autoUpdate.state == .on
     }
 
     @objc private func keySourceChanged() {

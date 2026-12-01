@@ -5,7 +5,9 @@
 #   bash mac/build.sh --install  → also copies it to /Applications (quitting a running copy first) and opens it
 #   bash mac/build.sh --release --version 1.2.3 --build 45
 #                                → the same app for a release: its version and build number stamped into the app's
-#                                  Info.plist (never mac/Resources/Info.plist), and the server required.
+#                                  Info.plist (never mac/Resources/Info.plist), with the key its updates are checked
+#                                  against (mac/Resources/sparkle-public-key.txt; none: updates are off), and the
+#                                  server and THIRD_PARTY_NOTICES.md required.
 # Needs only the Xcode command line tools. Signed with MAC_SIGN_IDENTITY (default "-": ad hoc, with the hardened
 # runtime), which is fine on this Mac. With a Developer ID identity, every Mach-O inside is signed with the hardened
 # runtime and a secure timestamp, ready for notarization (docs/releasing.md).
@@ -41,15 +43,29 @@ elif [ -n "$VERSION$BUILD" ]; then
 fi
 
 swift build --package-path "$HERE" -c release --arch arm64
-BIN=$(swift build --package-path "$HERE" -c release --arch arm64 --show-bin-path)/Ollo
+PRODUCTS=$(swift build --package-path "$HERE" -c release --arch arm64 --show-bin-path)
+BIN="$PRODUCTS/Ollo"
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN" "$APP/Contents/MacOS/Ollo"
+# Sparkle (updates), from the pinned package, symlinks kept (its signature covers them), found next to the app's
+# executable. Its XPC services are only for sandboxed apps, which Ollo isn't.
+ditto "$PRODUCTS/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
+rm -rf "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices" "$APP/Contents/Frameworks/Sparkle.framework/XPCServices"
+install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/Ollo"
 cp "$HERE/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$HERE/Resources/MenuBar.svg" "$APP/Contents/Resources/MenuBar.svg"
 if [ "$RELEASE" = 1 ]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $BUILD" "$APP/Contents/Info.plist"
+    # Updates are installed only when signed with the private half of this key (Sparkle's EdDSA). One line, base64.
+    KEY=$(tr -d '[:space:]' < "$HERE/Resources/sparkle-public-key.txt" 2>/dev/null || true)
+    if [ -n "$KEY" ]; then
+        [[ "$KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]] || fail "mac/Resources/sparkle-public-key.txt isn't a base64 EdDSA public key (from Sparkle's generate_keys)"
+        /usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $KEY" "$APP/Contents/Info.plist"
+    else
+        echo "note: no key in mac/Resources/sparkle-public-key.txt, so this release doesn't update itself (Check for Updates… says so)." >&2
+    fi
 fi
 # What "This Mac" mode needs: the pins for the speech tools it downloads (the image's models.sha256 and the macOS
 # tools'), the sync script it runs, and the server (mac/build-server.sh, built in Docker).
@@ -93,6 +109,12 @@ else
     echo "note: no mac/build/server, so this app can only connect to a server. Run mac/build-server.sh first." >&2
 fi
 
+# Sparkle, re-signed from the inside out as its documentation does it: its helpers, then the framework.
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+sign "$SPARKLE/Versions/B/Autoupdate"
+sign "$SPARKLE/Versions/B/Updater.app"
+sign "$SPARKLE"
+
 # The app icon, from the brand's SVG, drawn inset to the macOS icon grid, then made into an iconset.
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -105,7 +127,12 @@ done
 iconutil -c icns "$WORK/Ollo.iconset" -o "$APP/Contents/Resources/Ollo.icns"
 
 if [ "$IDENTITY" = "-" ]; then
-    codesign --force --sign - --options runtime --entitlements "$HERE/Resources/Ollo.entitlements" "$APP"
+    # Signed ad hoc, the app and Sparkle have no Team ID to match, and the hardened runtime's library validation
+    # refuses to load Sparkle ("different Team IDs"). Only an ad hoc build turns it off; with an identity, both carry
+    # the same Team ID and it stays on.
+    cp "$HERE/Resources/Ollo.entitlements" "$WORK/adhoc.entitlements"
+    /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" "$WORK/adhoc.entitlements"
+    codesign --force --sign - --options runtime --entitlements "$WORK/adhoc.entitlements" "$APP"
 else
     codesign --force --sign "$IDENTITY" --timestamp --options runtime --entitlements "$HERE/Resources/Ollo.entitlements" "$APP"
 fi

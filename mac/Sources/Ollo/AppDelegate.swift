@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let sync = SyncJob()
     private let settings = SettingsWindow()
     private let acknowledgements = Acknowledgements()
+    private let updater = Updater()
     private var statusItem: NSStatusItem!
     private let recordItem = NSMenuItem(title: "Start Recording", action: #selector(menuRecord), keyEquivalent: "")
     private let noteItem = NSMenuItem(title: "Note at This Moment", action: #selector(menuNote), keyEquivalent: "")
@@ -55,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.main.showStatus("Ollo's server stopped.", detail: message, problem: true,
                                   buttons: [.init(id: "retry", title: "Try Again", primary: true), .init(id: "logs", title: "Show the Log")], log: log)
         }
+        settings.updater = updater
         settings.onModeChange = { [weak self] in self?.switchMode(to: $0) }
         settings.onRestartServer = { [weak self] in self?.connect(restart: true) }
         settings.stopServer = { [weak self] in
@@ -391,6 +393,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func menuCorrections() { main.open(.corrections) }
     @objc private func reload() { main.reload() }
     @objc private func menuAcknowledgements() { acknowledgements.show() }
+    @objc private func menuCheckForUpdates() { updater.checkForUpdates() }
 
     /// The page in your browser. With keys nobody saw (made fresh, or in the Keychain) the browser is signed in with
     /// a one-time code from the server (BrowserHandoff), never the key itself; without a code the page asks for the
@@ -482,6 +485,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             whereItem,
             NSMenuItem(title: "Open in Browser", action: #selector(openInBrowser), keyEquivalent: ""),
             NSMenuItem(title: "Settings…", action: #selector(menuSettings), keyEquivalent: ","),
+            NSMenuItem(title: "Check for Updates…", action: #selector(menuCheckForUpdates), keyEquivalent: ""),
             .separator(),
             NSMenuItem(title: "Quit Ollo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"),
         ]
@@ -511,6 +515,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         submenu("Ollo", [
             item("About Ollo", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""),
             item("Acknowledgements", #selector(menuAcknowledgements), "", target: self),
+            item("Check for Updates…", #selector(menuCheckForUpdates), "", target: self),
             .separator(),
             item("Settings…", #selector(menuSettings), ",", target: self),
             .separator(),

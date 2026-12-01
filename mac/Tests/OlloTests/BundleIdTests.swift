@@ -15,4 +15,8 @@ import Testing
         #expect(types?.first?["CFBundleURLName"] as? String == "net.traxsharp.ollo.commands")
         #expect(SyncJob.label == "net.traxsharp.ollo.sync")
     }
+
+    @Test func updatesComeFromTheReleasesFeed() {
+        #expect(plist["SUFeedURL"] as? String == "https://github.com/TraxSharp/Ollo/releases/latest/download/appcast.xml")
+    }
 }
