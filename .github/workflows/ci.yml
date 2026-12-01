@@ -1,5 +1,5 @@
-# The tests, on every push to main and every pull request. Each action is pinned by its full commit SHA, and each
-# runner by its image version.
+# The tests, on every push to main and every pull request, and before every release (release.yml calls this file).
+# Each action is pinned by its full commit SHA, and each runner by its image version.
 name: CI
 
 on:
@@ -7,13 +7,16 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # release.yml runs this before it tags a version, so nothing is released from a main that doesn't pass.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A release's run (github.workflow_ref is then release.yml's) must not cancel, or be cancelled by, a push's.
+  group: ci-${{ github.workflow_ref }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   host:
@@ -56,3 +59,31 @@ jobs:
           persist-credentials: false
       - name: Build and test
         run: cd mac && swift build && swift test
+
+  release-tooling:
+    name: Release tooling (node --test)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: block
+          disable-telemetry: true
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            release-assets.githubusercontent.com:443
+            objects.githubusercontent.com:443
+            registry.npmjs.org:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The version release.yml runs semantic-release on.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: Install (locked, no install scripts)
+        run: npm ci --ignore-scripts
+      - name: Test
+        run: npm test
