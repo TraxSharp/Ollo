@@ -31,14 +31,16 @@ CMD=${1:-'bash ops/test/host-tests.sh && bash ops/test/sync-test.sh'}
 
 docker compose build -q egress
 docker compose up -d egress
+# The proxy by its address on the build network (OLLO_SUBNET in .env moves it): build steps don't get Docker's DNS.
+PROXY=http://$(docker inspect -f '{{(index .NetworkSettings.Networks "ollo_build").IPAddress}}' ollo-egress):3128
 IMAGE=${OLLO_WORKBENCH:-ollo-workbench:$(bash ops/test/workbench-tag.sh)}
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
     docker buildx inspect ollo >/dev/null 2>&1 ||
         docker buildx create --name ollo --driver docker-container --driver-opt network=ollo_build \
             --driver-opt env.http_proxy=http://egress:3128 --driver-opt env.https_proxy=http://egress:3128 >/dev/null
     docker buildx build --builder ollo --load -t "$IMAGE" --target workbench \
-        --build-arg HTTP_PROXY=http://172.30.11.2:3128 --build-arg HTTPS_PROXY=http://172.30.11.2:3128 \
-        --build-arg http_proxy=http://172.30.11.2:3128 --build-arg https_proxy=http://172.30.11.2:3128 \
+        --build-arg HTTP_PROXY="$PROXY" --build-arg HTTPS_PROXY="$PROXY" \
+        --build-arg http_proxy="$PROXY" --build-arg https_proxy="$PROXY" \
         -f ops/docker/Dockerfile .
     docker buildx rm ollo >/dev/null
     if [ -z "${OLLO_WORKBENCH:-}" ]; then # the workbenches built from older files: about 3.5 GB each

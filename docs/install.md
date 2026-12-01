@@ -98,5 +98,9 @@ the app is running with.
 - **The page says "Invalid Hostname".** The app answers only to `127.0.0.1` and `localhost`. To reach it by another
   name, add that name to `Ollo__AllowedHosts` in `compose.yaml`, separated by `;`.
 - **Port 5400 is in use.** Stop whatever listens there, or change the port in `compose.yaml` (`127.0.0.1:5400:5400`).
+- **"Pool overlaps with other one on this address space".** Another Docker network or a VPN already uses
+  172.30.10.0/24 or 172.30.11.0/24. Pick a free range, put it in `.env` as, say, `OLLO_SUBNET=172.29` (the first
+  two numbers; the setup uses `.10.0/24` and `.11.0/24` under it), then run `docker compose --profile local down` and
+  `bash ops/docker/local.sh` again.
 - **The build fails on a download.** `docker logs ollo-egress | grep DENIED` shows what the proxy refused.
 - **Transcription is killed partway.** Give Docker Desktop more memory (Settings → Resources).

@@ -18,10 +18,11 @@ name: ollo
 
 x-proxy-args: &proxy
   # The proxy by its address on the build network: build steps do not get Docker's DNS, the builder does.
-  HTTP_PROXY: http://172.30.11.2:3128
-  HTTPS_PROXY: http://172.30.11.2:3128
-  http_proxy: http://172.30.11.2:3128
-  https_proxy: http://172.30.11.2:3128
+  # OLLO_SUBNET (in .env, default 172.30) moves both networks when another network or a VPN already uses 172.30.
+  HTTP_PROXY: http://${OLLO_SUBNET:-172.30}.11.2:3128
+  HTTPS_PROXY: http://${OLLO_SUBNET:-172.30}.11.2:3128
+  http_proxy: http://${OLLO_SUBNET:-172.30}.11.2:3128
+  https_proxy: http://${OLLO_SUBNET:-172.30}.11.2:3128
 
 x-locked: &locked
   read_only: true
@@ -103,11 +104,13 @@ services:
       context: ops/docker/egress
     # Docker Desktop defines host.docker.internal (the model server on the Mac); Docker Engine on Linux needs it named.
     extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      OLLO_SUBNET: ${OLLO_SUBNET:-172.30}
     networks:
       app:
-        ipv4_address: 172.30.10.2
+        ipv4_address: ${OLLO_SUBNET:-172.30}.10.2
       build:
-        ipv4_address: 172.30.11.2
+        ipv4_address: ${OLLO_SUBNET:-172.30}.11.2
       outside: {}
     tmpfs:
       - /tmp
@@ -120,13 +123,13 @@ networks:
     internal: true
     ipam:
       config:
-        - subnet: 172.30.10.0/24
+        - subnet: ${OLLO_SUBNET:-172.30}.10.0/24
   build:
     name: ollo_build
     internal: true
     ipam:
       config:
-        - subnet: 172.30.11.0/24
+        - subnet: ${OLLO_SUBNET:-172.30}.11.0/24
   outside: {}
 
 volumes:

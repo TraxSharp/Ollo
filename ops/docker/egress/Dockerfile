@@ -3,6 +3,7 @@
 FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 RUN apt-get update && apt-get install -y --no-install-recommends squid socat && rm -rf /var/lib/apt/lists/*
 COPY squid.conf /etc/squid/squid.conf
+COPY --chmod=0755 start.sh /usr/local/bin/start-proxy
 USER proxy
 EXPOSE 3128
-ENTRYPOINT ["squid", "-N", "-f", "/etc/squid/squid.conf"]
+ENTRYPOINT ["/usr/local/bin/start-proxy"]
