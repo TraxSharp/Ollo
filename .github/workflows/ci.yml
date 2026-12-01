@@ -1,4 +1,5 @@
-# The tests, on every push to main and every pull request. Each action is pinned by its full commit SHA.
+# The tests, on every push to main and every pull request. Each action is pinned by its full commit SHA, and each
+# runner by its image version.
 name: CI
 
 on:
@@ -16,7 +17,7 @@ concurrency:
 jobs:
   host:
     name: Server tests (NUnit, in the workbench)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,7 +31,7 @@ jobs:
 
   mac:
     name: Mac app (swift build, swift test)
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
