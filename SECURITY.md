@@ -93,8 +93,10 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   and shipped inside the app), ffmpeg and the sherpa-onnx speech tools, and the sync job (`ops/mac/ollo-sync.sh`)
   all run as your own user. There is no seccomp profile, no egress proxy and no firewall: they can reach anything
   your user can, the network included. The server listens on `127.0.0.1` only, and every request still needs a key.
-  The Swift app itself is compiled on your Mac (`mac/build.sh`). Transcripts go only to the model server you choose
-  in Settings → AI Models.
+  The app you download from the releases is built from a tagged commit by this repository's release workflow
+  (`.github/workflows/release.yml`) on GitHub's runners; you can also build it yourself (`mac/build.sh`). Releases are
+  signed ad hoc for now, not with an Apple Developer ID, so macOS asks you to approve the first launch. Transcripts go
+  only to the model server you choose in Settings → AI Models.
 - **What is downloaded at first start.** About 700 MB of speech tools and models, into
   `~/Library/Application Support/Ollo/stt`: sherpa-onnx and the models from sherpa-onnx's GitHub releases, and
   ffmpeg from ffmpeg.martin-riedl.de. Every file is checked against a SHA-256 sum that ships inside the app (the same

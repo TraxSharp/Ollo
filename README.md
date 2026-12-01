@@ -24,12 +24,35 @@ tags, each linked to where it was said and checked against the transcript. It fo
 meetings in the same project. The notes land in a folder you can open in [Obsidian](https://obsidian.md), and what you
 change there comes back.
 
-Everything runs on your machine, in Docker. Speech recognition runs on the CPU with open models, and the summaries
-come from a model server you run yourself, such as LM Studio or Ollama. No account, no cloud, no analytics.
+Everything runs on your machine: in the Mac app, or in Docker. Speech recognition runs on the CPU with open models,
+and the summaries come from a model server you run yourself, such as LM Studio or Ollama. No account, no cloud, no
+analytics.
 
-## Quick start
+**Status:** early (0.x), built by one person. Expect rough edges, and changes between versions
+([CHANGELOG.md](CHANGELOG.md)).
 
-On a Mac with [Docker Desktop](https://www.docker.com/products/docker-desktop/) (8 GB of memory for its VM):
+## Get the Mac app
+
+For a Mac with Apple silicon and macOS 14 or later (recording the other side of a call without BlackHole needs 14.4).
+
+1. Download `Ollo-<version>.dmg` from the [latest release](https://github.com/TraxSharp/Ollo/releases/latest),
+   open it, and drag Ollo to Applications.
+2. Open it the first time. The app isn't signed with an Apple Developer ID yet, so macOS stops it once:
+   - **macOS 14:** Control-click (or right-click) Ollo in Applications, choose **Open**, then **Open** again.
+   - **macOS 15 and later:** open it, close the warning, then go to **System Settings → Privacy & Security**, find
+     the line about Ollo near the bottom, and click **Open Anyway**.
+3. Choose **This Mac** to run everything here, or **A server** for one you run yourself ([docs/server.md](docs/server.md)).
+   The first start downloads about 700 MB of speech tools and models, each checked against a hash in the app.
+
+Updates come through [Sparkle](https://sparkle-project.org): Ollo checks this repository's releases, asks before
+installing, and installs only an update signed with the project's key. **Ollo → Check for Updates…** checks now,
+and Settings → General turns the automatic check off. [mac/README.md](mac/README.md) covers the app in detail, and
+building it yourself.
+
+## Run it in Docker
+
+For any Mac with [Docker Desktop](https://www.docker.com/products/docker-desktop/) (8 GB of memory for its VM), or
+Linux with Docker. This is also how you develop Ollo:
 
 ```bash
 git clone https://github.com/TraxSharp/Ollo.git && cd Ollo
@@ -47,7 +70,8 @@ offers to at the end, and [docs/recording-calls.md](docs/recording-calls.md) has
 
 | | |
 |---|---|
-| [Installing](docs/install.md) | Requirements, model servers, settings, updating, troubleshooting |
+| [The Mac app](mac/README.md) | This Mac or a server, Settings, the keys, building it |
+| [Installing with Docker](docs/install.md) | Requirements, model servers, settings, updating, troubleshooting |
 | [Recording calls](docs/recording-calls.md) | BlackHole and your call app |
 | [Using Ollo](docs/using.md) | Recording, the checked notes, follow-ups, corrections, Ask, shortcuts |
 | [Your data](docs/data.md) | What is kept where, for how long, and how to delete it |
@@ -55,6 +79,8 @@ offers to at the end, and [docs/recording-calls.md](docs/recording-calls.md) has
 | [How it works](docs/design.md) | The state machines, speech, summaries and the decision model |
 | [Development](docs/development.md) | The repository, and running the tests (in a container) |
 | [Security](SECURITY.md) | What runs where, what can reach what, and reporting a problem |
+| [Contributing](CONTRIBUTING.md) | Issues, pull requests, and how changes are made |
+| [Releasing](docs/releasing.md) | How a release is built and signed, and the repository's settings |
 
 ## License
 
