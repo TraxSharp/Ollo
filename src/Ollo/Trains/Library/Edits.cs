@@ -13,8 +13,8 @@ namespace Ollo.Trains.Library;
 
 /// <summary>
 /// Filing a meeting, from the page (<c>editMeeting</c>) or from its note in Obsidian (<c>noteEdited</c>): checks what
-/// the entry machine cannot (the meeting and the project exist, the project is active), tidies the form, makes sure
-/// the meeting has an entry, then fires Edit. Problems: <c>BAD_HASH</c>, <c>NO_MEETING</c>, <c>BAD_TITLE</c>,
+/// the entry machine cannot (the meeting and the project exist, and the project is active unless the meeting is in it
+/// already), tidies the form, makes sure the meeting has an entry, then fires Edit. Problems: <c>BAD_HASH</c>, <c>NO_MEETING</c>, <c>BAD_TITLE</c>,
 /// <c>BAD_TAG</c>, <c>TOO_MANY_TAGS</c>, <c>BAD_NOTES</c>, <c>NO_PROJECT</c>, <c>PROJECT_ARCHIVED</c>.
 /// </summary>
 internal static class Edits
@@ -45,7 +45,10 @@ internal static class Edits
             return MeetingAnswer.Refused("BAD_NOTES");
 
         var project = Tidy(input.ProjectKey);
-        if (project is not null)
+        // An archived project keeps the meetings it has: only filing another meeting into it is refused.
+        var filedThere = project is not null
+            && string.Equals((await catalog.EntryOfMeeting(input.Sha256, ct).ConfigureAwait(false))?.ProjectKey, project, StringComparison.Ordinal);
+        if (project is not null && !filedThere)
         {
             var state = await catalog.StateOfProject(project, ct).ConfigureAwait(false);
             if (state is null)
