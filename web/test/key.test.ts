@@ -5,9 +5,9 @@ import { parseFragment, redeemHandoff } from "../src/key.ts";
 const KEY = "a".repeat(40);
 const CODE = "Ab-_".repeat(10) + "xyz";
 
-test("reads a handoff code, or an older app's key, from the fragment", () => {
+test("reads a handoff code from the fragment, and never a key", () => {
   assert.deepEqual(parseFragment(`#handoff=${CODE}`), { handoff: CODE });
-  assert.deepEqual(parseFragment(`#key=${KEY}`), { key: KEY });
+  assert.equal(parseFragment(`#key=${KEY}`), null);
   assert.equal(parseFragment(""), null);
   assert.equal(parseFragment("#handoff=short"), null);
   assert.equal(parseFragment(`#handoff=${CODE}&x=1`), null);

@@ -63,12 +63,10 @@ export function useKeyForSession(key: string | null): void {
   current = key;
 }
 
-/** What the address's #fragment carries from the Mac app's "Open in Browser", if anything. */
-export type FromApp = { key: string } | { handoff: string } | null;
+/** What the address's #fragment carries from the Mac app's "Open in Browser", if anything: a one-time code. */
+export type FromApp = { handoff: string } | null;
 
 export function parseFragment(hash: string): FromApp {
-  const key = /^#key=([A-Za-z0-9]{32,})$/.exec(hash)?.[1];
-  if (key) return { key };
   const handoff = /^#handoff=([A-Za-z0-9_-]{32,128})$/.exec(hash)?.[1];
   return handoff ? { handoff } : null;
 }
@@ -81,7 +79,7 @@ export function parseFragment(hash: string): FromApp {
 export function takeHandoff(): string | null {
   if (inApp()) return null;
   const from = parseFragment(window.location.hash);
-  if (!from || !("handoff" in from)) return null;
+  if (!from) return null;
   window.history.replaceState(null, "", window.location.pathname + window.location.search);
   return from.handoff;
 }
@@ -105,14 +103,6 @@ export async function redeemHandoff(
 
 export function readKey(): string | null {
   if (inApp()) return window.olloApp?.userKey ?? null;
-  // From an older Mac app's "Open in Browser": the key itself in the #fragment. It's taken, kept like a typed one,
-  // and dropped from the address.
-  const from = parseFragment(window.location.hash);
-  if (from && "key" in from) {
-    window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    saveKey(from.key);
-    return from.key;
-  }
   try {
     return window.localStorage.getItem(STORAGE);
   } catch {
