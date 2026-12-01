@@ -30,6 +30,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidResignActive(_ notification: Notification) { activeSince = nil }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Run from its disk image or a translocated copy, it offers to move to Applications first.
+        if AppLocation.offerMove() { return }
         SyncJob.refreshAgentScript()
         // Everyone who used Ollo before there was a choice kept the keys in 1Password: they stay there.
         if let earlier = Config.earlierSource(chosen: Config.keySource, mode: Config.mode, hasKeyRefs: Config.userKeyRef != nil) {
