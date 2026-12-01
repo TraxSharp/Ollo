@@ -39,8 +39,9 @@ public static class NoteFiles
         if (!MeetingPaths.IsSha256(sha256))
             return Results.Json(new { problem = "BAD_HASH" }, statusCode: StatusCodes.Status400BadRequest);
         var path = paths.Note(sha256);
+        // Rooted: Results.File reads a relative path from the web root, not the data folder.
         return File.Exists(path)
-            ? Results.File(path, "text/markdown; charset=utf-8")
+            ? Results.File(Path.GetFullPath(path), "text/markdown; charset=utf-8")
             : Results.Json(new { problem = "NO_NOTE" }, statusCode: StatusCodes.Status404NotFound);
     }
 
@@ -48,14 +49,19 @@ public static class NoteFiles
     {
         if (!MeetingPaths.IsSha256(sha256))
             return Results.Json(new { problem = "BAD_HASH" }, statusCode: StatusCodes.Status400BadRequest);
+        if (request.ContentLength > MaxNoteBytes)
+            return TooBig();
         var final = paths.NoteEdit(sha256);
         Directory.CreateDirectory(Path.GetDirectoryName(final) ?? ".");
         var part = $"{final}.part-{Guid.NewGuid():N}";
         try
         {
             var file = new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true);
+            long copied;
             await using (file.ConfigureAwait(false))
-                await request.Body.CopyToAsync(file, ct).ConfigureAwait(false);
+                copied = await CopyAtMost(request.Body, file, MaxNoteBytes + 1, ct).ConfigureAwait(false);
+            if (copied > MaxNoteBytes)
+                return TooBig();
             File.Move(part, final, overwrite: true);
             return Results.NoContent();
         }
@@ -63,6 +69,25 @@ public static class NoteFiles
         {
             File.Delete(part);
         }
+    }
+
+    private static IResult TooBig() => Results.Json(new { problem = "TOO_BIG" }, statusCode: StatusCodes.Status413PayloadTooLarge);
+
+    /// <summary>
+    /// Copies up to <paramref name="most"/> bytes and says how many it copied. The size limit holds wherever the app
+    /// runs, not only behind a server that enforces <see cref="Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute"/>.
+    /// </summary>
+    private static async Task<long> CopyAtMost(Stream from, Stream to, long most, CancellationToken ct)
+    {
+        var buffer = new byte[1 << 16];
+        long copied = 0;
+        int read;
+        while (copied < most && (read = await from.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, most - copied)), ct).ConfigureAwait(false)) > 0)
+        {
+            await to.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+            copied += read;
+        }
+        return copied;
     }
 
     private static async Task<string?> Read(string path, CancellationToken ct) =>
