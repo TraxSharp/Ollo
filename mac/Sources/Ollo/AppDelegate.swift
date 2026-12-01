@@ -131,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     let syncKey = try MainWindow.checkKey(try await Keys.read(.sync), name: "sync key")
                     step(4, "The first start after an update takes a little longer.")
                     await server.stop()
+                    try Task.checkCancellation()
                     try await server.start(userKey: user, syncKey: syncKey)
                 }
                 step(5)

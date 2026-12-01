@@ -18,6 +18,10 @@ final class LocalServer {
 
     private var process: Process?
     private var stopping = false
+    /// The running server's pid, for stopping one an earlier copy of the app left behind.
+    private let pidFile: URL
+    /// How long a server is given to finish its work when asked to stop, before it is made to.
+    var grace: Duration = .seconds(8)
     private var restarts: [Date] = []
     /// Called when the server stopped on its own and couldn't be brought back.
     var onFailure: ((String, String) -> Void)?
@@ -25,11 +29,17 @@ final class LocalServer {
     var url: URL { Config.localURL }
     var isRunning: Bool { process?.isRunning == true }
 
+    init(pidFile: URL = Paths.serverPid) {
+        self.pidFile = pidFile
+    }
+
     /// Starts the server with these keys and waits until it answers its health check.
     func start(userKey: String, syncKey: String) async throws {
         stopping = false
         // Just after a restart the old server may still be letting go of the port: give it a few seconds.
         for _ in 0..<25 where !Self.portIsFree(Config.localPort) { try await Task.sleep(for: .milliseconds(400)) }
+        // Asked to stop meanwhile (Delete All, Uninstall, another restart): no server is started.
+        try Task.checkCancellation()
         try launch(userKey: userKey, syncKey: syncKey)
         try await waitUntilHealthy()
     }
@@ -39,7 +49,7 @@ final class LocalServer {
         guard FileManager.default.isExecutableFile(atPath: exe.path) else {
             throw Failure(message: "This copy of Ollo was built without its server. Build it with mac/build-server.sh, then mac/build.sh.")
         }
-        Self.stopLeftover()
+        stopLeftover()
         try FileManager.default.createDirectory(at: Paths.data, withIntermediateDirectories: true)
         guard Self.portIsFree(Config.localPort) else {
             throw Failure(message: "Another app on this Mac is using the port Ollo needs (\(Config.localPort)). Quit it, or choose another port in Settings → General, then try again.")
@@ -77,18 +87,23 @@ final class LocalServer {
             "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
             "DOTNET_NOLOGO": "1",
         ]
-        let input = Pipe()
-        p.standardInput = input
         let log = Paths.log("server.log")
         p.standardOutput = log
         p.standardError = log
+        try track(p, userKey: userKey, syncKey: syncKey)
+    }
+
+    /// Runs `p` as the server: hands it the keys on its stdin, and hears when it ends.
+    func track(_ p: Process, userKey: String, syncKey: String) throws {
+        let input = Pipe()
+        p.standardInput = input
         p.terminationHandler = { [weak self] proc in
             let status = proc.terminationStatus
-            Task { @MainActor in self?.ended(status: status, userKey: userKey, syncKey: syncKey) }
+            Task { @MainActor in self?.ended(proc, status: status, userKey: userKey, syncKey: syncKey) }
         }
         try p.run()
         process = p
-        try? "\(p.processIdentifier)".write(to: Paths.serverPid, atomically: true, encoding: .utf8)
+        try? "\(p.processIdentifier)".write(to: pidFile, atomically: true, encoding: .utf8)
         let handover = "Sync=\(syncKey)\nUser=\(userKey)\n\n"
         input.fileHandleForWriting.write(handover.data(using: .utf8)!)
         try? input.fileHandleForWriting.close()
@@ -110,9 +125,12 @@ final class LocalServer {
         throw Failure(message: "Ollo's server didn't answer within two minutes. Try again; if it keeps happening, the details below say why.", log: Paths.tail("server.log"))
     }
 
-    private func ended(status: Int32, userKey: String, syncKey: String) {
+    /// A server ended. Only the current one counts: one stopped earlier may end after its successor has started,
+    /// and is neither a crash nor a reason to touch the new one.
+    func ended(_ proc: Process, status: Int32, userKey: String, syncKey: String) {
+        guard proc === process else { return }
         process = nil
-        try? FileManager.default.removeItem(at: Paths.serverPid)
+        try? FileManager.default.removeItem(at: pidFile)
         guard !stopping else { return }
         restarts = restarts.filter { $0.timeIntervalSinceNow > -300 } + [Date()]
         guard restarts.count <= 3 else {
@@ -125,22 +143,36 @@ final class LocalServer {
         }
     }
 
-    /// Stops the server: asks it to (SIGTERM, which lets the host finish its work), then insists after 8 seconds.
+    /// Stops the server: asks it to (SIGTERM, which lets the host finish its work), insists after the grace period,
+    /// and returns once it has ended. Cancelling the task that asked doesn't cut the grace period short.
     func stop() async {
         stopping = true
-        guard let p = process, p.isRunning else { return }
-        p.terminate()
-        for _ in 0..<40 where p.isRunning { try? await Task.sleep(for: .milliseconds(200)) }
-        if p.isRunning { kill(p.processIdentifier, SIGKILL) }
-        process = nil
-        try? FileManager.default.removeItem(at: Paths.serverPid)
+        guard let p = process else { return }
+        if p.isRunning {
+            p.terminate()
+            await Self.waitForExit(p, upTo: grace)
+            if p.isRunning {
+                kill(p.processIdentifier, SIGKILL)
+                await Self.waitForExit(p, upTo: .seconds(5))
+            }
+        }
+        if process === p { process = nil }
+        try? FileManager.default.removeItem(at: pidFile)
+    }
+
+    /// Waits until `p` has ended, or `limit` has passed, whether or not the calling task is cancelled.
+    private static func waitForExit(_ p: Process, upTo limit: Duration) async {
+        await Task.detached {
+            let deadline = ContinuousClock.now + limit
+            while p.isRunning, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+        }.value
     }
 
     /// A server left running by an earlier copy of the app that didn't get to stop it (a crash, a force quit). Only a
     /// process that is this app's server is stopped.
-    private static func stopLeftover() {
-        guard let text = try? String(contentsOf: Paths.serverPid, encoding: .utf8), let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
-        try? FileManager.default.removeItem(at: Paths.serverPid)
+    private func stopLeftover() {
+        guard let text = try? String(contentsOf: pidFile, encoding: .utf8), let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+        try? FileManager.default.removeItem(at: pidFile)
         var buffer = [UInt8](repeating: 0, count: Int(MAXPATHLEN) * 4)
         let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
         guard length > 0 else { return }
