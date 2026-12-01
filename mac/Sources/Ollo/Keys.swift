@@ -68,7 +68,9 @@ enum Keys {
         return KeySource.standard(for: mode)
     }
 
-    static func read(_ key: KeyName) async throws -> String {
+    /// A key from the chosen source. `asking`: whether a key that isn't there yet may be asked for (the sync job's
+    /// runs never ask: they wait until Ollo has the keys).
+    static func read(_ key: KeyName, asking: Bool = true) async throws -> String {
         switch source {
         case .onePassword:
             return try await OnePassword.read(key == .user ? Config.userKeyRef : Config.syncKeyRef)
@@ -78,18 +80,22 @@ enum Keys {
             session[key] = k
             return k
         case .keychain:
-            if let k = Keychain.read(key) { return k }
+            // Only a key that isn't there is made or asked for: a Keychain that is locked, or that wasn't allowed to
+            // answer, is an error, never a reason to replace the key.
+            if let k = try Keychain.read(key) { return k }
             // On this Mac any random key does, so it's made and kept; a server's comes from its setup.
             if Config.mode != .remote {
                 let k = random()
                 try Keychain.save(key, k)
                 return k
             }
+            guard asking else { throw Failure(message: "The Keychain has no Ollo \(key.label) yet.") }
             try ask(save: true)
-            guard let k = Keychain.read(key) else { throw Failure(message: "The Keychain has no Ollo \(key.label).") }
+            guard let k = try Keychain.read(key) else { throw Failure(message: "The Keychain has no Ollo \(key.label).") }
             return k
         case .ask:
             if let k = session[key] { return k }
+            guard asking else { throw Failure(message: "No \(key.label) was given yet.", cancelled: true) }
             try ask(save: false)
             guard let k = session[key] else { throw Failure(message: "No \(key.label) was given.", cancelled: true) }
             return k
@@ -156,13 +162,28 @@ enum Keychain {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key.label]
     }
 
-    static func read(_ key: KeyName) -> String? {
+    /// The key, or nil if the Keychain has none. A Keychain that is locked or wasn't allowed to answer throws.
+    static func read(_ key: KeyName) throws -> String? {
         var q = query(key)
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        return try value(status: status, data: out as? Data, key: key)
+    }
+
+    /// What the Keychain's answer means: only errSecItemNotFound is a key that isn't there.
+    static func value(status: OSStatus, data: Data?, key: KeyName) throws -> String? {
+        switch status {
+        case errSecSuccess:
+            return data.flatMap { String(data: $0, encoding: .utf8) }
+        case errSecItemNotFound:
+            return nil
+        case errSecUserCanceled, errSecAuthFailed:
+            throw Keys.Failure(message: "macOS asked whether Ollo may use its \(key.label) in the Keychain, and it wasn't allowed. Try again, and choose Allow.")
+        default:
+            throw Keys.Failure(message: "The Keychain didn't give Ollo its \(key.label) (error \(status)). If it is locked, unlock it, then try again.")
+        }
     }
 
     static func save(_ key: KeyName, _ value: String) throws {
@@ -181,5 +202,5 @@ enum Keychain {
         for key in [KeyName.user, .sync] { SecItemDelete(query(key) as CFDictionary) }
     }
 
-    static var has: Bool { read(.user) != nil }
+    static var has: Bool { (try? read(.user)) != nil }
 }

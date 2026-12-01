@@ -41,7 +41,8 @@ final class SyncJob {
         } else {
             running = Process() // a run is starting: a second Sync now waits for it
             Task {
-                let key = try? await Keys.read(.sync)
+                // Never asks: a key that can't be read now (a locked Keychain, or none yet) waits for the next run.
+                let key = try? await Keys.read(.sync, asking: false)
                 self.running = nil
                 guard let key else { return }
                 self.launch(script, key: key)
