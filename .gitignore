@@ -9,3 +9,18 @@ server.env
 secrets.yaml
 mac/.build/
 mac/build/
+.env.*
+!.env.example
+mac/.swiftpm/
+.vscode/
+.idea/
+xcuserdata/
+# Signing keys, certificates and release output: never in the repository (docs/releasing.md).
+*.p8
+*.p12
+*.cer
+*.provisionprofile
+*.ed25519
+*sparkle*private*
+*.dmg
+*.xcarchive
