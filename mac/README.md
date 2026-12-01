@@ -14,6 +14,7 @@ The browser keeps working as before in both: the page is the same.
 ```bash
 bash mac/build-server.sh      # the server for "This Mac", built in Docker → mac/build/server (once per change to it)
 bash mac/build.sh --install   # → /Applications/Ollo.app, and opens it
+swift test --package-path mac # the app's tests (swift-testing; git ones use temporary folders, never your config)
 ```
 
 The server is built in Docker through the egress proxy, like everything else here; only the Swift app is compiled on
