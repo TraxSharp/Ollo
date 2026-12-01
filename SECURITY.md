@@ -113,6 +113,12 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   is put in place only once every file matches; anything that doesn't is deleted, never run. ffmpeg and ffprobe are
   GPL builds, run as separate programs and never shipped inside the app; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
   lists what each download is and its license.
+- **Updates.** The app checks for updates with [Sparkle](https://sparkle-project.org): it fetches `appcast.xml`
+  from this repository's latest release on GitHub, once a day if the automatic check is on (Settings → General; the
+  app asks the first time), or when you choose **Check for Updates…**. It sends no data of yours, only what any
+  download sends (and Sparkle's system profile is off). An update is installed only when you agree, and only if its
+  signature matches the EdDSA public key inside the app ([docs/releasing.md](docs/releasing.md)). This and the first
+  start's downloads are the app's only calls out, besides the model server you choose.
 - **Where the keys can be kept** (Settings → General → *Keep them in*):
   - **Nowhere, new keys each time** (the default for this mode): two random keys per launch, in memory only.
   - **This Mac's Keychain:** generic passwords of service "Ollo" in your login Keychain.
