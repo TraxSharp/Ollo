@@ -46,12 +46,13 @@ a chain of small, typed steps, recorded run by run.
 
 | Machine | One per | States | Moved by |
 |---|---|---|---|
-| **Meeting** | recording (its SHA-256) | Announced, Transcribing, Transcribed, Summarizing, Summarized, plus TranscribeFailed, Cancelled, SummarizeFailed, Discarded | the sync job and the page (announce, arrived), the health train (summarize), you (retry, discard) |
+| **Meeting** | recording (its SHA-256) | Announced, Transcribing, Transcribed, Summarizing, Summarized, plus TranscribeFailed, Cancelled, SummarizeFailed, Discarded, and Restoring, RestoringTranscript (brought back from its note) | the sync job and the page (announce, arrived), the health train (summarize), you (retry, discard), the sync job (a note to bring back) |
 | **Entry** | recording | Filed, Archived | you, on the page or in Obsidian (title, date, project, tags, notes, ticked action items); the health train (auto-tags) |
 | **Project** | project | Active, Archived | you; a project named in a note starts one |
 | **Live** | recording session | Live, Ended | the page's Record and Stop (and a 6-hour timeout) |
 | **ModelLink** | the model server | Unknown, Available, Busy, Unavailable | the health train every 30 s; summaries claim and release it |
-| **Note** | a meeting's Obsidian note | Offered, Delivered | the export train (offer), the sync job (fetched) |
+| **Note** | a meeting's Obsidian note | Offered, Delivered, Withdrawn, Gone | the export train (offer), the sync job (fetched, removed), discarding the meeting (withdraw) |
+| **Corrections** | the app (one) | Active | you, in Word Corrections (each rule is applied whenever a transcript or summary is read, so it fixes past meetings too) |
 | **Vault** | the notes vault | NotSetUp, Idle, SyncRequested, Syncing, Failed | the sync job (report, progress, auto-sync), you (Sync now, the auto-sync switch) |
 | **Recording** (browser) | a recording, in IndexedDB | Recording, Announcing, Uploading, Confirming, Sent, Failed | the page's capture, and each answer from the app |
 | **LiveLink** (browser) | a live session | Opening, Streaming, Closing, Closed, Lost | the page, from the app's answers |
@@ -72,10 +73,21 @@ stateDiagram-v2
   Summarizing --> SummarizeFailed: failed
   SummarizeFailed --> Summarizing: Summarize
   Summarized --> Summarizing: Summarize again
-  Summarized --> Discarded: Discard
-  Transcribed --> Discarded: Discard
+  Announced --> Restoring: Restore (its note has a summary)
+  Announced --> RestoringTranscript: RestoreTranscript (no summary)
+  Restoring --> Summarized: files check out
+  RestoringTranscript --> Transcribed: files check out
+  Restoring --> SummarizeFailed: failed
+  RestoringTranscript --> SummarizeFailed: failed
   Announced --> Discarded: Discard
+  Transcribed --> Discarded: Discard
+  Summarized --> Discarded: Discard
+  SummarizeFailed --> Discarded: Discard
+  TranscribeFailed --> Discarded: Discard
+  Cancelled --> Discarded: Discard
 ```
+
+Discard works from any state but those that run a train: Transcribing, Summarizing, Restoring and RestoringTranscript.
 
 A few rules make this hold together:
 - **Only events enter Transcribing** (Arrived, Retry), never an outcome, so a failed run is retried by entering the
@@ -187,8 +199,11 @@ items as checkboxes, a **My notes** section, and the transcript.
 
 - **What comes back:** when you edit the note, the sync job sends it back. The app keeps your title, date, project,
   tags, My notes and ticked items. Everything else in the note is rewritten on the next export.
+- **Discarding a meeting** deletes its transcript, summary and note in the app, and withdraws the note: the sync job
+  deletes it from the vault, and so from the git repository on its next push.
 - **Sharing:** the vault can be a git repository. The sync job then commits, merges and pushes, either when you press
   Sync on the page or on its own once the vault has been quiet for 5 minutes. When two people change the same lines,
   yours stays in the note and theirs is kept beside it as a conflict copy.
-- **Where git runs:** in the server setup, on your Mac, with your own SSH setup. The Docker-only setup leaves git off,
-  because the sync container never gets your SSH key.
+- **Where git runs:** on your Mac, in the server setup and in the Mac app, with your own SSH key, or for an `https://`
+  remote with an access token kept in the Keychain (the Mac app's **Connect a Repo…**). Any git server works. The
+  Docker-only setup leaves git off, because the sync container never gets your credentials.
