@@ -24,3 +24,5 @@ xcuserdata/
 *sparkle*private*
 *.dmg
 *.xcarchive
+# What a release run writes (docs/releasing.md).
+.release-version

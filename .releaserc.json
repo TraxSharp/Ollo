@@ -1,0 +1,23 @@
+{
+  "branches": [
+    "main"
+  ],
+  "plugins": [
+    "@semantic-release/commit-analyzer",
+    "./.github/release/pr-release-notes.mjs",
+    [
+      "@semantic-release/exec",
+      {
+        "prepareCmd": "echo ${nextRelease.version} > .release-version"
+      }
+    ],
+    [
+      "@semantic-release/github",
+      {
+        "draftRelease": true,
+        "successComment": "This ${issue.pull_request ? 'PR is included in version' : 'issue has been resolved in version'} ${nextRelease.version}",
+        "releasedLabels": false
+      }
+    ]
+  ]
+}
