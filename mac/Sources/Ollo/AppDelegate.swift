@@ -21,6 +21,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Ollo is being started (or opened): the page's Reload waits for it instead of cutting it short.
     private var starting = false
     private var readyToQuit = false
+    /// When Ollo last came to the front (nil while it isn't): a link that records asks first unless it was.
+    private var activeSince: Date?
+
+    func applicationDidBecomeActive(_ notification: Notification) { activeSince = Date() }
+    func applicationDidResignActive(_ notification: Notification) { activeSince = nil }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         SyncJob.refreshAgentScript()
@@ -337,8 +342,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 settings.show(tabs[url.pathComponents.dropFirst().first?.lowercased() ?? ""])
                 continue
             }
-            if let command = Command(rawValue: host) { perform(command) }
+            guard let command = Command(rawValue: host) else { continue }
+            if Self.linkNeedsConfirmation(command, activeSince: activeSince, now: Date()), !confirmLink(command) { continue }
+            perform(command)
         }
+    }
+
+    /// Whether a link's command asks first: one that starts or stops recording (or muting) when Ollo wasn't
+    /// already in front, since any web page or app can open an ollo:// link. Opening the link may itself bring
+    /// Ollo to the front, so being in front for under two seconds doesn't count. Shortcuts and menus never ask.
+    static func linkNeedsConfirmation(_ command: Command, activeSince: Date?, now: Date) -> Bool {
+        guard command == .record || command == .mute else { return false }
+        guard let activeSince else { return true }
+        return now.timeIntervalSince(activeSince) < 2
+    }
+
+    private func confirmLink(_ command: Command) -> Bool {
+        let alert = NSAlert()
+        switch command {
+        case .record:
+            alert.messageText = recording ? "Stop recording?" : "Start recording?"
+            alert.addButton(withTitle: recording ? "Stop Recording" : "Record")
+        default:
+            alert.messageText = muted ? "Unmute your microphone?" : "Mute your microphone?"
+            alert.addButton(withTitle: muted ? "Unmute" : "Mute")
+        }
+        alert.informativeText = "A link (\(command.link)) asked Ollo to do this. Shortcuts set in Ollo's Settings never ask."
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     @objc private func menuOpen() { main.show() }
