@@ -10,7 +10,9 @@ namespace Ollo.Tests.Fakes;
 /// Stands in for the model server (llama-server's router, or LM Studio): lists the model while <see cref="Up"/>, answers
 /// each chat completion with notes in <c>reasoning_content</c> (where LM Studio puts a structured answer), or with
 /// <see cref="Answer"/> when set; answers <c>/systemone</c> as Nimble would, from <see cref="Decide"/>; and
-/// <c>/embeddings</c> with a vector of each text's words, so texts that share words come out alike.
+/// <c>/embeddings</c> with a vector of each text's words, so texts that share words come out alike. With
+/// <see cref="Studio"/>, it is LM Studio loading the model only when asked: its own <c>/api/v1/models</c>, load and
+/// unload, and <c>/v1/models</c> lists the model only while it is loaded.
 /// </summary>
 public sealed class FakeModel : HttpMessageHandler
 {
@@ -18,6 +20,23 @@ public sealed class FakeModel : HttpMessageHandler
     public const string EmbeddingModel = "embedding-test-1";
 
     public bool Up { get; set; } = true;
+
+    /// <summary>LM Studio's own API, with the model downloaded and loaded only when asked.</summary>
+    public bool Studio { get; set; }
+
+    /// <summary>With <see cref="Studio"/>: whether the model is loaded now.</summary>
+    public bool Loaded { get; set; }
+
+    private int _loads;
+    private int _unloads;
+
+    /// <summary>How many times the model was loaded and unloaded.</summary>
+    public int Loads => Volatile.Read(ref _loads);
+
+    public int Unloads => Volatile.Read(ref _unloads);
+
+    /// <summary>Holds every chat completion until it completes.</summary>
+    public Task? Hold { get; set; }
 
     /// <summary>Replaces the notes the model answers with (say, something that is not JSON).</summary>
     public string? Answer { get; set; }
@@ -41,8 +60,10 @@ public sealed class FakeModel : HttpMessageHandler
         if (!Up)
             return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
         var path = request.RequestUri?.AbsolutePath ?? "";
+        if (Studio && path.StartsWith("/api/v1/", StringComparison.Ordinal))
+            return Json(LMStudio(path));
         if (path.EndsWith("/models", StringComparison.Ordinal))
-            return Json(new JsonObject { ["data"] = new JsonArray(new JsonObject { ["id"] = "qwen3.6-35b-a3b" }) });
+            return Json(new JsonObject { ["data"] = Studio && !Loaded ? new JsonArray() : new JsonArray(new JsonObject { ["id"] = "qwen3.6-35b-a3b" }) });
 
         var body = JsonNode.Parse(await (request.Content?.ReadAsStringAsync(cancellationToken) ?? Task.FromResult("{}")).ConfigureAwait(false))?.AsObject() ?? [];
         if (path.EndsWith("/systemone", StringComparison.Ordinal))
@@ -50,6 +71,8 @@ public sealed class FakeModel : HttpMessageHandler
         if (path.EndsWith("/embeddings", StringComparison.Ordinal))
             return Json(Embeddings(body));
 
+        if (Hold is { } hold)
+            await hold.ConfigureAwait(false);
         var user = body["messages"]?[1]?["content"]?.GetValue<string>() ?? "";
         Prompts.Enqueue(user);
         var notes = Answer ?? JsonSerializer.Serialize(new
@@ -71,6 +94,22 @@ public sealed class FakeModel : HttpMessageHandler
                 ["message"] = new JsonObject { ["content"] = "", ["reasoning_content"] = notes },
             }),
         });
+    }
+
+    private JsonObject LMStudio(string path)
+    {
+        if (string.Equals(path, "/api/v1/models/load", StringComparison.Ordinal))
+        {
+            Interlocked.Increment(ref _loads);
+            Loaded = true;
+        }
+        else if (string.Equals(path, "/api/v1/models/unload", StringComparison.Ordinal))
+        {
+            Interlocked.Increment(ref _unloads);
+            Loaded = false;
+        }
+        var instances = Loaded ? new JsonArray(new JsonObject { ["id"] = "qwen/qwen3.6-35b-a3b" }) : new JsonArray();
+        return new JsonObject { ["models"] = new JsonArray(new JsonObject { ["key"] = "qwen/qwen3.6-35b-a3b", ["loaded_instances"] = instances }) };
     }
 
     private JsonObject SystemOne(JsonObject body)

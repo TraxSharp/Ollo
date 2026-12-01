@@ -27,11 +27,11 @@ public class SummaryTests
     private FakeModel _model = new();
     private WebApplicationFactory<Program>? _app;
 
-    private void Start(int partChars = 140_000)
+    private void Start(int partChars = 140_000, bool onDemand = false)
     {
         _root = Path.Combine(Path.GetTempPath(), "ollo-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_root);
-        _model = new FakeModel();
+        _model = new FakeModel { Studio = onDemand };
         var model = _model;
         var tools = new FakeTools();
         _app = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
@@ -42,6 +42,8 @@ public class SummaryTests
                 .UseSetting("Ollo:DecisionModel", FakeModel.DecisionModel)
                 .UseSetting("Ollo:EmbeddingModel", FakeModel.EmbeddingModel)
                 .UseSetting("Ollo:SummaryPartChars", partChars.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .UseSetting("Ollo:ModelOnDemand", onDemand ? "true" : "false")
+                .UseSetting("Ollo:ModelIdleMinutes", "0")
                 .ConfigureServices(services =>
                 {
                     services.Replace(ServiceDescriptor.Singleton<IToolRunner>(tools));
@@ -81,6 +83,33 @@ public class SummaryTests
         Assert.That(timeline.GetProperty("model").GetString(), Is.EqualTo("Available"));
         Assert.That(timeline.GetProperty("meetings")[0].GetProperty("gist").GetString(), Is.EqualTo("Notes 1"));
         Assert.That(_model.Prompts.Single(), Does.Contain("Speaker 1:").And.Contain("Meeting: one"));
+    }
+
+    [Test]
+    public async Task WithTheModelLoadedOnDemand_ADownloadedModelIsUp_LoadedOnce_AndUnloadedOnlyOnceTheSummaryIsDone()
+    {
+        Start(onDemand: true);
+        var sha = await Transcribed("on-demand").ConfigureAwait(false);
+        var answering = new TaskCompletionSource();
+        _model.Hold = answering.Task;
+
+        var health = await Health().ConfigureAwait(false);
+        Assert.That(health.Summarizing, Is.EqualTo(sha), "LM Studio does not list an unloaded model, but it is downloaded");
+        for (var i = 0; i < 120 && _model.Loads == 0; i++)
+            await Task.Delay(250).ConfigureAwait(false);
+        Assert.That(_model.Loads, Is.EqualTo(1));
+
+        Assert.That((await Health().ConfigureAwait(false)).Note, Does.Contain("a summary is already running"));
+        Assert.That(_model.Unloads, Is.Zero, "never while a meeting is summarizing");
+
+        answering.SetResult();
+        Assert.That(await WaitFor(sha, "Summarized").ConfigureAwait(false), Is.EqualTo("Summarized"));
+        Assert.That((await Health().ConfigureAwait(false)).Model, Is.EqualTo("Available"));
+        Assert.That(_model.Unloads, Is.EqualTo(1), "unloaded once idle");
+        Assert.That(_model.Loaded, Is.False);
+        Assert.That((await Health().ConfigureAwait(false)).Model, Is.EqualTo("Available"), "still up, unloaded");
+        Assert.That(_model.Loads, Is.EqualTo(1), "loaded once");
+        Assert.That(_model.Unloads, Is.EqualTo(1));
     }
 
     [Test]

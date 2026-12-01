@@ -16,7 +16,7 @@ namespace Ollo.Summaries;
 /// LM Studio returns a grammar-constrained answer from this Qwen model in <c>reasoning_content</c>, with <c>content</c>
 /// empty (seen 2026-11-29, with and without <c>/no_think</c>), so the answer is whichever of the two is filled.
 /// </remarks>
-public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options, ModelLoading loading, TimeProvider clock)
+public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options, ModelLoading loading, TimeProvider clock, ILogger<ModelClient> log)
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web)
     {
@@ -51,9 +51,12 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options, 
         return handler;
     }
 
-    private HttpRequestMessage Request(HttpMethod method, string path, HttpContent? content = null)
+    private HttpRequestMessage Request(HttpMethod method, string path, HttpContent? content = null) => Request(method, Url(path), content);
+
+    /// <summary>A request with <see cref="OlloOptions.ModelApiKey"/>, when one is set, as every call to the server carries.</summary>
+    private HttpRequestMessage Request(HttpMethod method, Uri url, HttpContent? content)
     {
-        var request = new HttpRequestMessage(method, Url(path)) { Content = content };
+        var request = new HttpRequestMessage(method, url) { Content = content };
         if (!string.IsNullOrEmpty(options.Value.ModelApiKey))
             request.Headers.Authorization = new("Bearer", options.Value.ModelApiKey.Trim());
         return request;
@@ -92,16 +95,23 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options, 
     }
 
     /// <summary>One chat completion constrained to <paramref name="schema"/>, read as <typeparamref name="T"/>.</summary>
+    /// <remarks>
+    /// Counted as asking from before the model is loaded until the answer is in, so the model is never unloaded while
+    /// it answers.
+    /// </remarks>
     public async Task<T> Ask<T>(string system, string user, JsonObject schema, int maxTokens, CancellationToken ct)
     {
-        await EnsureLoaded(ct).ConfigureAwait(false);
+        loading.Began();
+        loading.LastUsed = clock.GetUtcNow();
         try
         {
+            await EnsureLoaded(ct).ConfigureAwait(false);
             return await Complete<T>(system, user, schema, maxTokens, ct).ConfigureAwait(false);
         }
         finally
         {
             loading.LastUsed = clock.GetUtcNow();
+            loading.Ended();
         }
     }
 
@@ -170,6 +180,9 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options, 
 
     private string Root => options.Value.ModelUrl.TrimEnd('/') is var u && u.EndsWith("/v1", StringComparison.Ordinal) ? u[..^3] : options.Value.ModelUrl.TrimEnd('/');
 
+    private HttpRequestMessage Studio(HttpMethod method, string path, JsonObject? body = null) =>
+        Request(method, new Uri(Root + "/api/v1/" + path), body is null ? null : JsonContent.Create(body));
+
     /// <summary>LM Studio's entry for the model (its key may carry the publisher: "qwen/" + Model), or null.</summary>
     private async Task<JsonObject?> Entry(CancellationToken ct)
     {
@@ -177,10 +190,13 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options, 
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, Root + "/api/v1/models");
+            using var request = Studio(HttpMethod.Get, "models");
             using var response = await http.SendAsync(request, timeout.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
+            {
+                log.LogWarning("LM Studio answered {Status} when asked for its models", (int)response.StatusCode);
                 return null;
+            }
             var all = await response.Content.ReadFromJsonAsync<JsonObject>(timeout.Token).ConfigureAwait(false);
             return (all?["models"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(m =>
                 m["key"]?.GetValue<string>() is { } key && (string.Equals(key, Model, StringComparison.Ordinal) || key.EndsWith("/" + Model, StringComparison.Ordinal)));
@@ -191,8 +207,10 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options, 
         }
     }
 
-    private static string? LoadedInstance(JsonObject entry) =>
-        (entry["loaded_instances"] as JsonArray)?.OfType<JsonObject>().Select(i => i["id"]?.GetValue<string>()).FirstOrDefault(id => id is not null);
+    private static string? LoadedInstance(JsonObject entry) => LoadedInstances(entry).FirstOrDefault();
+
+    private static IEnumerable<string> LoadedInstances(JsonObject entry) =>
+        (entry["loaded_instances"] as JsonArray)?.OfType<JsonObject>().Select(i => i["id"]?.GetValue<string>()).OfType<string>() ?? [];
 
     /// <summary>With ModelOnDemand: whether the model is downloaded, loaded or not (it is loaded when needed).</summary>
     public async Task<bool> Downloaded(CancellationToken ct) => options.Value.ModelOnDemand && await Entry(ct).ConfigureAwait(false) is not null;
@@ -208,7 +226,7 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options, 
             if (await Entry(ct).ConfigureAwait(false) is not { } entry || LoadedInstance(entry) is not null || entry["key"]?.GetValue<string>() is not { } key)
                 return;
             var body = new JsonObject { ["model"] = key, ["context_length"] = options.Value.ModelContext };
-            using var request = new HttpRequestMessage(HttpMethod.Post, Root + "/api/v1/models/load") { Content = JsonContent.Create(body) };
+            using var request = Studio(HttpMethod.Post, "models/load", body);
             using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
@@ -224,24 +242,35 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options, 
         }
     }
 
-    /// <summary>With ModelOnDemand: unloads the model the app loaded, once nothing has used it for ModelIdleMinutes.</summary>
+    /// <summary>
+    /// With ModelOnDemand: unloads the model the app loaded, once nothing has used it for ModelIdleMinutes and no
+    /// question is being asked of it. Checked again once the loading lock is held, since a question may have begun.
+    /// </summary>
     public async Task<bool> UnloadIfIdle(CancellationToken ct)
     {
-        if (!options.Value.ModelOnDemand || loading.Ours is not { } ours
-            || clock.GetUtcNow() - loading.LastUsed < TimeSpan.FromMinutes(options.Value.ModelIdleMinutes))
+        if (!Idle())
             return false;
         await loading.Lock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var body = new JsonObject { ["instance_id"] = ours };
-            using var request = new HttpRequestMessage(HttpMethod.Post, Root + "/api/v1/models/unload") { Content = JsonContent.Create(body) };
+            if (!Idle() || loading.Ours is not { } ours)
+                return false;
+            using var request = Studio(HttpMethod.Post, "models/unload", new JsonObject { ["instance_id"] = ours });
             using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
+            if (response.IsSuccessStatusCode)
+            {
+                loading.Ours = null;
+                return true;
+            }
+            log.LogWarning("LM Studio answered {Status} when asked to unload {Model}", (int)response.StatusCode, Model);
             // Gone already (you unloaded it in LM Studio) counts too: it isn't ours to unload any more.
-            loading.Ours = null;
-            return response.IsSuccessStatusCode;
+            if (await Entry(ct).ConfigureAwait(false) is { } entry && !LoadedInstances(entry).Contains(ours, StringComparer.Ordinal))
+                loading.Ours = null;
+            return false;
         }
-        catch (HttpRequestException)
+        catch (HttpRequestException e)
         {
+            log.LogWarning(e, "LM Studio could not be asked to unload {Model}", Model);
             return false;
         }
         finally
@@ -249,4 +278,10 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options, 
             loading.Lock.Release();
         }
     }
+
+    private bool Idle() =>
+        options.Value.ModelOnDemand
+        && loading.Ours is not null
+        && loading.Asking == 0
+        && clock.GetUtcNow() - loading.LastUsed >= TimeSpan.FromMinutes(options.Value.ModelIdleMinutes);
 }
