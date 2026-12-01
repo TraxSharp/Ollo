@@ -4,11 +4,14 @@ import Testing
 
 /// Settings from before the three key sources become the new ones, once. Each test uses its own defaults suite,
 /// never the app's.
-@Suite struct KeyMigrationTests {
+@Suite final class KeyMigrationTests {
+    private var made: [String] = []
+
+    deinit { made.forEach(TestDefaults.remove) }
+
     private func suite() -> UserDefaults {
-        let name = "ollo-tests-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: name)!
-        d.removePersistentDomain(forName: name)
+        let (name, d) = TestDefaults.make()
+        made.append(name)
         return d
     }
 

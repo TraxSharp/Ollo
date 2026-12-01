@@ -15,9 +15,8 @@ import Testing
     }
 
     @Test func theAnswerIsRemembered() {
-        let name = "ollo-tests-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: name)!
-        defer { d.removePersistentDomain(forName: name) }
+        let (name, d) = TestDefaults.make()
+        defer { TestDefaults.remove(name) }
         #expect(SpeechConsent.stored(in: d) == nil)
         SpeechConsent.declined.store(in: d)
         #expect(SpeechConsent.stored(in: d) == .declined)
