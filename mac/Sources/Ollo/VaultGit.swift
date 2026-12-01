@@ -192,6 +192,16 @@ extension VaultGit {
         return t
     }
 
+    /// A remote as Settings shows it: without any `user[:password]@` in a URL (a token typed into a remote by hand
+    /// stays in git's config). An SSH `user@host:path` is shown as it is: that user is not a secret.
+    static func display(_ remote: String) -> String {
+        guard let scheme = remote.range(of: "://") else { return remote }
+        let rest = remote[scheme.upperBound...]
+        let authority = rest.prefix { $0 != "/" }
+        guard let at = authority.lastIndex(of: "@") else { return remote }
+        return String(remote[..<scheme.upperBound] + rest[rest.index(after: at)...])
+    }
+
     /// The credential git asks the Keychain for, for one https address (protocol, host, path, and the rest).
     static func credential(_ address: String, _ extra: String = "") -> String? {
         guard let url = URL(string: address), let host = url.host else { return nil }

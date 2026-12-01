@@ -31,6 +31,14 @@ import Testing
         }
     }
 
+    @Test func showsRemotesWithoutCredentials() {
+        #expect(VaultGit.display("https://me:ghp_secret@github.com/me/notes.git") == "https://github.com/me/notes.git")
+        #expect(VaultGit.display("https://token@git.example.com:3000/me/notes.git") == "https://git.example.com:3000/me/notes.git")
+        #expect(VaultGit.display("ssh://git@git.example.com:2222/me/notes.git") == "ssh://git.example.com:2222/me/notes.git")
+        #expect(VaultGit.display("git@github.com:me/notes.git") == "git@github.com:me/notes.git")
+        #expect(VaultGit.display("/srv/git/notes.git") == "/srv/git/notes.git")
+    }
+
     @Test func explainsAnUntrustedHostKey() {
         let said = VaultGit.explain("Host key verification failed.\nfatal: Could not read from remote repository.")
         #expect(said.contains("host key"))

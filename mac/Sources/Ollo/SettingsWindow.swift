@@ -959,7 +959,7 @@ private final class NotesPane: NSViewController {
     private func showRepo() async {
         let remote = await VaultGit.notes.remote()
         if let remote {
-            repoNote.stringValue = "Syncs with \(remote)"
+            repoNote.stringValue = "Syncs with \(VaultGit.display(remote))"
                 + (VaultGit.isHTTPS(remote) ? ", over https with an access token kept in this Mac's Keychain for this repo only" : ", with your SSH key")
                 + ". Every sync commits your notes, brings in what others pushed, and pushes."
             repoButtons.setViews([ClosureButton(title: "Check") { [weak self] in self?.run("Checking…") { await VaultGit.notes.check() } },
