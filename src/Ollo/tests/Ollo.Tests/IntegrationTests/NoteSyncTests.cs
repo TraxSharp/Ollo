@@ -256,6 +256,46 @@ public class NoteSyncTests
     }
 
     [Test]
+    public async Task AnImportedNote_ForAnotherMeeting_IsNotAMeetingNote_AndNothingIsCreated()
+    {
+        Start();
+        var sha = new string('c', 64);
+        var hash = await SendBack(sha, SummarizedNote(new string('d', 64))).ConfigureAwait(false);
+
+        Assert.That((await Do("noteImported", $"{{ sha256: \"{sha}\", hash: \"{hash}\" }}", SyncKey).ConfigureAwait(false)).Problem, Is.EqualTo("NOT_A_MEETING_NOTE"));
+
+        Assert.That((await Timeline().ConfigureAwait(false)).GetProperty("meetings").GetArrayLength(), Is.Zero);
+        Assert.That(File.Exists(Path.Combine(_root, "transcripts", sha + ".json")), Is.False);
+        Assert.That(File.Exists(Path.Combine(_root, "transcripts", new string('d', 64) + ".json")), Is.False);
+    }
+
+    [Test]
+    public async Task AnImportedNote_WithNoTranscript_IsNotAMeetingNote()
+    {
+        Start();
+        var sha = new string('e', 64);
+        var note = SummarizedNote(sha);
+        var hash = await SendBack(sha, note[..note.IndexOf("## Transcript", StringComparison.Ordinal)]).ConfigureAwait(false);
+
+        Assert.That((await Do("noteImported", $"{{ sha256: \"{sha}\", hash: \"{hash}\" }}", SyncKey).ConfigureAwait(false)).Problem, Is.EqualTo("NOT_A_MEETING_NOTE"));
+        Assert.That((await Timeline().ConfigureAwait(false)).GetProperty("meetings").GetArrayLength(), Is.Zero);
+    }
+
+    [Test]
+    public async Task AnImportedNote_ThatChanged_OrIsMissing_OrHasABadHash_IsRefused()
+    {
+        Start();
+        var sha = new string('f', 64);
+        var hash = await SendBack(sha, SummarizedNote(sha)).ConfigureAwait(false);
+
+        Assert.That((await Do("noteImported", $"{{ sha256: \"{sha}\", hash: \"{new string('0', 64)}\" }}", SyncKey).ConfigureAwait(false)).Problem, Is.EqualTo("HASH_MISMATCH"));
+        Assert.That((await Do("noteImported", $"{{ sha256: \"{sha.ToUpperInvariant()}\", hash: \"{hash}\" }}", SyncKey).ConfigureAwait(false)).Problem, Is.EqualTo("BAD_HASH"));
+        Assert.That((await Do("noteImported", $"{{ sha256: \"{new string('1', 64)}\", hash: \"{hash}\" }}", SyncKey).ConfigureAwait(false)).Problem, Is.EqualTo("NOT_IN_NOTES_IN"));
+        Assert.That((await Timeline().ConfigureAwait(false)).GetProperty("meetings").GetArrayLength(), Is.Zero);
+        Assert.That(File.Exists(Path.Combine(_root, "notes-in", sha)), Is.True, "a refused copy is left for the next try");
+    }
+
+    [Test]
     public async Task ANoteAtAMomentPastTheRecording_IsRefused_AndTheNotesStillExport()
     {
         Start();
