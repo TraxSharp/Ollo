@@ -414,20 +414,23 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
 
     // MARK: confirm(), alert() and file pickers, as a browser has them
 
+    // The async forms: their completion-handler twins are typed differently by each macOS SDK (@MainActor in newer
+    // ones, @Sendable in older), and a near miss isn't an error, just a method WebKit never calls, so confirm() would
+    // answer No by itself. These are spelled the same in every SDK. MainWindowDelegateTests checks WebKit sees them.
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
-                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor () -> Void) {
+                 initiatedByFrame frame: WKFrameInfo) async {
         let alert = NSAlert()
         alert.messageText = message
-        alert.beginSheetModal(for: window) { _ in completionHandler() }
+        _ = await alert.beginSheetModal(for: window)
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
-                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void) {
+                 initiatedByFrame frame: WKFrameInfo) async -> Bool {
         let alert = NSAlert()
         alert.messageText = message
         alert.addButton(withTitle: "OK")
         alert.addButton(withTitle: "Cancel")
-        alert.beginSheetModal(for: window) { completionHandler($0 == .alertFirstButtonReturn) }
+        return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
     }
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
