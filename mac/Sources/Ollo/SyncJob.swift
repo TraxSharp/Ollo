@@ -9,12 +9,15 @@ final class SyncJob {
     static let label = "net.ollo.sync"
     static let plist = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/\(label).plist")
 
+    /// The Ollo the job talks to: this Mac's, or a server's when the app runs the job for it (keys not in 1Password).
+    var url: URL = Config.localURL
     private var timer: Timer?
     private var running: Process?
     private var again = false
 
-    func start() {
+    func start(url: URL = Config.localURL) {
         stop()
+        self.url = url
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
             MainActor.assumeIsolated { self.runNow() }
         }
@@ -30,20 +33,39 @@ final class SyncJob {
     func runNow() {
         guard running == nil else { again = true; return }
         guard let script = Bundle.main.url(forResource: "ollo-sync", withExtension: "sh") else { return }
+        // With 1Password the script reads the sync key itself (`op read`), only on a run with something to send.
+        // From any other source the app hands it over through a pipe on the script's stdin: never in the
+        // environment, the arguments or a file.
+        if Keys.source == .onePassword {
+            launch(script, key: nil)
+        } else {
+            running = Process() // a run is starting: a second Sync now waits for it
+            Task {
+                let key = try? await Keys.read(.sync)
+                self.running = nil
+                guard let key else { return }
+                self.launch(script, key: key)
+            }
+        }
+    }
+
+    private func launch(_ script: URL, key: String?) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
         p.arguments = [script.path]
         p.environment = [
             "HOME": FileManager.default.homeDirectoryForCurrentUser.path,
             "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin",
-            "OLLO_URL": Config.localURL.appendingPathComponent("trax/graphql").absoluteString,
+            "OLLO_URL": url.appendingPathComponent("trax/graphql").absoluteString,
             "OLLO_SYNC_KEY_REF": Config.syncKeyRef,
+            "OLLO_SYNC_KEY_STDIN": key == nil ? "0" : "1",
             "LANG": "en_US.UTF-8",
         ]
         let log = Paths.log("sync.log")
         p.standardOutput = log
         p.standardError = log
-        p.standardInput = FileHandle.nullDevice
+        let pipe = Pipe()
+        p.standardInput = key == nil ? FileHandle.nullDevice : pipe
         p.terminationHandler = { _ in
             Task { @MainActor in
                 self.running = nil
@@ -51,7 +73,11 @@ final class SyncJob {
             }
         }
         running = p
-        do { try p.run() } catch { running = nil }
+        do { try p.run() } catch { running = nil; return }
+        if let key {
+            pipe.fileHandleForWriting.write(Data((key + "\n").utf8))
+            try? pipe.fileHandleForWriting.close()
+        }
     }
 
     /// The sync job remembers which vault notes it has offered each copy of Ollo for import

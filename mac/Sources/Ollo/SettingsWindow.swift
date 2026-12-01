@@ -210,6 +210,8 @@ private final class GeneralPane: NSViewController {
     private let port = NSTextField()
     private let login = NSButton(checkboxWithTitle: "Open Ollo when I log in (in the menu bar)", target: nil, action: nil)
     private let keys = UI.note("")
+    private let keyPopup = NSPopUpButton()
+    private let keyButtons = UI.row([])
 
     override func loadView() {
         modePopup.addItems(withTitles: ["This Mac", "A server on my Tailscale network"])
@@ -221,6 +223,8 @@ private final class GeneralPane: NSViewController {
         port.action = #selector(portChanged)
         login.target = self
         login.action = #selector(toggleLogin)
+        keyPopup.target = self
+        keyPopup.action = #selector(keySourceChanged)
         let portLine = UI.labeled("Port on this Mac", UI.row([port, UI.note("Change only if another app already uses it.", width: 360)]))
         view = UI.page([
             UI.heading("Where Ollo runs"),
@@ -232,7 +236,9 @@ private final class GeneralPane: NSViewController {
             login,
             UI.separator(),
             UI.heading("Keys"),
+            UI.labeled("Keep them in", keyPopup),
             keys,
+            keyButtons,
             UI.separator(),
             UI.heading("In the Ollo window"),
             UI.note("Words Ollo keeps hearing wrong are fixed in every transcript; the checklist walks through setting up again."),
@@ -253,11 +259,55 @@ private final class GeneralPane: NSViewController {
         port.stringValue = "\(Config.localPort)"
         port.isEnabled = local
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        keys.stringValue = """
-        Ollo reads its two keys from 1Password each time it starts, and never saves them anywhere else:
-          • “\(OnePassword.itemName(Config.userKeyRef))” (\(Config.userKeyRef)) opens Ollo.
-          • “\(OnePassword.itemName(Config.syncKeyRef))” (\(Config.syncKeyRef)) lets the background sync send recordings and notes.
-        """
+        showKeys()
+    }
+
+    /// The two keys (the user key opens Ollo; the sync key sends recordings and notes) and where they're kept.
+    private func showKeys() {
+        let mode = Config.mode ?? .local
+        let source = Keys.source
+        keyPopup.removeAllItems()
+        for choice in KeySource.choices(for: mode) {
+            keyPopup.addItem(withTitle: choice == KeySource.standard(for: mode) ? "\(choice.name) (recommended)" : choice.name)
+            keyPopup.lastItem?.representedObject = choice.rawValue
+        }
+        if let item = keyPopup.itemArray.first(where: { ($0.representedObject as? String) == source.rawValue }) { keyPopup.select(item) }
+        keyButtons.setViews([], in: .leading)
+        switch source {
+        case .fresh:
+            keys.stringValue = "Ollo makes two random keys each time it starts and keeps them only in memory: nothing to set up, nothing stored. They only stop other apps and websites from reaching Ollo on this Mac. Open in Browser signs the browser in for you."
+        case .keychain where mode == .local:
+            keys.stringValue = "Two random keys, made once and kept in your login Keychain (“Ollo user key” and “Ollo sync key”), so they stay the same between launches."
+            keyButtons.setViews([ClosureButton(title: "Make New Keys") { [weak self] in
+                Keychain.delete()
+                self?.onRestartServer?()
+            }], in: .leading)
+        case .keychain:
+            keys.stringValue = Keychain.has
+                ? "Your server's keys are in your login Keychain (“Ollo user key” and “Ollo sync key”)."
+                : "Ollo asks for your server's keys (its setup printed them) and keeps them in your login Keychain."
+            keyButtons.setViews([ClosureButton(title: "Enter the Keys Again…") { [weak self] in
+                do { try Keys.ask(save: true); self?.onRestartServer?() } catch {}
+                self?.showKeys()
+            }], in: .leading)
+        case .ask:
+            keys.stringValue = "Ollo asks for your server's keys each time it opens, and keeps them only until it quits. Nothing is stored on this Mac."
+        case .onePassword:
+            keys.stringValue = """
+            Ollo reads its two keys with 1Password's command-line tool (`op read`) each time it starts, and never saves them anywhere else:
+              • “\(OnePassword.itemName(Config.userKeyRef))” (\(Config.userKeyRef)) opens Ollo.
+              • “\(OnePassword.itemName(Config.syncKeyRef))” (\(Config.syncKeyRef)) lets the sync job send recordings and notes.
+            """
+        }
+    }
+
+    @objc private func keySourceChanged() {
+        guard let raw = keyPopup.selectedItem?.representedObject as? String, let chosen = KeySource(rawValue: raw), chosen != Keys.source else { return }
+        Config.keySource = chosen
+        Keys.forget()
+        showKeys()
+        // The server (or the page) starts again with keys from the new place.
+        onRestartServer?()
     }
 
     @objc private func modeChanged() {

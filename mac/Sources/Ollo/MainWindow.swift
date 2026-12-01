@@ -172,9 +172,9 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     }
 
     /// Checks a user key read from 1Password before it is handed to anything.
-    static func checkKey(_ key: String, ref: String) throws -> String {
-        guard key.count >= 32, key.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
-            throw OnePassword.Failure(message: "The key in 1Password at \(ref) doesn't look right: it should be 40 letters and digits.")
+    static func checkKey(_ key: String, name: String) throws -> String {
+        guard Keys.looksRight(key) else {
+            throw Keys.Failure(message: "The \(name) \(Keys.source.from) doesn't look right: it should be 40 letters and digits.")
         }
         return key
     }

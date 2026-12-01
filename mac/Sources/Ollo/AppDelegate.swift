@@ -22,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         SyncJob.refreshAgentScript()
+        // Everyone who used Ollo before there was a choice kept the keys in 1Password: they stay there.
+        if Config.keySource == nil, Config.mode != nil { Config.keySource = .onePassword }
         NSApp.mainMenu = mainMenu()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.menu = statusMenu()
@@ -90,17 +92,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     return main.showStatus("No server is set.", detail: "Choose your Ollo server in Settings.", problem: true,
                                            buttons: [.init(id: "settings", title: "Settings…", primary: true)])
                 }
-                let steps = ["Your key, from 1Password", "Opening \(url.host ?? "your server")"]
+                let steps = ["Your key, \(Keys.source.from)", "Opening \(url.host ?? "your server")"]
                 let wait: [MainWindow.StatusButton] = [.init(id: "settings", title: "Settings…", later: true)]
-                main.showStatus("Opening Ollo…", steps: MainWindow.steps(steps, at: 0, note: Self.approveNote), buttons: wait)
-                let key = try MainWindow.checkKey(try await OnePassword.read(Config.userKeyRef), ref: Config.userKeyRef)
+                main.showStatus("Opening Ollo…", steps: MainWindow.steps(steps, at: 0, note: Self.keyNote), buttons: wait)
+                let key = try MainWindow.checkKey(try await Keys.read(.user), name: "user key")
                 main.showStatus("Opening Ollo…", steps: MainWindow.steps(steps, at: 1), buttons: wait)
                 main.load(server: url, userKey: key)
+                // With 1Password, the server's sync job is the LaunchAgent (it reads the key itself). Otherwise the
+                // app runs it, handing it the key.
+                if Keys.source != .onePassword, syncAllowed() { sync.start(url: url) }
             case .local:
                 // Each step shows in the window as it happens, so a slow one (1Password waiting for approval, the
                 // server's first start) says what it is waiting for.
-                let steps = ["Speech tools", "Your key, from 1Password", "Your AI app", "The sync key, from 1Password",
-                             "Ollo's server", "Opening Ollo"]
+                let from = Keys.source.from
+                let steps = ["Speech tools", "Your key, \(from)", "Your AI app", "The sync key, \(from)", "Ollo's server", "Opening Ollo"]
                 let wait: [MainWindow.StatusButton] = [.init(id: "logs", title: "Show the Log", later: true),
                                                        .init(id: "settings", title: "Settings…", later: true)]
                 func step(_ at: Int, _ note: String = "") {
@@ -111,21 +116,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         main.showStatus("Setting up Ollo on this Mac", detail: "Downloading the speech tools and models, once (about 700 MB). You can close this window: Ollo keeps going in the menu bar.\n\n" + text, progress: fraction)
                     }
                 }
-                step(1, Self.approveNote)
-                let user = try MainWindow.checkKey(try await OnePassword.read(Config.userKeyRef), ref: Config.userKeyRef)
+                step(1, Self.keyNote)
+                let user = try MainWindow.checkKey(try await Keys.read(.user), name: "user key")
                 if restart || !server.isRunning {
                     step(2, "Looking for LM Studio or Ollama.")
                     await AIModels.findIfUnset()
                     server.summaryPartChars = await summaryPartChars()
-                    step(3, Self.approveNote)
-                    let syncKey = try MainWindow.checkKey(try await OnePassword.read(Config.syncKeyRef), ref: Config.syncKeyRef)
+                    step(3, Self.keyNote)
+                    let syncKey = try MainWindow.checkKey(try await Keys.read(.sync), name: "sync key")
                     step(4, "The first start after an update takes a little longer.")
                     await server.stop()
                     try await server.start(userKey: user, syncKey: syncKey)
                 }
                 step(5)
                 main.load(server: server.url, userKey: user)
-                if syncAllowed() { sync.start() }
+                if syncAllowed() { sync.start(url: Config.localURL) }
             }
         } catch is CancellationError {
         } catch {
@@ -135,10 +140,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     static let approveNote = "If 1Password asks, allow Ollo. It waits until you do."
 
+    /// What a key step may wait for, by where the keys come from.
+    static var keyNote: String {
+        switch Keys.source {
+        case .onePassword: approveNote
+        case .keychain: "If macOS asks, allow Ollo to use its Keychain item."
+        case .ask: "Ollo asks for your server's keys in a moment."
+        case .fresh: ""
+        }
+    }
+
     /// What went wrong, in words, with the buttons that fix it.
     private func showProblem(_ error: Error) {
         let retry = MainWindow.StatusButton(id: "retry", title: "Try Again", primary: true)
         let title = Config.mode == .local ? "Ollo couldn't start on this Mac." : "Ollo couldn't open."
+        if let failure = error as? Keys.Failure {
+            main.showStatus(failure.cancelled ? "Ollo needs your server's keys." : title, detail: failure.message, problem: true,
+                            buttons: [.init(id: "retry", title: failure.cancelled ? "Enter the Keys…" : "Try Again", primary: true),
+                                      .init(id: "settings", title: "Settings…")])
+            return
+        }
         if let op = error as? OnePassword.Failure {
             let vault = Config.userKeyRef.replacingOccurrences(of: "op://", with: "").split(separator: "/").first.map(String.init) ?? "Private"
             switch op.kind {
@@ -315,8 +336,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func menuCorrections() { main.open(.corrections) }
     @objc private func reload() { main.reload() }
 
+    /// The page in your browser. With keys nobody saw (made fresh, or in the Keychain) it carries the user key in
+    /// the address's #fragment, which never leaves the Mac in a request; the page takes it and drops it from the
+    /// address. With 1Password, the browser asks for the key as before.
     @objc private func openInBrowser() {
-        if let url = Config.pageURL { NSWorkspace.shared.open(url) }
+        guard let url = Config.pageURL else { return }
+        guard Keys.source != .onePassword else { NSWorkspace.shared.open(url); return }
+        Task {
+            guard let key = try? await Keys.read(.user), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+                NSWorkspace.shared.open(url)
+                return
+            }
+            parts.fragment = "key=" + key
+            NSWorkspace.shared.open(parts.url ?? url)
+        }
     }
 
     private func updateIcon() {

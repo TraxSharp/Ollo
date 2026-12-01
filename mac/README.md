@@ -39,11 +39,22 @@ The notes and inbox sync is the same script as the sync job's (`ops/mac/ollo-syn
 seconds against 127.0.0.1. If the sync job for a server (`net.ollo.sync`) is on, the app offers to turn it off, so
 recordings and notes don't go to both; switching back to a server turns it on again.
 
-## Keys: 1Password only
+## Keys: you choose where they're kept
 
-The app reads "Ollo user key" and "Ollo sync key" with `op read`, and nothing else: no Keychain, no file, no
-cache. The page gets the user key in memory. The server gets both on its stdin when the app starts it, never on its
-command line or in its environment, where another process could read them. View → Reload (⌘R) reads them again.
+Ollo has two keys: the user key opens it, the sync key sends recordings and notes. Settings → General → *Keep them
+in* chooses one place, and a failed read says so: it never falls back to another place.
+
+| Where | For | |
+|---|---|---|
+| **Nowhere: new keys each time** | This Mac (the default) | Two random keys per launch, in memory only. They only keep other apps and websites from reaching Ollo on 127.0.0.1. Open in Browser signs the browser in (the key goes in the address's #fragment, never sent). |
+| **This Mac's Keychain** | Either (the default for a server) | Generic passwords "Ollo user key" and "Ollo sync key" in the login Keychain. On this Mac they're made once; for a server, the app asks for the ones its setup printed. |
+| **1Password** | Either | `op read` of the items in Settings, each time Ollo starts, and nothing else: no Keychain, no file, no cache. Setups from before the choice existed stay here. |
+| **Nowhere: ask each time** | A server | The app asks when it opens and keeps them until it quits. |
+
+Wherever they come from, the page gets the user key in memory; the server gets both on its stdin when the app starts
+it; the sync job gets the sync key on its stdin (with 1Password, it reads it itself with `op read`). Never on a command
+line, in an environment or in a file. With a server and 1Password, the sync job is the LaunchAgent; with any other
+source the app runs it, since only the app holds the key.
 
 ## Shortcuts and links (Raycast, Alfred, Shortcuts)
 
@@ -68,7 +79,7 @@ command line or in its environment, where another process could read them. View 
 
 Settings (⌘,) has six tabs:
 
-- **General**: where Ollo runs (this Mac or a server), its port, opening at login, and which 1Password items hold
+- **General**: where Ollo runs (this Mac or a server), its port, opening at login, where the keys are kept (and which 1Password items hold
   its keys.
 - **Recording**: the microphone and where the other people come from (*Everything this Mac plays*, BlackHole, or
   nobody), with a *Test* showing both levels, and the buttons for the permissions they need. Record uses these every
@@ -85,7 +96,7 @@ Settings (⌘,) has six tabs:
 - **Storage**: how much room the speech tools, meetings, notes and logs take; *Re-download* the speech tools,
   *Delete All* meetings, clear the logs, and **Uninstall Ollo…**, which removes the app, its speech tools, logs and
   settings (and the meetings, if you tick the box), turns the server's sync job back on if Ollo turned it off, and
-  moves the app to the Trash. Your notes folder, your 1Password keys and LM Studio's models stay.
+  moves the app to the Trash. Your notes folder, keys kept in 1Password and LM Studio's models stay.
 
 This window is the only Settings in the app: the page's own Settings view (a browser's) isn't shown, and its Settings
 link opens this window. The two things from it that are about meetings rather than settings open in the main window:
@@ -95,8 +106,8 @@ The page's own buttons (the setup checklist, the summaries banner, Settings) ope
 microphone page, Audio MIDI Setup, or the notes folder in Finder or Obsidian: the page can ask the app for those and
 nothing else (`PageAction`).
 
-While it starts, the window lists the steps (speech tools, the keys from 1Password, the AI app, the server) with
-the one it's on, and says when 1Password is waiting for approval. A step that takes more than 12 seconds adds *Show
+While it starts, the window lists the steps (speech tools, the keys, the AI app, the server) with
+the one it's on, and says when 1Password or the Keychain is waiting for approval. A step that takes more than 12 seconds adds *Show
 the Log* and *Settings…*.
 
 When something stops Ollo from starting, its window says what, with the button for it: *Try Again*, *Create the

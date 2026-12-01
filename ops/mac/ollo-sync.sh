@@ -70,6 +70,12 @@ fi
 trap 'rmdir "$STATE/running" 2>/dev/null || true' EXIT
 
 KEY=""
+# The Mac app, when the keys aren't in 1Password (Keychain, or made fresh each launch), hands the sync key over on
+# stdin, once, before anything else reads it: never in the environment, the arguments or a file.
+if [ "${OLLO_SYNC_KEY_STDIN:-0}" = 1 ]; then
+    IFS= read -r KEY || true
+    exec </dev/null
+fi
 # The sync key, on first use in a run: from 1Password (`op read`, a Mac using a server), or from a file the sync
 # container gets from its own volume (OLLO_SYNC_KEY_FILE, the Docker-only setup). Only a run that has something to
 # send gets here. Messages go to stderr: callers run inside $(...), which would swallow a line on stdout.

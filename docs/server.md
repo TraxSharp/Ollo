@@ -83,6 +83,10 @@ name is the model id that goes in these settings.
 
 ### 4. Make the keys, then deploy
 
+These scripts keep the keys in 1Password. The Mac app doesn't need it: in Settings → General, *Keep them in* can be
+the Keychain (it asks for the two keys this step makes) or nothing at all (it asks each time it opens); see
+[mac/README.md](../mac/README.md#keys-you-choose-where-theyre-kept).
+
 The app's two keys live in 1Password. The Mac installer creates them if they're missing, so run it first (see
 [Each Mac](#each-mac) below). Or create two Password items by hand in your Private vault (or the vault `OLLO_VAULT` names), named "Ollo sync key"
 and "Ollo user key".

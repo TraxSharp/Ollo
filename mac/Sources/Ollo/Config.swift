@@ -80,6 +80,12 @@ enum Config {
         set { defaults.set(newValue, forKey: "DecisionModel") }
     }
 
+    /// Where the keys come from (Settings → General); nil: the standard one for the mode (KeySource.standard).
+    static var keySource: KeySource? {
+        get { defaults.string(forKey: "KeySource").flatMap(KeySource.init(rawValue:)) }
+        set { defaults.set(newValue?.rawValue, forKey: "KeySource") }
+    }
+
     /// Your microphone for Record, by name (the page lists the same inputs under the same names). Nil or empty: the
     /// Mac's default input.
     static var recordMic: String? {

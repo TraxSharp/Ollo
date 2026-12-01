@@ -58,6 +58,14 @@ export function useKeyForSession(key: string | null): void {
 
 export function readKey(): string | null {
   if (inApp()) return window.olloApp?.userKey ?? null;
+  // "Open in Browser" from the Mac app, when its keys were never shown to you: the key comes in the address's
+  // #fragment (never sent to the server). It's taken, kept like a typed one, and dropped from the address.
+  const fromApp = /^#key=([A-Za-z0-9]{32,})$/.exec(window.location.hash)?.[1];
+  if (fromApp) {
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    saveKey(fromApp);
+    return fromApp;
+  }
   try {
     return window.localStorage.getItem(STORAGE);
   } catch {
