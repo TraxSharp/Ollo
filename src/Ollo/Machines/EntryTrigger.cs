@@ -15,6 +15,9 @@ public enum EntryTrigger
     /// <summary>Sets which action items are done (ticked in Obsidian).</summary>
     SetDone,
 
+    /// <summary>Ticks or unticks one action item (on the page, or a follow-up found done).</summary>
+    TickDone,
+
     /// <summary>Health: adds the summarizer's topic tags you have not seen before.</summary>
     AutoTag,
 
@@ -24,6 +27,9 @@ public enum EntryTrigger
     /// <summary>Sets your notes at moments in the meeting.</summary>
     SetMarks,
 
-    /// <summary>Sets which of the summary's items you kept or dismissed after the meeting.</summary>
+    /// <summary>Adds notes at moments to the ones there (the recorder's, made while recording).</summary>
+    AddMarks,
+
+    /// <summary>Keeps or dismisses one of the summary's items after the meeting.</summary>
     SetReviewed,
 }

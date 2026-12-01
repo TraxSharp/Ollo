@@ -33,6 +33,10 @@ public class FireMarks(IMachineInstances instances, MeetingCatalog catalog) : Ef
         var marks = kept.Concat(given).Distinct().OrderBy(m => m.At).ToArray();
         if (marks.Length > EntryLimits.Marks)
             return MeetingAnswer.Refused("TOO_MANY_MARKS");
+        if (input.Merge == true)
+            return await Entries
+                .Change(instances, input.Sha256, EntryTrigger.AddMarks, new AddMarksInput { Marks = [.. given] }, CancellationToken)
+                .ConfigureAwait(false);
         return await Advance
             .Fire<EntryMachine>(
                 instances,

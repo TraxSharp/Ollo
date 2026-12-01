@@ -14,7 +14,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Ollo.Tests.IntegrationTests;
 
 /// <summary>
-/// How a meeting is filed: a meeting in a project you archived can still be edited, from the page and from its note.
+/// How a meeting is filed, when changes overlap: ticks, reviews and notes sent at once all stick, and a meeting in a
+/// project you archived can still be edited, from the page and from its note.
 /// </summary>
 [TestFixture]
 public class EntryTests
@@ -47,6 +48,57 @@ public class EntryTests
         if (_app is not null)
             await _app.DisposeAsync().ConfigureAwait(false);
         Directory.Delete(_root, recursive: true);
+    }
+
+    [Test]
+    public async Task TicksSentAtOnce_AllStick()
+    {
+        var sha = await Announced("ticks").ConfigureAwait(false);
+        var tasks = Numbers(8).Select(i => "Task " + i).ToList();
+
+        var answers = await Task.WhenAll(tasks.Select(t => Do("setActionDone", $"{{ sha256: \"{sha}\", task: \"{t}\", done: true }}", UserKey))).ConfigureAwait(false);
+
+        Assert.That(answers.Select(a => a.Problem), Is.All.Null);
+        var done = (await Meeting(sha, "done").ConfigureAwait(false)).GetProperty("done").EnumerateArray().Select(d => d.GetString()).ToList();
+        Assert.That(done, Is.EquivalentTo(tasks));
+
+        var untick = await Task.WhenAll(tasks.Take(4).Select(t => Do("setActionDone", $"{{ sha256: \"{sha}\", task: \"{t}\", done: false }}", UserKey))).ConfigureAwait(false);
+        Assert.That(untick.Select(a => a.Problem), Is.All.Null);
+        done = (await Meeting(sha, "done").ConfigureAwait(false)).GetProperty("done").EnumerateArray().Select(d => d.GetString()).ToList();
+        Assert.That(done, Is.EquivalentTo(tasks.Skip(4)));
+    }
+
+    [Test]
+    public async Task ReviewsSentAtOnce_AllStick()
+    {
+        var sha = await Announced("reviews").ConfigureAwait(false);
+        var items = Numbers(8).Select((n, i) => (Text: "Item " + n, Keep: i % 2 == 0)).ToList();
+
+        var answers = await Task.WhenAll(items.Select(i =>
+                Do("reviewItem", $"{{ sha256: \"{sha}\", kind: \"decision\", text: \"{i.Text}\", keep: {(i.Keep ? "true" : "false")} }}", UserKey)))
+            .ConfigureAwait(false);
+
+        Assert.That(answers.Select(a => a.Problem), Is.All.Null);
+        var reviewed = (await Meeting(sha, "reviewed { kind text keep }").ConfigureAwait(false)).GetProperty("reviewed").EnumerateArray()
+            .Select(r => (r.GetProperty("text").GetString() ?? "", r.GetProperty("keep").GetBoolean()))
+            .ToList();
+        Assert.That(reviewed, Is.EquivalentTo(items));
+    }
+
+    [Test]
+    public async Task NotesAddedAtOnce_AllStick()
+    {
+        var sha = await Announced("marks").ConfigureAwait(false);
+
+        var answers = await Task.WhenAll(Numbers(6).Select(i =>
+                Do("saveMarks", $"{{ sha256: \"{sha}\", merge: true, marks: [{{ at: {i}, text: \"Note {i}\" }}] }}", UserKey)))
+            .ConfigureAwait(false);
+
+        Assert.That(answers.Select(a => a.Problem), Is.All.Null);
+        var marks = (await Meeting(sha, "marks { at text }").ConfigureAwait(false)).GetProperty("marks").EnumerateArray()
+            .Select(m => m.GetProperty("text").GetString())
+            .ToList();
+        Assert.That(marks, Is.EqualTo(Numbers(6).Select(i => "Note " + i)), "all of them, in time order");
     }
 
     [Test]
@@ -93,6 +145,10 @@ public class EntryTests
         Assert.That(meeting.GetProperty("notes").GetString(), Is.EqualTo("Still on it."));
         Assert.That(meeting.GetProperty("projectKey").GetString(), Is.EqualTo(project));
     }
+
+    /// <summary>"1" to "n" (as text, for the documents).</summary>
+    private static IEnumerable<string> Numbers(int n) =>
+        Enumerable.Range(1, n).Select(i => i.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     private WebApplicationFactory<Program> App => _app ?? throw new InvalidOperationException("Not started.");
 

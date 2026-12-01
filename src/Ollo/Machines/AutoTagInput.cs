@@ -1,9 +1,10 @@
 namespace Ollo.Machines;
 
-/// <summary>What <see cref="EntryTrigger.AutoTag"/> carries: the entry's tags with the new ones added, and the record of them.</summary>
+/// <summary>
+/// What <see cref="EntryTrigger.AutoTag"/> carries: the summary's topic tags. The ones never suggested before are added
+/// to the entry's tags as they are then, and recorded so they are never added again.
+/// </summary>
 public sealed record AutoTagInput
 {
-    public string[] Tags { get; init; } = [];
-
-    public string[] AutoTagged { get; init; } = [];
+    public string[] Suggested { get; init; } = [];
 }

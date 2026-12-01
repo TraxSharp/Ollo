@@ -25,17 +25,9 @@ public class ApplyAutoTags(IMachineInstances instances, MeetingCatalog catalog, 
             var fresh = suggested.Where(t => !seen.Contains(t)).ToList();
             if (fresh.Count == 0)
                 continue;
-            var have = new HashSet<string>(m.Tags, StringComparer.OrdinalIgnoreCase);
-            var tags = m.Tags.Concat(fresh.Where(t => !have.Contains(t))).Take(EntryLimits.Tags).ToArray();
             await Library.Entries.Ensure(instances, m.Sha256, CancellationToken).ConfigureAwait(false);
-            await Advance
-                .Fire<EntryMachine>(
-                    instances,
-                    EntryMachine.KeyFor(m.Sha256),
-                    nameof(EntryTrigger.AutoTag),
-                    Advance.Input(new AutoTagInput { Tags = tags, AutoTagged = [.. m.AutoTagged, .. fresh] }),
-                    CancellationToken
-                )
+            await Library.Entries
+                .Change(instances, m.Sha256, EntryTrigger.AutoTag, new AutoTagInput { Suggested = [.. fresh] }, CancellationToken)
                 .ConfigureAwait(false);
         }
         return input;

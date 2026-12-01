@@ -20,19 +20,11 @@ public class FireSetDone(IMachineInstances instances, MeetingCatalog catalog) : 
             return MeetingAnswer.Refused("NO_MEETING");
         await Entries.Ensure(instances, input.Sha256, CancellationToken).ConfigureAwait(false);
         var entry = await catalog.EntryOfMeeting(input.Sha256, CancellationToken).ConfigureAwait(false);
-        var done = (entry?.Done ?? []).Where(d => !string.Equals(d, task, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (input.Done)
-            done.Add(task);
-        if (done.Count > EntryLimits.Done)
+        var done = (entry?.Done ?? []).Count(d => !string.Equals(d, task, StringComparison.OrdinalIgnoreCase));
+        if (input.Done && done + 1 > EntryLimits.Done)
             return MeetingAnswer.Refused("TOO_MANY_DONE");
-        return await Advance
-            .Fire<EntryMachine>(
-                instances,
-                EntryMachine.KeyFor(input.Sha256),
-                nameof(EntryTrigger.SetDone),
-                Advance.Input(new SetDoneInput { Done = [.. done] }),
-                CancellationToken
-            )
+        return await Entries
+            .Change(instances, input.Sha256, EntryTrigger.TickDone, new TickDoneInput { Task = task, Done = input.Done }, CancellationToken)
             .ConfigureAwait(false);
     }
 }

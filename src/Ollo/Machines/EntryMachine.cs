@@ -30,10 +30,7 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
         Set((EntryContext c) => c.Notes).FromInput((EditEntryInput i) => i.Notes)
     );
 
-    private static readonly Reduction KeepAutoTags = SetAll(
-        Set((EntryContext c) => c.Tags).FromInput((AutoTagInput i) => i.Tags),
-        Set((EntryContext c) => c.AutoTagged).FromInput((AutoTagInput i) => i.AutoTagged)
-    );
+    private static readonly Reduction KeepAutoTags = new Reduction.Custom(EntryDeltas.AutoTagName);
 
     private static readonly Reduction KeepDone = Set((EntryContext c) => c.Done).FromInput((SetDoneInput i) => i.Done);
 
@@ -41,7 +38,11 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
 
     private static readonly Reduction KeepMarks = Set((EntryContext c) => c.Marks).FromInput((SetMarksInput i) => i.Marks);
 
-    private static readonly Reduction KeepReviewed = Set((EntryContext c) => c.Reviewed).FromInput((SetReviewedInput i) => i.Reviewed);
+    private static readonly Reduction KeepReviewed = new Reduction.Custom(EntryDeltas.ReviewName);
+
+    private static readonly Reduction KeepTick = new Reduction.Custom(EntryDeltas.TickDoneName);
+
+    private static readonly Reduction AddToMarks = new Reduction.Custom(EntryDeltas.AddMarksName);
 
     public static MachineKey KeyFor(string sha256) => MachineKey.Of(sha256);
 
@@ -58,7 +59,11 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
         m.Id(MachineId)
             .Version(1)
             .SystemOwned()
-            .StartsAt(EntryState.Filed, () => ContextFor(new string('0', 64), recordedAt: null));
+            .StartsAt(EntryState.Filed, () => ContextFor(new string('0', 64), recordedAt: null))
+            .CustomReducer(EntryDeltas.TickDoneName, EntryDeltas.TickDone)
+            .CustomReducer(EntryDeltas.ReviewName, EntryDeltas.Review)
+            .CustomReducer(EntryDeltas.AddMarksName, EntryDeltas.AddMarks)
+            .CustomReducer(EntryDeltas.AutoTagName, EntryDeltas.AutoTag);
         Filed(m);
         Archived(m);
     }
@@ -75,6 +80,10 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
             .WithInput<SetDoneInput>()
             .Reduce(KeepDone)
             .To(EntryState.Filed)
+            .On(EntryTrigger.TickDone)
+            .WithInput<TickDoneInput>()
+            .Reduce(KeepTick)
+            .To(EntryState.Filed)
             .On(EntryTrigger.AutoTag)
             .WithInput<AutoTagInput>()
             .Reduce(KeepAutoTags)
@@ -86,6 +95,10 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
             .On(EntryTrigger.SetMarks)
             .WithInput<SetMarksInput>()
             .Reduce(KeepMarks)
+            .To(EntryState.Filed)
+            .On(EntryTrigger.AddMarks)
+            .WithInput<AddMarksInput>()
+            .Reduce(AddToMarks)
             .To(EntryState.Filed)
             .On(EntryTrigger.SetReviewed)
             .WithInput<SetReviewedInput>()
@@ -107,6 +120,10 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
             .WithInput<SetDoneInput>()
             .Reduce(KeepDone)
             .To(EntryState.Archived)
+            .On(EntryTrigger.TickDone)
+            .WithInput<TickDoneInput>()
+            .Reduce(KeepTick)
+            .To(EntryState.Archived)
             .On(EntryTrigger.AutoTag)
             .WithInput<AutoTagInput>()
             .Reduce(KeepAutoTags)
@@ -118,6 +135,10 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
             .On(EntryTrigger.SetMarks)
             .WithInput<SetMarksInput>()
             .Reduce(KeepMarks)
+            .To(EntryState.Archived)
+            .On(EntryTrigger.AddMarks)
+            .WithInput<AddMarksInput>()
+            .Reduce(AddToMarks)
             .To(EntryState.Archived)
             .On(EntryTrigger.SetReviewed)
             .WithInput<SetReviewedInput>()
