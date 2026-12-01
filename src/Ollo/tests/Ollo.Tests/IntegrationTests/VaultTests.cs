@@ -1,4 +1,7 @@
+using System.Globalization;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Ollo.Audio;
 using Ollo.Tests.Fakes;
@@ -9,7 +12,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Ollo.Tests.IntegrationTests;
 
-/// <summary>The vault as the Mac's sync job reports it: a remote never keeps credentials.</summary>
+/// <summary>
+/// The vault's sync, as the page and the Mac's sync job move it: Sync now, then started and finished or failed, and
+/// what is refused on the way (a stale request, an unknown step, a remote that is not one). What the Mac sends is
+/// bounded to what the vault keeps, and a remote never keeps credentials.
+/// </summary>
 [TestFixture]
 public class VaultTests
 {
@@ -43,6 +50,105 @@ public class VaultTests
         Directory.Delete(_root, recursive: true);
     }
 
+    [Test]
+    public async Task SyncNow_IsStarted_ThenFinished_AndThePageSeesWhatItDid()
+    {
+        await Report("git@example.com:me/notes.git").ConfigureAwait(false);
+
+        Assert.That(await Do("requestSync", "{}", UserKey).ConfigureAwait(false), Is.EqualTo(("SyncRequested", (string?)null)));
+        Assert.That(await Do("requestSync", "{}", UserKey).ConfigureAwait(false), Is.EqualTo(("SyncRequested", "SYNCING")));
+        var id = await RequestId().ConfigureAwait(false);
+        Assert.That(await Progress(id, "started").ConfigureAwait(false), Is.EqualTo(("Syncing", (string?)null)));
+        Assert.That(await Do("requestSync", "{}", UserKey).ConfigureAwait(false), Is.EqualTo(("Syncing", "SYNCING")));
+
+        var changed = Sha("changed");
+        var finished = await Progress(id, "finished", $"head: \"abc123\", pulled: 2, pushed: -1, conflicts: [\"Meetings/a.md\"], changed: [\"{changed}\", \"not-a-hash\"], changedFiles: 3")
+            .ConfigureAwait(false);
+
+        Assert.That(finished, Is.EqualTo(("Idle", (string?)null)));
+        var vault = await Vault().ConfigureAwait(false);
+        Assert.That(vault.GetProperty("state").GetString(), Is.EqualTo("Idle"));
+        Assert.That(vault.GetProperty("syncedAt").ValueKind, Is.EqualTo(JsonValueKind.String));
+        Assert.That(vault.GetProperty("pulled").GetInt32(), Is.EqualTo(2));
+        Assert.That(vault.GetProperty("pushed").GetInt32(), Is.Zero, "never below zero");
+        Assert.That(vault.GetProperty("conflicts").EnumerateArray().Select(c => c.GetString()), Is.EqualTo(new[] { "Meetings/a.md" }));
+        Assert.That(vault.GetProperty("changed").EnumerateArray().Select(c => c.GetString()), Is.EqualTo(new[] { changed }), "only meetings' hashes");
+        Assert.That(vault.GetProperty("changedFiles").GetInt32(), Is.EqualTo(3));
+    }
+
+    [Test]
+    public async Task AFailedSync_IsFailed_WithTheEndOfGitsOutput_AndCanBeAskedAgain()
+    {
+        await Report("https://example.com/me/notes.git").ConfigureAwait(false);
+        await Do("requestSync", "{}", UserKey).ConfigureAwait(false);
+        var id = await RequestId().ConfigureAwait(false);
+        await Progress(id, "started").ConfigureAwait(false);
+        var output = new string('x', 2500) + "fatal: could not read from remote";
+
+        Assert.That(await Progress(id, "failed", $"error: \"{output}\"").ConfigureAwait(false), Is.EqualTo(("Failed", (string?)null)));
+
+        var vault = await Vault().ConfigureAwait(false);
+        var error = vault.GetProperty("error").GetString() ?? "";
+        Assert.That(error, Has.Length.EqualTo(2000));
+        Assert.That(error, Does.EndWith("fatal: could not read from remote"), "the end is kept");
+        Assert.That(vault.GetProperty("failedAt").ValueKind, Is.EqualTo(JsonValueKind.String));
+        Assert.That(await Do("requestSync", "{}", UserKey).ConfigureAwait(false), Is.EqualTo(("SyncRequested", (string?)null)));
+        Assert.That(await RequestId().ConfigureAwait(false), Is.Not.EqualTo(id), "a new request");
+    }
+
+    [Test]
+    public async Task AStaleRequest_AnUnknownStep_AndAnUnknownVault_AreRefused()
+    {
+        Assert.That((await Progress("nothing-asked", "started").ConfigureAwait(false)).Problem, Is.EqualTo("NO_VAULT"));
+        Assert.That((await Do("requestSync", "{}", UserKey).ConfigureAwait(false)).Problem, Is.EqualTo("NOT_SET_UP"));
+        await Report("git@example.com:me/notes.git").ConfigureAwait(false);
+        Assert.That((await Do("requestSync", "{ vault: \"other\" }", UserKey).ConfigureAwait(false)).Problem, Is.EqualTo("NO_VAULT"));
+        await Do("requestSync", "{}", UserKey).ConfigureAwait(false);
+        var id = await RequestId().ConfigureAwait(false);
+
+        Assert.That(await Progress("an-older-request", "started").ConfigureAwait(false), Is.EqualTo(("SyncRequested", "STALE")));
+        Assert.That(await Progress(id, "paused").ConfigureAwait(false), Is.EqualTo(("SyncRequested", "BAD_STEP")));
+        Assert.That((await Progress(id, "finished").ConfigureAwait(false)).Problem, Is.EqualTo("NO_TRANSITION"), "not started yet");
+        Assert.That((await Vault().ConfigureAwait(false)).GetProperty("state").GetString(), Is.EqualTo("SyncRequested"));
+    }
+
+    [Test]
+    public async Task WhatTheMacSends_IsCutToWhatTheVaultKeeps_AndAllOfItAtOnceStillFits()
+    {
+        var conflicts = string.Join(", ", Enumerable.Range(0, 250).Select(i => "\"" + new string('c', 400) + i.ToString(CultureInfo.InvariantCulture) + "\""));
+        var changed = string.Join(", ", Enumerable.Range(0, 2100).Select(i => "\"" + Sha(i.ToString(CultureInfo.InvariantCulture)) + "\""));
+        Assert.That((await Do("reportVault", $"{{ remote: \"git@example.com:me/notes.git\", changed: [{changed}], changedFiles: 2100 }}", SyncKey).ConfigureAwait(false)).Problem, Is.Null);
+        Assert.That((await Vault().ConfigureAwait(false)).GetProperty("changed").GetArrayLength(), Is.EqualTo(500));
+
+        await Do("requestSync", "{}", UserKey).ConfigureAwait(false);
+        var id = await RequestId().ConfigureAwait(false);
+        await Progress(id, "started").ConfigureAwait(false);
+        Assert.That((await Progress(id, "failed", $"error: \"{new string('e', 3000)}\"").ConfigureAwait(false)).Problem, Is.Null);
+        await Do("requestSync", "{}", UserKey).ConfigureAwait(false);
+        id = await RequestId().ConfigureAwait(false);
+        await Progress(id, "started").ConfigureAwait(false);
+
+        var finished = await Progress(id, "finished", $"head: \"{new string('h', 80)}\", conflicts: [{conflicts}], changed: [{changed}]").ConfigureAwait(false);
+
+        Assert.That(finished, Is.EqualTo(("Idle", (string?)null)), "kept, cut to size, rather than refused");
+        var vault = await Vault().ConfigureAwait(false);
+        Assert.That(vault.GetProperty("conflicts").GetArrayLength(), Is.EqualTo(50));
+        Assert.That(vault.GetProperty("conflicts").EnumerateArray().Select(c => c.GetString()?.Length), Is.All.EqualTo(300));
+        Assert.That(vault.GetProperty("changed").GetArrayLength(), Is.EqualTo(500));
+        Assert.That(vault.GetProperty("error").GetString(), Has.Length.EqualTo(2000), "the last failure's output is still there");
+    }
+
+    [TestCase("git@example.com:me/\u0007notes.git", TestName = "A remote with a control character is refused")]
+    [TestCase("x", TestName = "A remote over 300 characters is refused")]
+    public async Task ARemoteThatIsNotOne_IsRefused(string remote)
+    {
+        var sent = remote.Length == 1 ? "https://example.com/" + new string('x', 300) : remote;
+
+        var answer = await Do("reportVault", $"{{ remote: {JsonSerializer.Serialize(sent)}, changed: [] }}", SyncKey).ConfigureAwait(false);
+
+        Assert.That(answer.Problem, Is.EqualTo("BAD_REMOTE"));
+    }
+
     [TestCase("https://me:token@example.com/me/notes.git", "https://example.com/me/notes.git", TestName = "A remote's user and token are not kept")]
     [TestCase("https://token@example.com:8443/notes.git", "https://example.com:8443/notes.git", TestName = "A remote's token alone is not kept")]
     [TestCase("ssh://git@example.com/me/notes.git", "ssh://example.com/me/notes.git", TestName = "An ssh URL's user is not kept")]
@@ -57,8 +163,20 @@ public class VaultTests
 
     private WebApplicationFactory<Program> App => _app ?? throw new InvalidOperationException("Not started.");
 
+    private static string Sha(string content) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
+
     private async Task Report(string remote) =>
         Assert.That((await Do("reportVault", $"{{ remote: \"{remote}\", changed: [], changedFiles: 0 }}", SyncKey).ConfigureAwait(false)).Problem, Is.Null);
+
+    private Task<(string? State, string? Problem)> Progress(string id, string step, string? more = null) =>
+        Do("syncProgress", $"{{ requestId: \"{id}\", step: \"{step}\"{(more is null ? "" : ", " + more)} }}", SyncKey);
+
+    private async Task<string> RequestId()
+    {
+        using var response = await App.CreateClient().GetAsync(new Uri("/sync/state", UriKind.Relative)).ConfigureAwait(false);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+        return doc.RootElement.GetProperty("request").GetString() ?? throw new AssertionException("no request");
+    }
 
     private async Task<JsonElement> Vault()
     {

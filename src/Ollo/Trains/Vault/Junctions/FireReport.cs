@@ -19,7 +19,7 @@ public class FireReport(IMachineInstances instances, TimeProvider clock) : Effec
         var remote = string.IsNullOrWhiteSpace(input.Remote) ? null : Remotes.WithoutCredentials(input.Remote.Trim());
         if (remote is { Length: > 300 } || (remote?.Any(char.IsControl) ?? false))
             return MeetingAnswer.Refused("BAD_REMOTE");
-        var changed = (input.Changed ?? []).Where(MeetingPaths.IsSha256).Distinct(StringComparer.Ordinal).Take(2000).ToArray();
+        var changed = (input.Changed ?? []).Where(MeetingPaths.IsSha256).Distinct(StringComparer.Ordinal).Take(VaultBounds.Changed).ToArray();
         return await Advance
             .Fire<VaultMachine>(
                 instances,

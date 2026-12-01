@@ -31,8 +31,8 @@ public class FireProgress(IMachineInstances instances, MeetingCatalog catalog, T
                         Head = input.Head is { Length: <= 64 } head ? head : null,
                         Pulled = Math.Max(0, input.Pulled ?? 0),
                         Pushed = Math.Max(0, input.Pushed ?? 0),
-                        Conflicts = [.. (input.Conflicts ?? []).Take(200).Select(c => c.Length > 300 ? c[..300] : c)],
-                        Changed = [.. (input.Changed ?? []).Where(MeetingPaths.IsSha256).Distinct(StringComparer.Ordinal).Take(2000)],
+                        Conflicts = [.. (input.Conflicts ?? []).Take(VaultBounds.Conflicts).Select(c => c.Length > VaultBounds.Conflict ? c[..VaultBounds.Conflict] : c)],
+                        Changed = [.. (input.Changed ?? []).Where(MeetingPaths.IsSha256).Distinct(StringComparer.Ordinal).Take(VaultBounds.Changed)],
                         ChangedFiles = Math.Max(0, input.ChangedFiles ?? 0),
                     }
                 )
@@ -48,5 +48,5 @@ public class FireProgress(IMachineInstances instances, MeetingCatalog catalog, T
         return await Advance.Fire<VaultMachine>(instances, VaultMachine.Notes, trigger, data, CancellationToken).ConfigureAwait(false);
     }
 
-    private static string Tail(string text) => text.Length <= 2000 ? text : text[^2000..];
+    private static string Tail(string text) => text.Length <= VaultBounds.Error ? text : text[^VaultBounds.Error..];
 }
