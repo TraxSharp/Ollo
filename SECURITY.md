@@ -55,8 +55,11 @@ There are two keys, each 40 random letters and digits.
 
 - **The user key** is for the page. It is kept in your browser's local storage for the app's address, and the page
   sends it with every request.
-- **The sync key** is for the sync job. It can deliver recordings and notes, but it cannot list, search, discard or
-  change meetings. It can read the notes waiting to go to your vault: each is the meeting's whole Obsidian note, with
+- **The sync key** is for the sync job. It can deliver recordings, report on the vault, and send back what you
+  changed in Obsidian: a meeting's title, date, project, tags, your notes and ticked action items, or a whole meeting
+  brought back from its note, transcript included. So whoever holds it can change those details of a meeting, or add
+  one. It cannot list, search, archive or discard meetings, or read them through GraphQL. It can read the notes
+  waiting to go to your vault: each is the meeting's whole Obsidian note, with
   its summary, decisions, action items, your notes and the transcript. The app deletes its copy of a note once the
   sync job has fetched it, so a stolen sync key reads only the notes still in flight, and a meeting changed later
   becomes readable again until its new note is fetched.

@@ -89,8 +89,9 @@ A few rules make this hold together:
 ### Two roles
 
 - **The user key** (role User; the page also gets Operator for the operations console): everything you do on the page.
-- **The sync key** (role Sync): announce and deliver recordings, fetch notes, send your edits, report on the vault.
-  It can't list, search, change or discard meetings. It can read the notes waiting to go to the vault, and those
+- **The sync key** (role Sync): announce and deliver recordings, fetch notes, send your edits (which change a
+  meeting's title, date, project, tags, notes and ticked items) or a note to bring a meeting back, and report on the
+  vault. It can't list, search, archive or discard meetings. It can read the notes waiting to go to the vault, and those
   hold the summary and the whole transcript; the app deletes each once it has been fetched, so a stolen sync key
   reads only the notes still in flight.
 
