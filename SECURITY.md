@@ -101,7 +101,9 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   `~/Library/Application Support/Ollo/stt`: sherpa-onnx and the models from sherpa-onnx's GitHub releases, and
   ffmpeg from ffmpeg.martin-riedl.de. Every file is checked against a SHA-256 sum that ships inside the app (the same
   `ops/docker/models.sha256` the image uses, and `mac/Resources/stt-macos.sha256` for the macOS tools). The folder
-  is put in place only once every file matches; anything that doesn't is deleted, never run.
+  is put in place only once every file matches; anything that doesn't is deleted, never run. ffmpeg and ffprobe are
+  GPL builds, run as separate programs and never shipped inside the app; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+  lists what each download is and its license.
 - **Where the keys can be kept** (Settings → General → *Keep them in*):
   - **Nowhere, new keys each time** (the default for this mode): two random keys per launch, in memory only.
   - **This Mac's Keychain:** generic passwords of service "Ollo" in your login Keychain.

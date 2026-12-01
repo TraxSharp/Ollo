@@ -8,7 +8,8 @@ others don't reach your microphone too. BlackHole still works in the app, and is
 The page records two inputs at once: your microphone, and what your call app plays. macOS has no built-in way to
 capture another app's sound, so you install **BlackHole 2ch**, a free, open-source virtual audio device, and send the
 call's sound to your speakers and to BlackHole at the same time. It is a macOS audio driver, so it runs on your Mac,
-not in Docker.
+not in Docker. BlackHole is GPL-3.0 and comes from its own project: you install it yourself, and Ollo never
+includes it in the app or its disk image.
 
 1. **Install it.** `brew install blackhole-2ch`, or the installer from
    [existential.audio](https://existential.audio/blackhole/). If it doesn't show up afterwards, run
