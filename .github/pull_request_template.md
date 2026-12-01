@@ -7,5 +7,4 @@
 
 
 - [ ] The issue this answers, if any: #
-- [ ] A line in CHANGELOG.md's Unreleased section, if a user would notice
 - [ ] THIRD_PARTY_NOTICES.md regenerated, if a package changed

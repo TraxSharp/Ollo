@@ -34,8 +34,6 @@ Logs can hold meeting titles and names: read them before you paste, and cut what
 - The commit title is one plain sentence about what changes for the person using Ollo, such as "A settings
   change no longer fails to restart Ollo with 'another app is using the port'". The body is a few lines of prose
   on why and how.
-- Add a line to the top section of [CHANGELOG.md](CHANGELOG.md), the one marked Unreleased, for anything a user
-  would notice.
 - CI runs the server tests, the page's tests and the Mac app's tests on every pull request. A first-time
   contributor's run waits for a maintainer's approval.
 

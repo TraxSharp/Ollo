@@ -28,8 +28,8 @@ Everything runs on your machine: in the Mac app, or in Docker. Speech recognitio
 and the summaries come from a model server you run yourself, such as LM Studio or Ollama. No account, no cloud, no
 analytics.
 
-**Status:** early (0.x), built by one person. Expect rough edges, and changes between versions
-([CHANGELOG.md](CHANGELOG.md)).
+**Status:** early (0.x), built by one person. Expect rough edges, and changes between versions (each
+[release](https://github.com/TraxSharp/Ollo/releases) says what changed).
 
 ## Get the Mac app
 
