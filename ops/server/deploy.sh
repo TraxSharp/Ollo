@@ -24,7 +24,7 @@ COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --exclude bin --exclude obj
     --exclude ./mac/.build --exclude ./mac/build \
     -cf - . |
     ssh "$HOST" "$P bash -c 'set -e; R=~/Ollo; mkdir -p \$R; rm -rf \$R/src.new; mkdir \$R/src.new; tar -xf - -C \$R/src.new; rm -rf \$R/src; mv \$R/src.new \$R/src'"
-printf '%s\n' "TS_TAG=$OLLO_TS_TAG" "TS_HOSTNAME=$OLLO_TS_HOSTNAME" "MODEL=$OLLO_MODEL" \
+printf '%s\n' "TS_TAG=$OLLO_TS_TAG" "TS_HOSTNAME=$OLLO_TS_HOSTNAME" "TS_TAILNET=$OLLO_TS_TAILNET" "MODEL=$OLLO_MODEL" \
     "TIMEZONE=$OLLO_TIMEZONE" "THREADS=$OLLO_THREADS" "LIVE_THREADS=$OLLO_LIVE_THREADS" \
     "LLM_PORT=$OLLO_LLM_PORT" "KEEP_AUDIO=$OLLO_KEEP_AUDIO" \
     "DECISION_MODEL=$OLLO_DECISION_MODEL" "EMBEDDING_MODEL=$OLLO_EMBEDDING_MODEL" |

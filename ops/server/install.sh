@@ -36,11 +36,17 @@ KEEP_AUDIO=${KEEP_AUDIO:-false}
 # Also later, and optional: empty means none.
 DECISION_MODEL=$(setting DECISION_MODEL '^([A-Za-z0-9._:/-]+)?$')
 EMBEDDING_MODEL=$(setting EMBEDDING_MODEL '^([A-Za-z0-9._:/-]+)?$')
+# The names the app answers to: its own loopback (health checks), and the node's HTTPS name, which tailscale serve
+# passes on as the Host header. Without the tailnet's name, any *.ts.net name.
+TS_TAILNET=$(setting TS_TAILNET '^([a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net)?$')
+if [ -n "$TS_TAILNET" ]; then NAME=$TS_HOSTNAME.$TS_TAILNET; else NAME='*.ts.net'; fi
+ALLOWED_HOSTS="localhost;127.0.0.1;[::1];$NAME"
 fill() {
     sed -e "s|@TS_TAG@|$TS_TAG|g" -e "s|@TS_HOSTNAME@|$TS_HOSTNAME|g" -e "s|@MODEL@|$MODEL|g" \
         -e "s|@TIMEZONE@|$TIMEZONE|g" -e "s|@THREADS@|$THREADS|g" -e "s|@LIVE_THREADS@|$LIVE_THREADS|g" \
         -e "s|@LLM_PORT@|$LLM_PORT|g" -e "s|@KEEP_AUDIO@|$KEEP_AUDIO|g" \
-        -e "s|@DECISION_MODEL@|$DECISION_MODEL|g" -e "s|@EMBEDDING_MODEL@|$EMBEDDING_MODEL|g" "$1"
+        -e "s|@DECISION_MODEL@|$DECISION_MODEL|g" -e "s|@EMBEDDING_MODEL@|$EMBEDDING_MODEL|g" \
+        -e "s|@ALLOWED_HOSTS@|$ALLOWED_HOSTS|g" "$1"
 }
 fill "$SRC/pod.yaml.in" >"$D/pod.yaml"
 fill "$SRC/ollo-llm.service" >"$D/ollo-llm.service"

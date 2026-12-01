@@ -74,6 +74,8 @@ Fill it in:
 - **`OLLO_SERVER`:** how you ssh to the server.
 - **`OLLO_TS_TAG`:** the tag from step 2.
 - **`OLLO_TS_HOSTNAME`:** the node's name, which becomes the page's address.
+- **`OLLO_TS_TAILNET`:** optional; your tailnet's DNS name (admin console → DNS, such as `tail1234.ts.net`). The
+  app then answers only to its own address; without it, to any `*.ts.net` name.
 - **`OLLO_MODEL`:** the model, as the model server lists it.
 - **`OLLO_LLM_PORT`:** the model server's port.
 - **`OLLO_LLM_KEY_FILE`:** optional; a file on the server whose first line is the model server's API key.

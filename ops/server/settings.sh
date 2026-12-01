@@ -12,6 +12,7 @@ server_setting() { # $1: name, $2: default, $3: the pattern the value must match
 server_setting OLLO_SERVER "" '^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$|^[A-Za-z0-9._-]+$'
 server_setting OLLO_TS_TAG "" '^tag:[a-z0-9-]+$'
 server_setting OLLO_TS_HOSTNAME ollo '^[a-z0-9-]+$'
+server_setting OLLO_TS_TAILNET "" '^$|^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$'
 server_setting OLLO_MODEL "" '^[A-Za-z0-9._:/-]+$'
 server_setting OLLO_DECISION_MODEL "" '^$|^[A-Za-z0-9._:/-]+$'
 server_setting OLLO_EMBEDDING_MODEL "" '^$|^[A-Za-z0-9._:/-]+$'

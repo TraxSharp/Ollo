@@ -57,6 +57,7 @@ spec:
       env:
         - {name: ASPNETCORE_URLS, value: "http://127.0.0.1:5400"}
         - {name: Ollo__KeysDir, value: "/keys"}
+        - {name: Ollo__AllowedHosts, value: "@ALLOWED_HOSTS@"}
         - {name: Ollo__TimeZone, value: "@TIMEZONE@"}
         - {name: Ollo__ModelUrl, value: "http://llm/v1"}
         - {name: Ollo__ModelSocket, value: "/run/llm/llm.sock"}

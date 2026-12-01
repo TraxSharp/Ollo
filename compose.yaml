@@ -43,6 +43,9 @@ services:
     depends_on: [egress]
     environment:
       Ollo__KeysDir: /keys   # the keys: files in ollo_keys, made by ops/docker/local.sh
+      # The names the app answers to: the browser's 127.0.0.1:5400 (through ingress, which keeps the Host header) and
+      # the sync container's http://app:5400.
+      Ollo__AllowedHosts: "localhost;127.0.0.1;[::1];app"
       Ollo__TimeZone: ${OLLO_TIMEZONE:-UTC}
       Ollo__ModelUrl: ${OLLO_MODEL_URL:-http://host.docker.internal:1234/v1}
       Ollo__Model: ${OLLO_MODEL:-qwen3.6-35b-a3b}

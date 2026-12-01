@@ -95,6 +95,8 @@ the app is running with.
 - **No summary appears.** The sidebar says which model isn't connected. Check that the model server is running, that
   its port matches `OLLO_MODEL_URL`, and that `OLLO_MODEL` is the name it lists.
 - **The call side is silent.** See [recording-calls.md](recording-calls.md#if-the-call-is-silent).
+- **The page says "Invalid Hostname".** The app answers only to `127.0.0.1` and `localhost`. To reach it by another
+  name, add that name to `Ollo__AllowedHosts` in `compose.yaml`, separated by `;`.
 - **Port 5400 is in use.** Stop whatever listens there, or change the port in `compose.yaml` (`127.0.0.1:5400:5400`).
 - **The build fails on a download.** `docker logs ollo-egress | grep DENIED` shows what the proxy refused.
 - **Transcription is killed partway.** Give Docker Desktop more memory (Settings → Resources).
