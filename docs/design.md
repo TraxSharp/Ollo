@@ -50,7 +50,7 @@ a chain of small, typed steps, recorded run by run.
 
 | Machine | One per | States | Moved by |
 |---|---|---|---|
-| **Meeting** | recording (its SHA-256) | Announced, Transcribing, Transcribed, Summarizing, Summarized, plus TranscribeFailed, Cancelled, SummarizeFailed, Discarded, and Restoring, RestoringTranscript (brought back from its note) | the sync job and the page (announce, arrived), the health train (summarize), you (retry, discard), the sync job (a note to bring back) |
+| **Meeting** | recording (its SHA-256) | Announced, Transcribing, Transcribed, Summarizing, Summarized, plus TranscribeFailed, Cancelled, SummarizeFailed, Discarded, WaitingForTools (no speech tools yet), and Restoring, RestoringTranscript (brought back from its note) | the sync job and the page (announce, arrived), the health train (summarize), you (retry, discard), the sync job (a note to bring back) |
 | **Entry** | recording | Filed, Archived | you, on the page or in Obsidian (title, date, project, tags, notes, ticked action items); the health train (auto-tags) |
 | **Project** | project | Active, Archived | you; a project named in a note starts one |
 | **Live** | recording session | Live, Ended | the page's Record and Stop (and a 6-hour timeout) |
@@ -72,6 +72,11 @@ stateDiagram-v2
   Transcribing --> Cancelled: cancelled
   TranscribeFailed --> Transcribing: Retry
   Cancelled --> Transcribing: Retry
+  Announced --> WaitingForTools: WaitForTools (no speech tools yet)
+  TranscribeFailed --> WaitingForTools: WaitForTools
+  Cancelled --> WaitingForTools: WaitForTools
+  WaitingForTools --> Transcribing: ToolsReady (the health train, once they're downloaded)
+  WaitingForTools --> Discarded: Discard
   Transcribed --> Summarizing: Summarize (model available)
   Summarizing --> Summarized: done
   Summarizing --> SummarizeFailed: failed
