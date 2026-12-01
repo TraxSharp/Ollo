@@ -43,7 +43,7 @@ public class NoteSyncTests
                 .UseSetting("Ollo:Keys:User", UserKey)
                 .UseSetting("Ollo:DecisionModel", FakeModel.DecisionModel)
                 .UseSetting("Ollo:EmbeddingModel", FakeModel.EmbeddingModel)
-                .UseSetting("Ollo:TimeZone", "America/Denver")
+                .UseSetting("Ollo:TimeZone", "Pacific/Auckland")
                 .ConfigureServices(services =>
                 {
                     services.Replace(ServiceDescriptor.Singleton<IToolRunner>(tools));
