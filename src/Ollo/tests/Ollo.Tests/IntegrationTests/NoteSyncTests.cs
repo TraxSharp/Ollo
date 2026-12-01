@@ -81,12 +81,15 @@ public class NoteSyncTests
         Assert.That((await Do("noteFetched", $"{{ sha256: \"{sha}\", version: {(version + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)} }}", SyncKey).ConfigureAwait(false)).Problem, Is.EqualTo("STALE"));
         Assert.That(await Do("noteFetched", $"{{ sha256: \"{sha}\", version: {version.ToString(System.Globalization.CultureInfo.InvariantCulture)} }}", SyncKey).ConfigureAwait(false), Is.EqualTo(("Delivered", (string?)null)));
         Assert.That(await Pending().ConfigureAwait(false), Is.Empty);
+        Assert.That(File.Exists(Path.Combine(_root, "notes", sha + ".md")), Is.False, "a fetched note is not kept for the sync key to read");
+        Assert.That(await GetNote(sha).ConfigureAwait(false), Is.EqualTo(System.Net.HttpStatusCode.NotFound));
 
         await Do("editMeeting", $"{{ sha256: \"{sha}\", title: \"Renamed on the page\" }}", UserKey).ConfigureAwait(false);
         Assert.That(await Export().ConfigureAwait(false), Is.EqualTo(1));
         var again = await Pending().ConfigureAwait(false);
         Assert.That(again[sha].Version, Is.EqualTo(version + 1));
         Assert.That(again[sha].FileName, Does.EndWith(" Renamed on the page.md"));
+        Assert.That(await GetNote(sha).ConfigureAwait(false), Is.EqualTo(System.Net.HttpStatusCode.OK), "the new version is there to fetch");
     }
 
     [Test]
@@ -139,7 +142,8 @@ public class NoteSyncTests
         Assert.That(File.Exists(Path.Combine(_root, "transcripts", sha + ".json")), Is.True);
         Assert.That(await Export().ConfigureAwait(false), Is.Zero, "the vault already has this note: it isn't offered again");
         Assert.That(await Pending().ConfigureAwait(false), Is.Empty);
-        Assert.That(await File.ReadAllTextAsync(Path.Combine(_root, "notes", sha + ".md")).ConfigureAwait(false), Is.EqualTo(note), "read back, it writes the same note");
+        Assert.That(await DeliveredHash(sha).ConfigureAwait(false), Is.EqualTo(Hash(note)), "read back, it writes the same note");
+        Assert.That(File.Exists(Path.Combine(_root, "notes", sha + ".md")), Is.False, "the vault has it: there is nothing to fetch");
 
         await SendBack(sha, note).ConfigureAwait(false);
         Assert.That((await Do("noteImported", $"{{ sha256: \"{sha}\", hash: \"{hash}\" }}", SyncKey).ConfigureAwait(false)).Problem, Is.EqualTo("KNOWN"));
@@ -275,6 +279,24 @@ public class NoteSyncTests
         using var response = await Post(document, UserKey).ConfigureAwait(false);
 
         Assert.That(ErrorCodes(response), Does.Contain("TRAX_AUTHORIZATION"));
+    }
+
+    private async Task<string?> DeliveredHash(string sha)
+    {
+        var scope = App.Services.CreateAsyncScope();
+        await using var _ = scope.ConfigureAwait(false);
+        var notes = await scope.ServiceProvider.GetRequiredService<Ollo.Catalog.MeetingCatalog>().Notes(CancellationToken.None).ConfigureAwait(false);
+        return notes.FirstOrDefault(n => string.Equals(n.Note.Sha256, sha, StringComparison.Ordinal))?.Note.Hash;
+    }
+
+    private static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
+    private async Task<System.Net.HttpStatusCode> GetNote(string sha)
+    {
+        var client = App.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", SyncKey);
+        using var response = await client.GetAsync(new Uri($"/notes/{sha}", UriKind.Relative)).ConfigureAwait(false);
+        return response.StatusCode;
     }
 
     private async Task<int> Export()

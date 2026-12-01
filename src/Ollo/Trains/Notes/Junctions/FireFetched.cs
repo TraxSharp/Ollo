@@ -7,7 +7,13 @@ using Trax.StateMachine.Persistence;
 
 namespace Ollo.Trains.Notes.Junctions;
 
-public class FireFetched(IMachineInstances instances, MeetingCatalog catalog) : EffectJunction<NoteFetchedInput, MeetingAnswer>
+/// <summary>
+/// Fires Fetched for the version the Mac copied, then deletes the app's copy of it: the vault has it now, and a note
+/// (its summary and transcript) stays readable with the sync key only while it is on its way. A newer version written
+/// since is kept for the next fetch.
+/// </summary>
+public class FireFetched(IMachineInstances instances, MeetingCatalog catalog, MeetingPaths paths, AudioHasher hasher)
+    : EffectJunction<NoteFetchedInput, MeetingAnswer>
 {
     public override async Task<MeetingAnswer> Run(NoteFetchedInput input)
     {
@@ -19,8 +25,15 @@ public class FireFetched(IMachineInstances instances, MeetingCatalog catalog) : 
             return MeetingAnswer.Refused("NO_NOTE");
         if (note.Note.Version != input.Version)
             return MeetingAnswer.Refused("STALE", note.State);
-        return await Advance
+        var answer = await Advance
             .Fire<NoteMachine>(instances, NoteMachine.KeyFor(input.Sha256), nameof(NoteTrigger.Fetched), input: null, CancellationToken)
             .ConfigureAwait(false);
+        if (answer.Problem is null)
+        {
+            var path = paths.Note(input.Sha256);
+            if (string.Equals(await hasher.HashIfPresent(path, CancellationToken).ConfigureAwait(false), note.Note.Hash, StringComparison.Ordinal))
+                File.Delete(path);
+        }
+        return answer;
     }
 }

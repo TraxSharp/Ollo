@@ -136,7 +136,7 @@ public class ImportNote(IMachineInstances instances, MeetingCatalog catalog, Mee
 
     /// <summary>
     /// The note as the app would write it now, recorded as already in the vault: the vault's copy stays as it is
-    /// until the meeting changes here.
+    /// until the meeting changes here. Only its hash is kept; there is nothing for the Mac to fetch.
     /// </summary>
     private async Task Delivered(string sha, string state, TimeZoneInfo zone)
     {
@@ -162,9 +162,6 @@ public class ImportNote(IMachineInstances instances, MeetingCatalog catalog, Mee
                 && !string.Equals(m.Sha256, sha, StringComparison.Ordinal))
             .Append(meeting);
         var fileName = NoteWriter.FileNames(withNotes, zone)[sha];
-        var note = paths.Note(sha);
-        Directory.CreateDirectory(Path.GetDirectoryName(note) ?? ".");
-        await System.IO.File.WriteAllTextAsync(note, text, CancellationToken).ConfigureAwait(false);
         await instances.Start<NoteMachine>(NoteMachine.KeyFor(sha), NoteMachine.ContextFor(sha, 1, hash, fileName), CancellationToken).ConfigureAwait(false);
         await Advance.Fire<NoteMachine>(instances, NoteMachine.KeyFor(sha), nameof(NoteTrigger.Fetched), input: null, CancellationToken).ConfigureAwait(false);
     }
