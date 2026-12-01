@@ -429,8 +429,11 @@ report_vault() {
     return 0
 }
 
-progress() { # $1: request id, $2: step, $3: extra input fields
-    gql "mutation { dispatch { syncProgress(input: { requestId: \"$1\", step: \"$2\"${3:-} }) { output { state problem } } } }" >/dev/null || true
+progress() { # $1: request id, $2: step, $3: extra input fields. Prints "-" when taken, else why not; fails when unanswered.
+    local reply state problem errors
+    reply=$(gql "mutation { dispatch { syncProgress(input: { requestId: \"$1\", step: \"$2\"${3:-} }) { output { state problem } } } }") || return 1
+    read -r state problem errors <<<"$(answer syncProgress <<<"$reply")"
+    if [ "$problem" != "-" ]; then echo "$problem"; else echo "$errors"; fi
 }
 
 git_sync() { # prints "pulled pushed head" then one conflicted path per line; fails with git's output on stderr
@@ -462,29 +465,34 @@ git_sync() { # prints "pulled pushed head" then one conflicted path per line; fa
 }
 
 sync_if_requested() {
-    local request out err head pulled pushed conflicts files
+    local request started out err head pulled pushed conflicts files
     request=$(app_state request)
     [[ $request =~ ^[0-9a-f]{32}$ ]] || return 0
     [ "$request" = "$(cat "$STATE/sync.done" 2>/dev/null || true)" ] && return 0
+    # The app must take the start: a request it gave up on (unanswered for too long) or one already done is not run,
+    # since the page would never hear how it went.
+    started=$(progress "$request" started) || { log "notes: the app did not answer; the sync waits for the next run"; return 0; }
     printf '%s\n' "$request" >"$STATE/sync.done" # taken: a failure is reported, not retried every run
+    if [ "$started" != "-" ]; then
+        log "notes: the app did not take this sync ($started); not syncing"
+        return 0
+    fi
     if [ -z "$(vault_git remote get-url origin 2>/dev/null || true)" ]; then
-        progress "$request" started
-        progress "$request" failed ", error: \"The vault has no remote yet. Run: git -C ~/Ollo/notes remote add origin git@github.com:<you>/<repo>.git\""
+        progress "$request" failed ", error: \"The vault has no remote yet. Run: git -C ~/Ollo/notes remote add origin git@github.com:<you>/<repo>.git\"" >/dev/null || true
         return 0
     fi
     log "notes: syncing the vault with $(origin_shown)"
-    progress "$request" started
     err=$(mktemp "$STATE/git.XXXXXX")
     if out=$(git_sync 2>"$err"); then
         read -r pulled pushed head <<<"$(head -1 <<<"$out")"
         conflicts=$(tail -n +2 <<<"$out" | jq -R . | jq -sc 'map(select(length > 0))')
         files=$(unpushed_files)
-        progress "$request" finished ", head: \"$head\", pulled: ${pulled:-0}, pushed: ${pushed:-0}, conflicts: $conflicts, changed: $(meetings_in <<<"$files"), changedFiles: $(grep -c . <<<"$files" || true)"
+        progress "$request" finished ", head: \"$head\", pulled: ${pulled:-0}, pushed: ${pushed:-0}, conflicts: $conflicts, changed: $(meetings_in <<<"$files"), changedFiles: $(grep -c . <<<"$files" || true)" >/dev/null || true
         log "notes: synced (pulled $pulled, pushed $pushed, conflicts $(jq length <<<"$conflicts"))"
         rm -f "$STATE/vault.reported"
     else
         log "notes: sync failed: $(tail -3 "$err" | sed -E "$NO_USERINFO" | tr '\n' ' ')"
-        progress "$request" failed ", error: $(tail -c 1500 "$err" | sed -E "$NO_USERINFO" | jq -Rs .)"
+        progress "$request" failed ", error: $(tail -c 1500 "$err" | sed -E "$NO_USERINFO" | jq -Rs .)" >/dev/null || true
     fi
     rm -f "$err"
 }

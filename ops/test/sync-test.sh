@@ -260,6 +260,14 @@ check "nor did the log have the token" bash -c "! grep -q s3cret-token '$T/sync.
 git -C "$OLLO_NOTES" remote set-url origin "$real"
 sync >/dev/null
 
+echo "15. a request the app no longer expects is not synced"
+echo "a late note" >"$OLLO_NOTES/late.md"
+rm -f "$OLLO_STATE/sync.done" # as if the job's state was cleared: it reads the last request again
+sync >/dev/null
+check "the run logged that the app refused to start it" grep -q "the app did not take this sync" "$T/sync.log"
+check "and nothing was pushed" bash -c "! git --git-dir='$T/remote.git' ls-tree -r --name-only main | grep -qx late.md"
+rm -f "$OLLO_NOTES/late.md"
+
 echo
 echo "$pass passed, $fail failed"
 grep -iE "\b(fail|exception)" "$T/host.log" | grep -v "FailedLogin\|test" | head -5 || true
