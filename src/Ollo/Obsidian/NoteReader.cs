@@ -16,6 +16,27 @@ public static partial class NoteReader
 {
     public static NoteEdit Read(string text, TimeZoneInfo zone)
     {
+        var (lines, properties, body) = Front(text);
+
+        string? One(string key) => properties.TryGetValue(key, out var v) && v.Count > 0 && v[0].Length > 0 ? v[0] : null;
+
+        return new NoteEdit
+        {
+            Title = One("title"),
+            RecordedAt = Date(One("date"), zone),
+            ProjectName = One("project") is { } p ? Link.Match(p) is { Success: true } link ? link.Groups["n"].Value.Trim() : p : null,
+            Tags = (properties.GetValueOrDefault("tags") ?? [])
+                .Select(t => t.TrimStart('#').Trim())
+                .Where(t => t.Length > 0 && !string.Equals(t, NoteWriter.Tag, StringComparison.OrdinalIgnoreCase))
+                .ToList(),
+            MyNotes = MyNotes(lines, body),
+            Done = Done(lines, body),
+        };
+    }
+
+    /// <summary>The note's lines, its properties (each a list of values), and the line its body starts at.</summary>
+    public static (string[] Lines, Dictionary<string, List<string>> Properties, int Body) Front(string text)
+    {
         var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var properties = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         var body = 0;
@@ -47,20 +68,7 @@ public static partial class NoteReader
             }
         }
 
-        string? One(string key) => properties.TryGetValue(key, out var v) && v.Count > 0 && v[0].Length > 0 ? v[0] : null;
-
-        return new NoteEdit
-        {
-            Title = One("title"),
-            RecordedAt = Date(One("date"), zone),
-            ProjectName = One("project") is { } p ? Link.Match(p) is { Success: true } link ? link.Groups["n"].Value.Trim() : p : null,
-            Tags = (properties.GetValueOrDefault("tags") ?? [])
-                .Select(t => t.TrimStart('#').Trim())
-                .Where(t => t.Length > 0 && !string.Equals(t, NoteWriter.Tag, StringComparison.OrdinalIgnoreCase))
-                .ToList(),
-            MyNotes = MyNotes(lines, body),
-            Done = Done(lines, body),
-        };
+        return (lines, properties, body);
     }
 
     private static DateTimeOffset? Date(string? value, TimeZoneInfo zone)

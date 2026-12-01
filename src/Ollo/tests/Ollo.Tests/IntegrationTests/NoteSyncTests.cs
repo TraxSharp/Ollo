@@ -118,6 +118,113 @@ public class NoteSyncTests
     }
 
     [Test]
+    public async Task ANoteFromAnotherCopy_BringsTheMeetingBack_AndTheVaultCopyIsLeftAsItIs()
+    {
+        Start();
+        var sha = await Transcribed("elsewhere").ConfigureAwait(false);
+        await Export().ConfigureAwait(false);
+        var note = (await File.ReadAllTextAsync(Path.Combine(_root, "notes", sha + ".md")).ConfigureAwait(false))
+            .Replace(NoteWriter.MyNotesHint + "\n", NoteWriter.MyNotesHint + "\nFrom the other Mac.\n", StringComparison.Ordinal);
+
+        // A fresh app: this meeting is only in the vault.
+        await Stop().ConfigureAwait(false);
+        Start();
+        var hash = await SendBack(sha, note).ConfigureAwait(false);
+        Assert.That(await Do("noteImported", $"{{ sha256: \"{sha}\", hash: \"{hash}\" }}", SyncKey).ConfigureAwait(false), Is.EqualTo(("RestoringTranscript", (string?)null)));
+        Assert.That(await WaitFor(sha, "Transcribed").ConfigureAwait(false), Is.EqualTo("Transcribed"));
+
+        var m = (await Timeline().ConfigureAwait(false)).GetProperty("meetings")[0];
+        Assert.That(m.GetProperty("sha256").GetString(), Is.EqualTo(sha));
+        Assert.That(m.GetProperty("notes").GetString(), Is.EqualTo("From the other Mac."));
+        Assert.That(File.Exists(Path.Combine(_root, "transcripts", sha + ".json")), Is.True);
+        Assert.That(await Export().ConfigureAwait(false), Is.Zero, "the vault already has this note: it isn't offered again");
+        Assert.That(await Pending().ConfigureAwait(false), Is.Empty);
+        Assert.That(await File.ReadAllTextAsync(Path.Combine(_root, "notes", sha + ".md")).ConfigureAwait(false), Is.EqualTo(note), "read back, it writes the same note");
+
+        await SendBack(sha, note).ConfigureAwait(false);
+        Assert.That((await Do("noteImported", $"{{ sha256: \"{sha}\", hash: \"{hash}\" }}", SyncKey).ConfigureAwait(false)).Problem, Is.EqualTo("KNOWN"));
+    }
+
+    [Test]
+    public async Task ASummarizedNote_ComesBackWithItsSummary_Decisions_ActionItems_AndQuestions()
+    {
+        Start();
+        var sha = new string('a', 64);
+        var note = SummarizedNote(sha);
+        var hash = await SendBack(sha, note).ConfigureAwait(false);
+        Assert.That(await Do("noteImported", $"{{ sha256: \"{sha}\", hash: \"{hash}\" }}", SyncKey).ConfigureAwait(false), Is.EqualTo(("Restoring", (string?)null)));
+        Assert.That(await WaitFor(sha, "Summarized").ConfigureAwait(false), Is.EqualTo("Summarized"));
+
+        using var response = await Post($"query {{ discover {{ meetings {{ summary(input: {{ sha256: \"{sha}\" }}) {{ gist summary decisions decisionNotes {{ at maybe }} actionItems {{ owner task maybe }} questions }} }} }} }}", UserKey).ConfigureAwait(false);
+        var s = response.RootElement.GetProperty("data").GetProperty("discover").GetProperty("meetings").GetProperty("summary");
+        Assert.That(s.GetProperty("gist").GetString(), Is.EqualTo("Planning the upgrade."));
+        Assert.That(s.GetProperty("summary").GetString(), Is.EqualTo("## Merge order\nMerge first, then rebase."));
+        Assert.That(s.GetProperty("decisions").EnumerateArray().Select(d => d.GetString()), Is.EqualTo(new[] { "Merge the PR first", "Try F# later" }));
+        Assert.That(s.GetProperty("decisionNotes")[0].GetProperty("at").GetDouble(), Is.EqualTo(65));
+        Assert.That(s.GetProperty("decisionNotes")[1].GetProperty("maybe").GetBoolean(), Is.True);
+        Assert.That(s.GetProperty("actionItems")[1].GetProperty("owner").GetString(), Is.EqualTo("Speaker 1"));
+        Assert.That(s.GetProperty("actionItems")[1].GetProperty("maybe").GetBoolean(), Is.True);
+        Assert.That(s.GetProperty("questions")[0].GetString(), Is.EqualTo("Who owns auth?"));
+
+        using var timeline = await Post("query { discover { meetings { timeline { meetings { title archived done tags marks { at text } } projects { name } } } } }", UserKey).ConfigureAwait(false);
+        var t = timeline.RootElement.GetProperty("data").GetProperty("discover").GetProperty("meetings").GetProperty("timeline");
+        var m = t.GetProperty("meetings")[0];
+        Assert.That(m.GetProperty("title").GetString(), Is.EqualTo("Sprint Planning"));
+        Assert.That(m.GetProperty("archived").GetBoolean(), Is.True);
+        Assert.That(m.GetProperty("done")[0].GetString(), Is.EqualTo("Rebase the branches"));
+        Assert.That(m.GetProperty("marks")[0].GetProperty("text").GetString(), Is.EqualTo("The ticket"));
+        Assert.That(t.GetProperty("projects")[0].GetProperty("name").GetString(), Is.EqualTo("Kubernetes"));
+    }
+
+    /// <summary>A summarized meeting's note, as another copy of Ollo wrote it.</summary>
+    private static string SummarizedNote(string sha) =>
+        $"""
+            ---
+            meeting: "{sha}"
+            title: "Sprint Planning"
+            date: 2026-11-30T09:23
+            minutes: 42
+            project: "[[Kubernetes]]"
+            tags:
+              - "meeting"
+              - "sprint-planning"
+            speakers:
+              - "You"
+              - "Speaker 1"
+            status: "Archived"
+            ---
+            > Planning the upgrade.
+
+            ## Summary
+            ## Merge order
+            Merge first, then rebase.
+
+            ## Decisions
+            - Merge the PR first [1:05]
+            - Try F# later *(maybe)*
+
+            ## Action items
+            - [x] **You**: Rebase the branches
+            - [ ] **Speaker 1 (maybe)**: Look at EF Core
+
+            ## Open questions
+            - Who owns auth?
+
+            ## My notes
+            {NoteWriter.MyNotesHint}
+            Ask Sam.
+
+            ## Transcript
+            **You** [0:00] Let's start.
+
+            > [!note] 0:30
+            > The ticket
+
+            **Speaker 1** [1:05] Merge it first.
+
+            """;
+
+    [Test]
     public async Task AnEditedNote_WhoseHashDoesNotMatch_IsRefused()
     {
         Start();

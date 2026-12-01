@@ -124,6 +124,9 @@ export function stateLabel(state: string): { text: string; tone: "busy" | "done"
       return { text: "Cancelled", tone: "bad" };
     case "Discarded":
       return { text: "Discarded", tone: "quiet" };
+    case "Restoring":
+    case "RestoringTranscript":
+      return { text: "Importing", tone: "busy" };
     default:
       return { text: state, tone: "quiet" };
   }

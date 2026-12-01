@@ -41,6 +41,7 @@ type TraxMutationDispatch {
   nameSpeakers(input: NameSpeakersCommandInput!): NameSpeakersResponse
   noteEdited(input: NoteEditedInput!): NoteEditedResponse
   noteFetched(input: NoteFetchedInput!): NoteFetchedResponse
+  noteImported(input: NoteImportedInput!): NoteImportedResponse
   recordingUploaded(input: RecordingUploadedInput!): RecordingUploadedResponse
   renameProject(input: RenameProjectCommandInput!): RenameProjectResponse
   reportVault(input: ReportVaultInput!): ReportVaultResponse
@@ -315,6 +316,18 @@ input NoteFetchedInput {
 }
 
 type NoteFetchedResponse {
+  externalId: String!
+  metadataId: Long
+  workQueueId: Long
+  output: MeetingAnswer
+}
+
+input NoteImportedInput {
+  sha256: String!
+  hash: String!
+}
+
+type NoteImportedResponse {
   externalId: String!
   metadataId: Long
   workQueueId: Long

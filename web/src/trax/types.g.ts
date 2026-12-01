@@ -76,6 +76,11 @@ export interface NoteFetchedInput {
   version: number;
 }
 
+export interface NoteImportedInput {
+  sha256: string;
+  hash: string;
+}
+
 export interface RecordingUploadedInput {
   sha256: string;
 }

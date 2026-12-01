@@ -14,4 +14,10 @@ public enum MeetingTrigger
 
     /// <summary>User: drop the meeting.</summary>
     Discard,
+
+    /// <summary>Sync: brought back from its Obsidian note, summarized (the note's summary and transcript are written first).</summary>
+    Restore,
+
+    /// <summary>Sync: brought back from a note that has a transcript but no summary yet; it is summarized next.</summary>
+    RestoreTranscript,
 }

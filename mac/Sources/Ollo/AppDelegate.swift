@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var readyToQuit = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        SyncJob.refreshAgentScript()
         NSApp.mainMenu = mainMenu()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.menu = statusMenu()
@@ -46,6 +47,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             await self?.server.stop()
         }
         settings.onOpen = { [weak self] in self?.main.open($0) }
+        settings.onImportNotes = { [weak self] in
+            SyncJob.forgetImports()
+            if Config.mode == .remote { SyncJob.kickAgent() } else { self?.sync.runNow() }
+        }
         main.onPageAction = { [weak self] in self?.pageAction($0) }
         main.onStatusAction = { [weak self] in self?.statusAction($0) }
 

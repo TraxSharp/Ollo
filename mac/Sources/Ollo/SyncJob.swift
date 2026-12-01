@@ -54,6 +54,31 @@ final class SyncJob {
         do { try p.run() } catch { running = nil }
     }
 
+    /// The sync job remembers which vault notes it has offered each copy of Ollo for import
+    /// (~/Ollo/.sync/imported); forgetting that offers every note again, and the app brings back what it lacks.
+    static func forgetImports() {
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Ollo/.sync/imported", isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// The LaunchAgent's copy of the script, kept the same as the app's, so a server's job learns what the app's
+    /// does (importing notes, say) without installing it again.
+    static func refreshAgentScript() {
+        let copy = Paths.support.appendingPathComponent("ollo-sync.sh")
+        guard FileManager.default.fileExists(atPath: plist.path),
+              let bundled = Bundle.main.url(forResource: "ollo-sync", withExtension: "sh"),
+              let new = try? Data(contentsOf: bundled), (try? Data(contentsOf: copy)) != new else { return }
+        let temp = copy.appendingPathExtension("new")
+        guard (try? new.write(to: temp)) != nil else { return }
+        _ = try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: temp.path)
+        _ = try? FileManager.default.replaceItemAt(copy, withItemAt: temp)
+    }
+
+    /// Runs the LaunchAgent now instead of at its next 30-second tick.
+    static func kickAgent() {
+        _ = launchctl(["kickstart", "\(domain)/\(label)"])
+    }
+
     // MARK: The LaunchAgent (the job for a server)
 
     private static var domain: String { "gui/\(getuid())" }

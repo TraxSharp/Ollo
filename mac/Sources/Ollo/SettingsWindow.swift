@@ -12,6 +12,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     var onModeChange: ((Mode) -> Void)?
     var onRestartServer: (() -> Void)?
     var stopServer: (() async -> Void)?
+    /// Offers every note in the vault to Ollo again, to bring back the meetings it doesn't have.
+    var onImportNotes: (() -> Void)?
     /// Opens a place in the main window (the setup checklist, the word corrections).
     var onOpen: ((PagePlace) -> Void)?
 
@@ -37,6 +39,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         models.onApply = { [weak self] in self?.onRestartServer?() }
         storage.stopServer = { [weak self] in await self?.stopServer?() }
         storage.onRestartServer = { [weak self] in self?.onRestartServer?() }
+        storage.onImportNotes = { [weak self] in self?.onImportNotes?() }
 
         let controller = NSTabViewController()
         controller.tabStyle = .toolbar
@@ -599,6 +602,7 @@ private final class ShortcutsPane: NSViewController {
 private final class StoragePane: NSViewController {
     var stopServer: (() async -> Void)?
     var onRestartServer: (() -> Void)?
+    var onImportNotes: (() -> Void)?
 
     private let speechSize = NSTextField(labelWithString: "…")
     private let meetingsSize = NSTextField(labelWithString: "…")
@@ -622,7 +626,8 @@ private final class StoragePane: NSViewController {
         add("Speech tools and models", "Downloaded once, to transcribe on this Mac. Re-download if transcription breaks.", speechSize,
             [UI.button("Re-download", self, #selector(redownload)), speechDelete])
         add("Meetings", "Recordings, transcripts and summaries.", meetingsSize,
-            [UI.button("Show in Finder", self, #selector(showMeetings)), UI.button("Delete All…", self, #selector(deleteMeetings))])
+            [UI.button("Show in Finder", self, #selector(showMeetings)), UI.button("Import from Notes…", self, #selector(importNotes)),
+             UI.button("Delete All…", self, #selector(deleteMeetings))])
         add("Notes", "Your notes as files, for Obsidian. Yours: Ollo never deletes them.", notesSize,
             [UI.button("Show in Finder", self, #selector(showNotes)), UI.button("Open in Obsidian", self, #selector(openObsidian))])
         add("Logs", "What Ollo did, for troubleshooting.", logsSize,
@@ -672,9 +677,21 @@ private final class StoragePane: NSViewController {
         refresh()
     }
 
+    @objc private func importNotes() {
+        guard UI.confirm("Import meetings from your notes?",
+                         """
+                         Ollo reads every meeting note in \(Storage.notes.path) and brings back the meetings it doesn't have: their transcripts, summaries, decisions, action items and your notes. Not their audio, which notes don't hold, so they can't be played or transcribed again; they can be summarized again.
+
+                         It does this by itself for new notes as they arrive. Meetings Ollo already has are left as they are, so this is safe to run again.
+                         """,
+                         button: "Import", destructive: false) else { return }
+        onImportNotes?()
+        UI.tell("Importing your notes", "The meetings appear on the timeline over the next minute or two. sync.log (Logs, above) lists each one.")
+    }
+
     @objc private func deleteMeetings() {
         guard UI.confirm("Delete all your meetings?",
-                         "Every recording, transcript and summary on this Mac (\(meetingsSize.stringValue)) is deleted, and can't be brought back. Your notes in \(Storage.notes.path) stay.",
+                         "Every recording, transcript and summary on this Mac (\(meetingsSize.stringValue)) is deleted. Your notes in \(Storage.notes.path) stay; Import from Notes brings the meetings back from them, without their audio.",
                          button: "Delete All Meetings") else { return }
         Task {
             await stopServer?()

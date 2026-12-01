@@ -29,4 +29,10 @@ public enum MeetingState
 
     /// <summary>The user discarded the meeting.</summary>
     Discarded,
+
+    /// <summary>Brought back from its Obsidian note, with its summary: the Restore train checks its files, then Summarized.</summary>
+    Restoring,
+
+    /// <summary>Brought back from a note without a summary: then Transcribed, and the health train summarizes it.</summary>
+    RestoringTranscript,
 }

@@ -14,6 +14,8 @@
 # this run copies again; any later state means the app already has the recording.
 #
 # Then the Obsidian notes (~/Ollo/notes, open it as a vault): each meeting's note is a move on its Note machine.
+#   0. a note for a meeting the app doesn't have (another copy of Ollo recorded it) is sent as noteImported, once,
+#      and the app brings the meeting back from it;
 #   1. a note you edited (and left alone for NOTE_SETTLE seconds) is copied into the app and sent as noteEdited; the
 #      VM files the meeting with your title, date, project, tags, My notes and ticked action items;
 #   2. when the app's outbox changed (GET /sync/state, which needs no key, so an idle run never asks 1Password), it asks pendingNotes,
@@ -52,10 +54,14 @@ BASE=${OLLO_FILES_URL:-${URL%/trax/graphql}}
 NOTE_SETTLE=${OLLO_NOTE_SETTLE_SECONDS:-45} # an edited note is sent once it has been left alone this long
 AUTO_QUIET=${OLLO_AUTO_SYNC_QUIET_SECONDS:-300} # auto-sync once the vault's changes are this old
 AUTO_GAP=${OLLO_AUTO_SYNC_GAP_SECONDS:-600}     # and at most this often (a failed one is not retried sooner)
+IMPORT_MOST=${OLLO_IMPORT_PER_RUN:-25}          # notes offered for import in one run (the rest on the next)
+# The notes this app has been offered for import (or sent itself), one file per meeting, per app: a vault can be
+# used with another copy of Ollo later, which is offered them again. Remove the folder to offer them all again.
+IMPORTED="$STATE/imported/$(printf '%s' "$URL" | shasum -a 256 | cut -c1-16)"
 
 log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 
-mkdir -p "$INBOX" "$SENT" "$REFUSED" "$STATE" "$STATE/notes" "$NOTES/Meetings"
+mkdir -p "$INBOX" "$SENT" "$REFUSED" "$STATE" "$STATE/notes" "$NOTES/Meetings" "$IMPORTED"
 # launchd never overlaps two runs of one job; this stops a manual run from overlapping launchd's.
 if ! mkdir "$STATE/running" 2>/dev/null; then
     [ -n "$(find "$STATE/running" -maxdepth 0 -mmin +120 2>/dev/null)" ] || exit 0
@@ -288,11 +294,45 @@ pull_notes() {
         mv "$tmp" "$dest"
         chmod 0644 "$dest"
         printf '%s\t%s\n' "$name" "$hash" >"$entry"
+        : >"$IMPORTED/$sha"
         reply=$(gql "mutation { dispatch { noteFetched(input: { sha256: \"$sha\", version: $version }) { output { state problem } } } }") || true
         log "note $name: version $version in the vault"
     done < <(jq -r '.data.discover.meetings.pendingNotes.notes[] | [.sha256, (.version|tostring), .hash, .fileName] | @tsv' <<<"$reply")
     [ "$skipped" = 0 ] && printf '%s\n' "$outbox" >"$STATE/notes.outbox"
     return 0
+}
+
+# A meeting's note in the vault that this app has never had (recorded by another copy of Ollo, or before a
+# reinstall): sent whole, and the app brings the meeting back from it (noteImported). Each note once per app; one it
+# already has answers KNOWN, which is remembered too. Only notes left alone for NOTE_SETTLE seconds, so one being
+# written by git or Obsidian waits.
+import_notes() {
+    local file sha now code reply state problem errors sent=0
+    for file in "$NOTES/Meetings"/*.md; do
+        [ -f "$file" ] || continue
+        [ "$sent" -lt "$IMPORT_MOST" ] || { log "notes: more to offer for import on the next run"; break; }
+        sha=$(sed -n '2,/^---$/{s/^meeting: *"\{0,1\}\([0-9a-f]\{64\}\)"\{0,1\} *$/\1/p;}' "$file" | head -1)
+        [[ $sha =~ ^[0-9a-f]{64}$ ]] || continue
+        [ -e "$IMPORTED/$sha" ] && continue
+        [ $(($(date +%s) - $(date -r "$file" +%s))) -ge "$NOTE_SETTLE" ] || continue
+        sent=$((sent + 1))
+        now=$(hash_of "$file")
+        code=$(key_curl -o /dev/null -w '%{http_code}' -T "$file" -H 'Content-Type: text/markdown' "$BASE/notes-in/$sha" </dev/null) && [ "$code" = 204 ] ||
+            { log "note ${file##*/}: could not offer it for import; next run"; continue; }
+        reply=$(gql "mutation { dispatch { noteImported(input: { sha256: \"$sha\", hash: \"$now\" }) { output { state problem } } } }") ||
+            { log "note ${file##*/}: the app did not answer; next run"; continue; }
+        read -r state problem errors <<<"$(answer noteImported <<<"$reply")"
+        if [ "$errors" != "-" ]; then
+            log "note ${file##*/}: import refused ($errors); next run"
+            continue
+        fi
+        case "$problem" in
+            -) log "note ${file##*/}: brought the meeting back from the note" ;;
+            KNOWN) ;;
+            *) log "note ${file##*/}: not imported ($problem)" ;;
+        esac
+        : >"$IMPORTED/$sha"
+    done
 }
 
 # --- The vault's GitHub repo -------------------------------------------------------------------------------
@@ -437,6 +477,7 @@ auto_sync() {
 ensure_base
 push_note_edits || true
 pull_notes || true
+import_notes || true
 if ensure_repo; then
     sync_if_requested || true
     auto_sync || true

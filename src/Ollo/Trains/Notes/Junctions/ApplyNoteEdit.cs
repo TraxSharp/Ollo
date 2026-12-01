@@ -35,7 +35,7 @@ public class ApplyNoteEdit(IMachineInstances instances, MeetingCatalog catalog, 
         if (meeting is null)
             return MeetingAnswer.Refused("NO_MEETING");
 
-        var project = await Project(edit.ProjectName, view).ConfigureAwait(false);
+        var project = await NoteProjects.Find(instances, edit.ProjectName, view, CancellationToken).ConfigureAwait(false);
         var filed = await Edits
             .Apply(
                 instances,
@@ -63,21 +63,5 @@ public class ApplyNoteEdit(IMachineInstances instances, MeetingCatalog catalog, 
                 CancellationToken
             )
             .ConfigureAwait(false);
-    }
-
-    /// <summary>The project named in the note: an existing one by name (any case), or a new one.</summary>
-    private async Task<string?> Project(string? name, TimelineView view)
-    {
-        var tidy = name is null ? null : ProjectNames.Tidy(name);
-        if (tidy is null)
-            return null;
-        var existing = view.Projects.FirstOrDefault(p => string.Equals(p.Name, tidy, StringComparison.OrdinalIgnoreCase));
-        if (existing is not null)
-            return existing.Key;
-        var key = Guid.NewGuid().ToString("N", System.Globalization.CultureInfo.InvariantCulture);
-        await instances
-            .Start<ProjectMachine>(ProjectMachine.KeyFor(key), ProjectMachine.ContextFor(key, tidy), CancellationToken)
-            .ConfigureAwait(false);
-        return key;
     }
 }
