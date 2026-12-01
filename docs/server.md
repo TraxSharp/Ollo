@@ -132,13 +132,18 @@ The node then appears in your tailnet, and the page is at `https://<hostname>.<t
    one shell script and a LaunchAgent, `net.ollo.sync`, which runs it every 30 seconds. Nothing from the project
    is built or run on the Mac.
 4. **Open the page** and paste the user key once.
-5. **For the notes,** open `~/Ollo/notes` as an Obsidian vault. To share them through GitHub, make the folder a
-   git repository with a private remote. The sync job then commits, merges and pushes when you press **Sync** on the
-   page, or on its own when auto-sync is on. It uses your own git and SSH setup.
+5. **For the notes,** open `~/Ollo/notes` as an Obsidian vault. To back them up or share them, give the folder a
+   private git repo on any git server (GitHub, Gitea, GitLab, your own). With the Mac app, use
+   **Settings → Notes & Sync → Connect a Repo…**: an `https://` address keeps its access token in the Keychain, and an
+   SSH address uses your SSH key. Without it, add the remote by hand. The sync job then commits, merges and pushes
+   when you press **Sync** on the page, or on its own when auto-sync is on. A repo that already has commits (a README,
+   or another Mac's notes) is merged with the vault the first time.
    ```bash
    git -C ~/Ollo/notes init
-   git -C ~/Ollo/notes remote add origin git@github.com:<you>/<notes-repo>.git
+   git -C ~/Ollo/notes remote add origin <your repo's address>
    ```
+   Don't put a password or token in the address: git keeps it in `.git/config` in plain text. The sync job leaves
+   any user and password out of what it reports, but git's credential helper is the place for them.
 
 To undo, run `bash ops/mac/uninstall.sh`. It removes the sync job, and leaves `~/Ollo` and the 1Password items.
 

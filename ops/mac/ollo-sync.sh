@@ -24,12 +24,13 @@
 #   3. a meeting discarded on the page (withdrawnNotes): its note is deleted from the vault, and the job says
 #      noteWithdrawn. A copy of that note put back later is refused (DISCARDED), once.
 #
-# And the vault's GitHub repo: ~/Ollo/notes is a git repo. Each run reports what is not pushed yet (no network);
+# And the vault's git repo: ~/Ollo/notes is a git repo. Each run reports what is not pushed yet (no network);
 # when you press Sync now on the page, the app leaves a request the job reads from its data, and the job commits, merges
 # what others pushed (two edits to the same lines: yours stays, theirs is kept beside it as a conflict copy), and
 # pushes, with your own git and SSH setup (1Password asks to use the key, as it does for any git push). Each step is a
 # move on the app's Vault machine (reportVault, syncProgress), which the page shows. Nothing happens until the vault
-# has a remote: git -C ~/Ollo/notes remote add origin git@github.com:<you>/<repo>.git
+# has a remote: Settings → Notes & Sync → Connect a Repo… in the Mac app, or by hand:
+#   git -C ~/Ollo/notes remote add origin <your repo's address>
 #
 # The app is at OLLO_URL (required): a server over Tailscale with HTTPS, or the app container in the Docker-only
 # setup. This job only talks HTTP to it.
@@ -374,7 +375,7 @@ import_notes() {
     done
 }
 
-# --- The vault's GitHub repo -------------------------------------------------------------------------------
+# --- The vault's git repo ----------------------------------------------------------------------------------
 GIT=${OLLO_GIT:-git}
 vault_git() { "$GIT" -C "$NOTES" "$@" </dev/null; }
 
@@ -482,7 +483,7 @@ sync_if_requested() {
         return 0
     fi
     if [ -z "$(vault_git remote get-url origin 2>/dev/null || true)" ]; then
-        progress "$request" failed ", error: \"The vault has no remote yet. Run: git -C ~/Ollo/notes remote add origin git@github.com:<you>/<repo>.git\"" >/dev/null || true
+        progress "$request" failed ", error: \"The vault has no remote yet. Connect a repo in Settings → Notes & Sync, or run: git -C ~/Ollo/notes remote add origin <your repo's address>\"" >/dev/null || true
         return 0
     fi
     log "notes: syncing the vault with $(origin_shown)"

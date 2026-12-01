@@ -11,7 +11,7 @@
 #      Setting up your own server: missing ones are created (40 random letters and digits, made by 1Password), and
 #      ops/server/keys.sh then hands them to the server. Using someone else's: they share the two items with you.
 #   3. Makes ~/Ollo (inbox, notes) and installs the LaunchAgent net.ollo.sync: ollo-sync.sh every 30 s
-#      (recordings in, Obsidian notes out and edits back, the vault's GitHub sync).
+#      (recordings in, Obsidian notes out and edits back, the vault's git sync).
 #   Undo: ops/mac/uninstall.sh (it leaves ~/Ollo and the 1Password items alone).
 # ---------------------------------------------------------------------------
 set -euo pipefail
