@@ -3,7 +3,7 @@ import AppKit
 import ServiceManagement
 
 /// Settings (⌘,), in six tabs: General (where Ollo runs, opening at login), Recording (the inputs Record uses, with a
-/// Test), Notes & Sync (the vault, its GitHub repo, syncing), AI Models (finding and fixing the AI
+/// Test), Notes & Sync (the vault, its git repo, syncing), AI Models (finding and fixing the AI
 /// app that writes summaries), Shortcuts, and Storage (what Ollo keeps on this Mac, deleting it, Uninstall).
 @MainActor
 final class SettingsWindow: NSObject, NSWindowDelegate {
@@ -267,7 +267,7 @@ private final class GeneralPane: NSViewController {
         let local = Config.mode != .remote
         modePopup.selectItem(at: local ? 0 : 1)
         modeNote.stringValue = local
-            ? "Recordings are transcribed and summarized on this Mac. Nothing leaves it, apart from your notes if you connect them to GitHub."
+            ? "Recordings are transcribed and summarized on this Mac. Nothing leaves it, apart from your notes if you connect them to a git repo."
             : "Ollo shows the meetings on \(Config.serverURL?.host ?? "your server"). Choose “A server…” again to change which one."
         port.stringValue = "\(Config.localPort)"
         port.isEnabled = local
@@ -912,7 +912,7 @@ struct VaultInfo: Equatable {
     var syncedAt: Date?
 }
 
-/// The notes folder (an Obsidian vault), the GitHub repo it syncs with (connected here, not in a terminal), syncing
+/// The notes folder (an Obsidian vault), the git repo it syncs with (connected here, not in a terminal), syncing
 /// on its own, and bringing meetings back from the notes. The sidebar's sync button keeps the live status and Sync now.
 @MainActor
 private final class NotesPane: NSViewController {
@@ -994,7 +994,7 @@ private final class NotesPane: NSViewController {
         auto.isEnabled = ready
         auto.state = vault.autoSync ? .on : .off
         if !ready {
-            syncNote.stringValue = vault.state == "NotSetUp" ? "Connect GitHub above first." : "Waiting for the sync job to report (every 30 seconds)."
+            syncNote.stringValue = vault.state == "NotSetUp" ? "Connect a repo above first." : "Waiting for the sync job to report (every 30 seconds)."
         } else if let at = vault.syncedAt {
             syncNote.stringValue = "Last synced \(RelativeDateTimeFormatter().localizedString(for: at, relativeTo: Date()))."
         } else {
@@ -1022,9 +1022,9 @@ private final class NotesPane: NSViewController {
         let alert = NSAlert()
         alert.messageText = current == nil ? "Connect your notes to a git repo" : "Sync with another repo"
         alert.informativeText = """
-        An empty private repo is best (no README). Paste its address:
+        Paste the address of a private repo: an empty one, or one that already holds your notes (from another Mac): the first sync merges the two.
         • https (Gitea, GitHub…): also a user name and an access token with read and write access to repositories. The token is kept in this Mac's Keychain for this repo only, and your SSH keys aren't used.
-        • SSH (git@…): git uses your SSH key, and no token is needed.
+        • SSH (ssh://… or user@host:…): git uses your SSH key, and no token is needed. The first time, git trusts the server's host key.
         """
         alert.accessoryView = box
         alert.addButton(withTitle: "Connect")
