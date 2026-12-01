@@ -174,8 +174,9 @@ gets the two keys ([mac/README.md](../mac/README.md)):
   `security find-generic-password … -w`. Ollo only reads keys this way, never writes them. **Test** in Settings runs
   a command and says whether it printed a valid key.
 
-The app runs the sync job itself. With keys from a command and a sync LaunchAgent you set up (below), the LaunchAgent
-is the job instead, so it also runs while the app is closed, and the app keeps the sync key's command in it current.
+The app runs the sync job itself. With keys from a command and a [sync LaunchAgent](#a-launchagent-for-the-sync-job)
+you set up, the LaunchAgent is the job instead, so it also runs while the app is closed, and the app keeps the sync
+key's command in it current.
 
 ### Without the Mac app
 
@@ -192,10 +193,15 @@ bash ops/mac/ollo-sync.sh
 The command runs only on a run that has something to send, so an idle run never asks your password manager.
 `OLLO_SYNC_KEY_FILE=<a file with the key>` works instead of a command.
 
-To run it every 30 seconds, make it a LaunchAgent. Copy the script somewhere that stays, such as
-`~/Library/Application Support/Ollo/ollo-sync.sh`, and save this as
+To run it every 30 seconds, make it a LaunchAgent (next section), pointed at a copy of the script that stays put,
+such as `~/Library/Application Support/Ollo/ollo-sync.sh`.
+
+### A LaunchAgent for the sync job
+
+Ollo never installs a LaunchAgent itself; with the Mac app it only reads and updates one you made. Save this as
 `~/Library/LaunchAgents/net.traxsharp.ollo.sync.plist`, with your home folder, server and command in it (launchd
-doesn't expand `~` or `$HOME`):
+doesn't expand `~` or `$HOME`). It runs the script inside the Mac app; without the app, put your copy's path there
+instead.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -203,19 +209,20 @@ doesn't expand `~` or `$HOME`):
 <plist version="1.0"><dict>
   <key>Label</key><string>net.traxsharp.ollo.sync</string>
   <key>ProgramArguments</key><array>
-    <string>/bin/bash</string><string>/Users/you/Library/Application Support/Ollo/ollo-sync.sh</string>
+    <string>/bin/bash</string><string>/Applications/Ollo.app/Contents/Resources/ollo-sync.sh</string>
   </array>
   <key>EnvironmentVariables</key><dict>
     <key>OLLO_URL</key><string>https://ollo.tail1234.ts.net/trax/graphql</string>
     <key>OLLO_SYNC_KEY_COMMAND</key><string>pass show ollo/sync-key</string>
   </dict>
   <key>StartInterval</key><integer>30</integer>
-  <key>StandardOutPath</key><string>/Users/you/Library/Logs/ollo-sync.log</string>
-  <key>StandardErrorPath</key><string>/Users/you/Library/Logs/ollo-sync.log</string>
+  <key>StandardOutPath</key><string>/Users/you/Library/Logs/Ollo/sync.log</string>
+  <key>StandardErrorPath</key><string>/Users/you/Library/Logs/Ollo/sync.log</string>
 </dict></plist>
 ```
 
 ```bash
+mkdir -p ~/Library/Logs/Ollo
 plutil -lint ~/Library/LaunchAgents/net.traxsharp.ollo.sync.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.traxsharp.ollo.sync.plist
 ```
