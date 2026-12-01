@@ -103,7 +103,9 @@ Settings (⌘,) has six tabs:
 - **Storage**: how much room the speech tools, meetings, notes and logs take; *Re-download* the speech tools,
   *Delete All* meetings, clear the logs, and **Uninstall Ollo…**, which removes the app, its speech tools, logs and
   settings (and the meetings, if you tick the box), turns the server's sync job back on if Ollo turned it off, and
-  moves the app to the Trash. Your notes folder, keys kept in 1Password and LM Studio's models stay.
+  moves the app to the Trash. Ollo's keys in the Keychain go too, and so does the notes repo's access token if
+  Ollo saved it (a login you set up yourself stays). Your notes folder, keys kept in 1Password and LM Studio's
+  models stay.
 
 This window is the only Settings in the app: the page's own Settings view (a browser's) isn't shown, and its Settings
 link opens this window. The two things from it that are about meetings rather than settings open in the main window:

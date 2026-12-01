@@ -2,8 +2,8 @@ import AppKit
 import ServiceManagement
 
 /// What Ollo keeps on this Mac, how much room each part takes, and removing it: the speech tools, the meetings, the
-/// logs, or everything (Uninstall). The notes folder (~/Ollo) and the keys in 1Password are the person's and are
-/// never removed here.
+/// logs, or everything (Uninstall). The notes folder (~/Ollo) and keys kept in 1Password are the person's and are
+/// never removed here; Ollo's own Keychain items (its keys, and a notes repo token it saved) go with Uninstall.
 enum Storage {
     static let olloFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Ollo", isDirectory: true)
     static let notes = olloFolder.appendingPathComponent("notes", isDirectory: true)
@@ -70,9 +70,12 @@ enum Storage {
 
     /// Everything the app put on this Mac apart from the person's own files, and its settings; then the app goes to
     /// the Trash. The sync job is turned back on if the app turned it off. `meetings` also removes the meetings.
+    /// Its keys in the Keychain go, and so does the notes repo's token if the app saved it (VaultGit).
     @MainActor
-    static func uninstall(deletingMeetings meetings: Bool) {
-        try? SMAppService.mainApp.unregister()
+    static func uninstall(deletingMeetings meetings: Bool) async {
+        try? await SMAppService.mainApp.unregister()
+        Keychain.delete()
+        if let remote = await VaultGit.notes.remote() { await VaultGit.notes.forgetToken(remote) }
         HotKeys.shared.suspend()
         if UserDefaults.standard.bool(forKey: "TurnedOffSyncAgent") { SyncJob.enableAgent() }
         remove(Paths.stt)
@@ -89,5 +92,24 @@ enum Storage {
         NSWorkspace.shared.recycle([Bundle.main.bundleURL]) { _, _ in
             Task { @MainActor in NSApp.terminate(nil) }
         }
+    }
+
+    /// What Uninstall does with the keys, by where they're kept.
+    static func keysOnUninstall(_ source: KeySource) -> String {
+        switch source {
+        case .keychain: "Ollo's two keys in this Mac's Keychain (“Ollo user key” and “Ollo sync key”) are removed."
+        case .onePassword: "Your keys in 1Password stay: Ollo only ever read them. Any Ollo keys in this Mac's Keychain are removed."
+        case .fresh: "Ollo's keys were never stored: it made new ones each time it started. Any Ollo keys in this Mac's Keychain are removed."
+        case .ask: "Ollo's keys were never stored on this Mac (whoever set up your server has them). Any Ollo keys in this Mac's Keychain are removed."
+        }
+    }
+
+    /// What Uninstall does with the notes repo's login, or nil when there is none to speak of (no repo, or SSH).
+    static func gitTokenOnUninstall(remote: String?, appSaved: Bool) -> String? {
+        guard let remote, VaultGit.isHTTPS(remote) else { return nil }
+        let shown = VaultGit.display(remote)
+        return appSaved
+            ? "The access token for \(shown) that Ollo saved in the Keychain is removed; the repo and the notes folder's link to it stay."
+            : "The git login for \(URL(string: shown)?.host ?? shown) stays in your Keychain: Ollo didn't save it."
     }
 }

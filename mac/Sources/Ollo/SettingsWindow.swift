@@ -1164,7 +1164,7 @@ private final class StoragePane: NSViewController {
             lmSize,
             UI.separator(),
             UI.heading("Uninstall"),
-            UI.note("Removes Ollo, its speech tools, logs and settings from this Mac, and moves the app to the Trash. You choose whether your meetings go too. Your notes folder and the keys in 1Password stay."),
+            UI.note("Removes Ollo, its speech tools, logs and settings from this Mac, its keys in the Keychain, and a notes repo token it saved, and moves the app to the Trash. You choose whether your meetings go too. Your notes folder and keys kept in 1Password stay."),
             uninstall,
         ])
     }
@@ -1212,17 +1212,22 @@ private final class StoragePane: NSViewController {
     }
 
     @objc private func uninstall() {
-        let keep = NSButton(checkboxWithTitle: "Also delete my meetings (\(meetingsSize.stringValue))", target: nil, action: nil)
-        guard UI.confirm("Uninstall Ollo?",
-                         """
-                         Removed: the app, the speech tools (\(speechSize.stringValue)), the logs, and Ollo's settings and shortcuts. If Ollo turned off your server's sync job, it's turned back on.
-
-                         Kept: your notes (\(Storage.notes.path)), your keys in 1Password, and LM Studio or Ollama with their models. Your meetings stay too unless you tick the box, so reinstalling finds them again.
-                         """,
-                         button: "Uninstall", accessory: keep) else { return }
         Task {
+            let remote = await VaultGit.notes.remote()
+            let saved = await VaultGit.notes.ownsCredential()
+            let git = Storage.gitTokenOnUninstall(remote: remote, appSaved: saved).map { "\n\n" + $0 } ?? ""
+            let keep = NSButton(checkboxWithTitle: "Also delete my meetings (\(meetingsSize.stringValue))", target: nil, action: nil)
+            guard UI.confirm("Uninstall Ollo?",
+                             """
+                             Removed: the app, the speech tools (\(speechSize.stringValue)), the logs, and Ollo's settings and shortcuts. If Ollo turned off your server's sync job, it's turned back on.
+
+                             Kept: your notes (\(Storage.notes.path)), and LM Studio or Ollama with their models. Your meetings stay too unless you tick the box, so reinstalling finds them again.
+
+                             \(Storage.keysOnUninstall(Keys.source))\(git)
+                             """,
+                             button: "Uninstall", accessory: keep) else { return }
             await stopServer?()
-            Storage.uninstall(deletingMeetings: keep.state == .on)
+            await Storage.uninstall(deletingMeetings: keep.state == .on)
         }
     }
 
