@@ -21,6 +21,8 @@
 #   2. when the app's outbox changed (GET /sync/state, which needs no key, so an idle run never asks 1Password), it asks pendingNotes,
 #      copies each offered note, checks its hash, writes it into the vault (renaming the file if its title changed),
 #      and says noteFetched. A note you have edited and not yet sent is never overwritten.
+#   3. a meeting discarded on the page (withdrawnNotes): its note is deleted from the vault, and the job says
+#      noteWithdrawn. A copy of that note put back later is refused (DISCARDED), once.
 #
 # And the vault's GitHub repo: ~/Ollo/notes is a git repo. Each run reports what is not pushed yet (no network);
 # when you press Sync now on the page, the app leaves a request the job reads from its data, and the job commits, merges
@@ -308,16 +310,46 @@ pull_notes() {
     return 0
 }
 
+# The meeting a note in the vault is for: its frontmatter's `meeting` (quoted or not). Empty for any other note.
+meeting_of() { sed -n '2,/^---$/{s/^meeting: *"\{0,1\}\([0-9a-f]\{64\}\)"\{0,1\} *$/\1/p;}' "$1" | head -1; }
+
+# Meetings discarded on the page: their notes leave the vault (and so, at the next sync, the git repo), and the app
+# is told (noteWithdrawn), so each is withdrawn once. Asked on every run when the key costs nothing (on stdin, or
+# from a file); with 1Password, only when the app's outbox changed, so an idle run still never asks for it.
+withdraw_notes() { # $1: the outbox this run started with
+    local reply sha file
+    if [ -z "$KEY" ] && [ -z "${OLLO_SYNC_KEY_FILE:-}" ]; then
+        [ "$(app_state outbox)" != "$1" ] || return 0
+    fi
+    reply=$(gql "query { discover { meetings { withdrawnNotes { notes { sha256 } } } } }") || return 0
+    if [ "$(jq -r '[.errors[]?] | length' <<<"$reply")" != 0 ]; then
+        log "notes: withdrawn notes refused ($(jq -r '[.errors[] | .extensions.code // .message] | join(",")' <<<"$reply"))"
+        return 0
+    fi
+    while IFS= read -r sha; do
+        [[ $sha =~ ^[0-9a-f]{64}$ ]] || continue
+        for file in "$NOTES/Meetings"/*.md; do
+            [ -f "$file" ] && [ "$(meeting_of "$file")" = "$sha" ] || continue
+            rm -f "$file"
+            log "note ${file##*/} withdrawn: the meeting was discarded in the app"
+        done
+        rm -f "$STATE/notes/$sha"
+        reply=$(gql "mutation { dispatch { noteWithdrawn(input: { sha256: \"$sha\" }) { output { state problem } } } }") ||
+            { log "notes: the app did not answer; $sha is withdrawn again next run"; continue; }
+    done < <(jq -r '.data.discover.meetings.withdrawnNotes.notes[]?.sha256' <<<"$reply")
+    return 0
+}
+
 # A meeting's note in the vault that this app has never had (recorded by another copy of Ollo, or before a
 # reinstall): sent whole, and the app brings the meeting back from it (noteImported). Each note once per app; one it
-# already has answers KNOWN, which is remembered too. Only notes left alone for NOTE_SETTLE seconds, so one being
-# written by git or Obsidian waits.
+# already has answers KNOWN, and one discarded there DISCARDED, which are remembered too. Only notes left alone for
+# NOTE_SETTLE seconds, so one being written by git or Obsidian waits.
 import_notes() {
     local file sha now code reply state problem errors sent=0
     for file in "$NOTES/Meetings"/*.md; do
         [ -f "$file" ] || continue
         [ "$sent" -lt "$IMPORT_MOST" ] || { log "notes: more to offer for import on the next run"; break; }
-        sha=$(sed -n '2,/^---$/{s/^meeting: *"\{0,1\}\([0-9a-f]\{64\}\)"\{0,1\} *$/\1/p;}' "$file" | head -1)
+        sha=$(meeting_of "$file")
         [[ $sha =~ ^[0-9a-f]{64}$ ]] || continue
         [ -e "$IMPORTED/$sha" ] && continue
         [ $(($(date +%s) - $(date -r "$file" +%s))) -ge "$NOTE_SETTLE" ] || continue
@@ -335,6 +367,7 @@ import_notes() {
         case "$problem" in
             -) log "note ${file##*/}: brought the meeting back from the note" ;;
             KNOWN) ;;
+            DISCARDED) log "note ${file##*/}: the meeting was discarded in the app; not imported" ;;
             *) log "note ${file##*/}: not imported ($problem)" ;;
         esac
         : >"$IMPORTED/$sha"
@@ -481,8 +514,10 @@ auto_sync() {
 }
 
 ensure_base
+outbox_seen=$(cat "$STATE/notes.outbox" 2>/dev/null || true)
 push_note_edits || true
 pull_notes || true
+withdraw_notes "$outbox_seen" || true
 import_notes || true
 if ensure_repo; then
     sync_if_requested || true

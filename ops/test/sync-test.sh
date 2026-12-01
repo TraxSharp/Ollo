@@ -228,6 +228,28 @@ sync_stdin >/dev/null
 check "the next run does not offer it again" test "$(grep -c "From another copy.md" "$T/sync.log")" = 1
 check "with the key on stdin, 1Password was never asked" test ! -e "$OP_ASKED"
 
+echo "13. a discarded meeting's note leaves the vault, and its note is never imported again"
+withdrawn=$(grep -l "^meeting: \"$OTHER\"" "$notes"/*.md | head -1)
+check "the second meeting has a note in the vault ($withdrawn)" test -n "$withdrawn"
+cp "$withdrawn" "$T/withdrawn.md"
+check "the page discards the second meeting" test "$(user_gql "mutation { dispatch { discardMeeting(input: { sha256: \"$OTHER\" }) { output { problem } } } }" | jq -r '.data.dispatch.discardMeeting.output.problem // "-"')" = -
+for _ in $(seq 20); do sync_stdin >/dev/null; [ -e "$withdrawn" ] || break; sleep 2; done
+check "its note was deleted from the vault" test ! -e "$withdrawn"
+check "the run logged it" grep -q "withdrawn: the meeting was discarded" "$T/sync.log"
+sync_gql() { jq -n --arg q "$1" '{query: $q}' | curl -sS "$OLLO_URL" -H "X-Api-Key: $SYNC_KEY" -H 'Content-Type: application/json' --data-binary @-; }
+left=$(sync_gql 'query { discover { meetings { withdrawnNotes { notes { sha256 } } } } }' | jq -r 'if .errors then "refused" else [.data.discover.meetings.withdrawnNotes.notes[].sha256] | length end' || true)
+check "and the app was told, so nothing is left to withdraw ($left)" test "$left" = 0
+cp "$T/withdrawn.md" "$notes/Back again.md"
+touch -d '-2 min' "$notes/Back again.md"
+rm -f "$OLLO_STATE"/imported/*/"$OTHER"
+sync_stdin >/dev/null
+check "a copy of its note put back is refused as discarded" grep -q "Back again.md: the meeting was discarded" "$T/sync.log"
+check "and remembered, so it is not offered again" bash -c "ls '$OLLO_STATE'/imported/*/$OTHER >/dev/null"
+before=$(grep -c "Back again.md" "$T/sync.log" || true)
+sync_stdin >/dev/null
+check "the next run leaves it alone" test "$(grep -c "Back again.md" "$T/sync.log")" = "$before"
+rm -f "$notes/Back again.md"
+
 echo
 echo "$pass passed, $fail failed"
 grep -iE "\b(fail|exception)" "$T/host.log" | grep -v "FailedLogin\|test" | head -5 || true
