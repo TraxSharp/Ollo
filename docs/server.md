@@ -9,9 +9,9 @@ notes. This frees the Mac's CPU and memory, and lets you use a bigger model.
  Mac                                        Server (rootless Podman, user podstacks)
  ─────────────────────────                  ──────────────────────────────────────────────────────
  Firefox: the page          ──HTTPS──┐      pod "ollo"
- sync job (launchd, 30 s)   ──HTTPS──┼──▶     ts      tailnet node; HTTPS on 443 → 127.0.0.1:5400
+ sync job (every 30 s)      ──HTTPS──┼──▶     ts      tailnet node; HTTPS on 443 → 127.0.0.1:5400
    ~/Ollo/inbox, notes           │        netfw   the app's user may use loopback, nothing else
- 1Password (the two keys)     Tailscale       app     transcribes, summarizes, writes notes
+ the two keys (yours)         Tailscale       app     transcribes, summarizes, writes notes
                                               └── Unix socket ──▶ your model server on 127.0.0.1
 ```
 
@@ -25,8 +25,8 @@ should see every meeting on it.
   - an OpenAI-compatible model server listening on its loopback, such as llama-server, Ollama or vLLM, with a model
     loaded.
 - **In your tailnet:** HTTPS certificates turned on (admin console → DNS).
-- **On your Mac:** this checkout, and ssh access to the server as your own account. Optionally 1Password with its CLI
-  (Settings → Developer → "Integrate with 1Password CLI"), to keep the keys there (step 4).
+- **On your Mac:** this checkout, ssh access to the server as your own account, and somewhere to keep two keys: a
+  password manager, the macOS Keychain, or your memory (step 4). Nothing is installed on the Mac.
 
 ## Set up the server (once)
 
@@ -92,16 +92,33 @@ name is the model id that goes in these settings.
 ### 4. Make the keys, then deploy
 
 The app has two keys, each 40 random letters and digits: the user key for the page, and the sync key for the sync
-job ([SECURITY.md](../SECURITY.md#keys)). Keep them in one of two places:
-
-- **1Password.** Two Password items in your Private vault (or the vault `OLLO_VAULT` names), "Ollo sync key"
-  and "Ollo user key". The Mac installer creates them if they're missing (see [Each Mac](#each-mac)), so you can
-  run it first, or create them by hand. `keys.sh` reads them with `op read`.
-- **Anywhere else**, such as another password manager. Make each key with
-  `LC_ALL=C tr -dc A-Za-z0-9 </dev/urandom | head -c 40; echo` and keep it. Without the 1Password CLI, `keys.sh` asks
-  for both at hidden prompts (`OLLO_KEYS=prompt` makes it ask even with the CLI installed).
+job ([SECURITY.md](../SECURITY.md#keys)). Make each one with
 
 ```bash
+LC_ALL=C tr -dc A-Za-z0-9 </dev/urandom | head -c 40; echo
+```
+
+and save it wherever you keep secrets. `keys.sh` gets each key in one of two ways:
+
+- **From a command** that prints it, when you set `OLLO_SYNC_KEY_COMMAND` and `OLLO_USER_KEY_COMMAND`. Each runs
+  with `/bin/sh -c` and no input; the first line it prints, trimmed, is the key. Only its error output is ever shown.
+  For the sync key, for example (the user key's is the same with its own item):
+
+  | Kept in | `OLLO_SYNC_KEY_COMMAND` |
+  |---|---|
+  | 1Password | `op read "op://<vault>/Ollo sync key/password"` |
+  | Bitwarden | `bw get password "Ollo sync key"` |
+  | pass | `pass show ollo/sync-key` |
+  | The macOS Keychain | `security find-generic-password -s "Ollo sync key" -w` |
+
+  To save a key in the Keychain that way, run `security add-generic-password -a "$USER" -s "Ollo sync key" -w`,
+  which asks for it.
+- **Typed,** for a key with no command: `keys.sh` asks at a hidden prompt, or reads it from standard input (the sync
+  key first, then the user key, one per line).
+
+```bash
+# optional: where the keys come from
+export OLLO_SYNC_KEY_COMMAND='pass show ollo/sync-key' OLLO_USER_KEY_COMMAND='pass show ollo/user-key'
 bash ops/server/deploy.sh
 bash ops/server/keys.sh --tailscale
 ```
@@ -114,7 +131,7 @@ bash ops/server/keys.sh --tailscale
 4. Tries to install the pod. The first time, this stops at "no secrets.yaml yet". That's expected.
 
 **`keys.sh --tailscale`:**
-1. Reads the two keys with `op read`, or asks for them, and asks for the Tailscale auth key at a hidden prompt.
+1. Gets the two keys from their commands, or asks for them, and asks for the Tailscale auth key at a hidden prompt.
 2. Sends them over ssh's standard input to a file that only podstacks can read. The model server's key is added on
    the server itself.
 3. Installs the pod and starts it. The first time, it pulls the Tailscale image, pinned by its digest in `pod.yaml.in`.
@@ -125,33 +142,92 @@ The node then appears in your tailnet, and the page is at `https://<hostname>.<t
 - After changing the code, run `bash ops/server/deploy.sh`.
 - After changing the keys, run `bash ops/server/keys.sh`.
 
+### What these scripts do with sudo
+
+Only the server setup uses sudo, and only on the server. Nothing in this repository installs software or uses sudo
+on your Mac.
+
+- **Step 1** is the one time you run sudo as root yourself: to make podstacks and the rule that lets your account
+  run commands as it.
+- **`deploy.sh`** runs over ssh as your account. It writes `~/.local/bin/podstacks`, which runs a command with
+  `sudo -u podstacks` under that rule, and runs everything else through it: the copy, the build and `install.sh`.
+  Never as root.
+- **`keys.sh`** runs `make-secrets.sh` and `install.sh` on the server the same way, as podstacks. On your Mac it runs
+  only ssh and your key commands.
+- **`install.sh`** (on the server) runs as podstacks and uses no sudo: Podman and `systemctl --user` in podstacks's
+  own session.
+
 ## Each Mac
 
-**With the Mac app,** choose **A server** at first launch and give it the page's address. In Settings → General,
-*Keep them in* is where it gets the two keys: 1Password, this Mac's Keychain (it asks for them once), or nowhere (it
-asks each time it opens); see [mac/README.md](../mac/README.md#keys-you-choose-where-theyre-kept). With the Keychain
-or nowhere, the app runs the sync job itself, so you only need Tailscale (and Obsidian, for the notes). With
-1Password, run the installer below too.
+You install the apps yourself: Tailscale, signed in to the same tailnet and allowed to reach the node; Firefox or
+Chrome; and Obsidian, if you want the notes there. To record the other side of calls in a browser, set up
+[BlackHole](recording-calls.md).
 
-**Without the Mac app, or with the keys in 1Password,** the sync job runs as a LaunchAgent and reads the sync key from
-1Password:
+### With the Mac app
 
-1. **Install the apps:**
-   - Tailscale, signed in to the same tailnet, and allowed to reach the node;
-   - Firefox or Chrome;
-   - 1Password, with its CLI integration turned on;
-   - Obsidian, if you want the notes there.
-2. **To record the other side of calls,** set up [BlackHole](recording-calls.md).
-3. **Run the installer:**
-   ```bash
-   OLLO_URL=https://<hostname>.<tailnet>.ts.net bash ops/mac/install.sh
-   ```
-   It checks that the server answers, and makes sure "Ollo sync key" and "Ollo user key" are in 1Password.
-   It creates them if they're missing. A second person gets them shared from the host's 1Password. It then installs
-   one shell script and a LaunchAgent, `net.traxsharp.ollo.sync`, which runs it every 30 seconds. Nothing from the
-   project is built or run on the Mac.
-4. **Open the page** and paste the user key once.
-5. **For the notes,** open `~/Ollo/notes` as an Obsidian vault. To back them up or share them, give the folder a
+Choose **A server** at first launch and give it the page's address. Settings → General → *Keep them in* is where it
+gets the two keys ([mac/README.md](../mac/README.md)):
+
+- **This Mac's Keychain** (the default): it asks for them once, and keeps them there.
+- **Nowhere:** it asks each time it opens, and keeps them in memory until it quits.
+- **A command:** one per key, as for `keys.sh` above, such as `op read …`, `bw get password …`, `pass show …` or
+  `security find-generic-password … -w`. Ollo only reads keys this way, never writes them. **Test** in Settings runs
+  a command and says whether it printed a valid key.
+
+The app runs the sync job itself. With keys from a command and a sync LaunchAgent you set up (below), the LaunchAgent
+is the job instead, so it also runs while the app is closed, and the app keeps the sync key's command in it current.
+
+### Without the Mac app
+
+The sync job is one shell script, `ops/mac/ollo-sync.sh`, built from what macOS ships (bash, curl, jq, shasum and
+git; jq comes with macOS 15 and later). Each run sends what is waiting and exits. Run it by hand with the server's
+address and a command for the sync key:
+
+```bash
+OLLO_URL=https://<hostname>.<tailnet>.ts.net/trax/graphql \
+OLLO_SYNC_KEY_COMMAND='pass show ollo/sync-key' \
+bash ops/mac/ollo-sync.sh
+```
+
+The command runs only on a run that has something to send, so an idle run never asks your password manager.
+`OLLO_SYNC_KEY_FILE=<a file with the key>` works instead of a command.
+
+To run it every 30 seconds, make it a LaunchAgent. Copy the script somewhere that stays, such as
+`~/Library/Application Support/Ollo/ollo-sync.sh`, and save this as
+`~/Library/LaunchAgents/net.traxsharp.ollo.sync.plist`, with your home folder, server and command in it (launchd
+doesn't expand `~` or `$HOME`):
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>net.traxsharp.ollo.sync</string>
+  <key>ProgramArguments</key><array>
+    <string>/bin/bash</string><string>/Users/you/Library/Application Support/Ollo/ollo-sync.sh</string>
+  </array>
+  <key>EnvironmentVariables</key><dict>
+    <key>OLLO_URL</key><string>https://ollo.tail1234.ts.net/trax/graphql</string>
+    <key>OLLO_SYNC_KEY_COMMAND</key><string>pass show ollo/sync-key</string>
+  </dict>
+  <key>StartInterval</key><integer>30</integer>
+  <key>StandardOutPath</key><string>/Users/you/Library/Logs/ollo-sync.log</string>
+  <key>StandardErrorPath</key><string>/Users/you/Library/Logs/ollo-sync.log</string>
+</dict></plist>
+```
+
+```bash
+plutil -lint ~/Library/LaunchAgents/net.traxsharp.ollo.sync.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.traxsharp.ollo.sync.plist
+```
+
+launchd runs the command with no terminal, so your password manager must be able to ask in a window of its own, or
+be unlocked already; one that needs a terminal to unlock fails, and the log says so. To stop the job, run
+`launchctl bootout gui/$(id -u)/net.traxsharp.ollo.sync` and delete the plist.
+
+### Then, on every Mac
+
+1. **Open the page** and paste the user key once.
+2. **For the notes,** open `~/Ollo/notes` as an Obsidian vault. To back them up or share them, give the folder a
    private git repo on any git server (GitHub, Gitea, GitLab, your own). With the Mac app, use
    **Settings → Notes & Sync → Connect a Repo…**: an `https://` address keeps its access token in the Keychain, and an
    SSH address uses your SSH key. Without it, add the remote by hand. The sync job then commits, merges and pushes
@@ -163,8 +239,6 @@ or nowhere, the app runs the sync job itself, so you only need Tailscale (and Ob
    ```
    Don't put a password or token in the address: git keeps it in `.git/config` in plain text. The sync job leaves
    any user and password out of what it reports, but git's credential helper is the place for them.
-
-To undo, run `bash ops/mac/uninstall.sh`. It removes the sync job, and leaves `~/Ollo` and the 1Password items.
 
 ## Running it
 

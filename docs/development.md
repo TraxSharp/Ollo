@@ -11,7 +11,7 @@ download goes through the allowlist proxy in `ops/docker/egress/squid.conf`.
 | `src/Ollo/tests/` | NUnit tests: unit tests, and integration tests against the real host with fake speech tools and a fake model. |
 | `web/` | The page: React and Vite, with the typed GraphQL client Trax generates in `web/src/trax/` from the documents in `web/src/graphql/`. |
 | `ops/docker/` | The Dockerfile (the app, the sync container, the test workbench), the egress proxy, the model checksums, and `local.sh`, the Docker-only setup. |
-| `ops/mac/` | The sync job (run by the Mac app, or by its own LaunchAgent in the server setup), its installer, and the BlackHole check. |
+| `ops/mac/` | The sync job (run by the Mac app, by the Docker-only setup's sync container, or by hand or your own LaunchAgent with a server: [server.md](server.md#without-the-mac-app)), and the BlackHole check. |
 | `mac/` | The Mac app ([mac/README.md](../mac/README.md)). |
 | `ops/server/` | The server setup: the pod, its firewall, the build, and the Mac-side `deploy.sh` and `keys.sh`. See [server.md](server.md). |
 | `ops/test/` | The test runner and the end-to-end checks. |
