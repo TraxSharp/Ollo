@@ -28,6 +28,8 @@ final class LocalServer {
     /// Starts the server with these keys and waits until it answers its health check.
     func start(userKey: String, syncKey: String) async throws {
         stopping = false
+        // Just after a restart the old server may still be letting go of the port: give it a few seconds.
+        for _ in 0..<25 where !Self.portIsFree(Config.localPort) { try await Task.sleep(for: .milliseconds(400)) }
         try launch(userKey: userKey, syncKey: syncKey)
         try await waitUntilHealthy()
     }
@@ -150,10 +152,15 @@ final class LocalServer {
         if kill(pid, 0) == 0 { kill(pid, SIGKILL) }
     }
 
+    /// Whether nothing is listening on the port. Bound with SO_REUSEADDR, as the server binds it: connections the old
+    /// server just closed linger for up to half a minute (TIME_WAIT), and without it they made a restart look like
+    /// "another app is using the port".
     private static func portIsFree(_ port: Int) -> Bool {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { return false }
         defer { close(fd) }
+        var on: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size))
         var addr = sockaddr_in()
         addr.sin_family = sa_family_t(AF_INET)
         addr.sin_port = in_port_t(UInt16(port).bigEndian)
