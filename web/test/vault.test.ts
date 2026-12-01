@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shortRemote } from "../src/vault.ts";
+import { askForSync, shortRemote } from "../src/vault.ts";
 
 test("shows any git server's remote as host/path", () => {
   assert.equal(shortRemote("git@github.com:me/notes.git"), "github.com/me/notes");
@@ -19,4 +19,21 @@ test("never shows a user name or token from an https remote", () => {
 
 test("leaves a local path as it is", () => {
   assert.equal(shortRemote("/Volumes/Backup/notes.git"), "/Volumes/Backup/notes");
+});
+
+test("tells the app only once a sync request has landed without a problem", async () => {
+  let told = 0;
+  assert.equal(await askForSync(async () => null, () => void told++), null);
+  assert.equal(told, 1);
+  assert.equal(await askForSync(async () => "SYNCING", () => void told++), "SYNCING");
+  assert.equal(told, 1);
+  await assert.rejects(
+    askForSync(
+      async () => {
+        throw new Error("offline");
+      },
+      () => void told++,
+    ),
+  );
+  assert.equal(told, 1);
 });

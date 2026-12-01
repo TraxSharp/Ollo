@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { requestSync, setAutoSync, type TimelineResult } from "./trax/index.g";
-import { askApp, inApp } from "./key";
+import { askApp, inApp, tellAppSyncRequested } from "./key";
 import { ago, problemText } from "./format";
 import { SYNC_EVENT } from "./shortcuts";
-import { shortRemote } from "./vault";
+import { askForSync, shortRemote } from "./vault";
 
 type Vault = NonNullable<TimelineResult>["vault"];
 
@@ -62,11 +62,15 @@ export function SyncControl({ vault, onChanged }: { vault: Vault; onChanged: () 
   const look = lookOf(vault, busy);
   const canSync = vault.state === "Idle" || vault.state === "Failed";
 
-  const sync = async () => {
+  // From the Mac app's Sync now, the app is told once the request has landed, and runs its sync job then.
+  const sync = async (fromApp = false) => {
     setBusy(true);
     setProblem(null);
     try {
-      const p = (await requestSync({ vault: "notes" }))?.output?.problem;
+      const p = await askForSync(
+        async () => (await requestSync({ vault: "notes" }))?.output?.problem,
+        fromApp ? tellAppSyncRequested : () => {},
+      );
       if (p) {
         setProblem(problemText(p));
         setOpen(true);
@@ -81,8 +85,8 @@ export function SyncControl({ vault, onChanged }: { vault: Vault; onChanged: () 
   };
 
   // The Mac app's Sync now (its menu, a global shortcut or ollo://sync) does what the button does.
-  const syncNow = useRef<() => Promise<void> | void>(sync);
-  syncNow.current = canSync && !busy ? sync : () => {};
+  const syncNow = useRef<() => Promise<void> | void>(() => sync(true));
+  syncNow.current = canSync && !busy ? () => sync(true) : () => {};
   useEffect(() => {
     const run = () => void syncNow.current();
     window.addEventListener(SYNC_EVENT, run);
