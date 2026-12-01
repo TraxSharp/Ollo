@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -15,7 +16,7 @@ namespace Ollo.Summaries;
 /// LM Studio returns a grammar-constrained answer from this Qwen model in <c>reasoning_content</c>, with <c>content</c>
 /// empty (seen 2026-11-29, with and without <c>/no_think</c>), so the answer is whichever of the two is filled.
 /// </remarks>
-public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options)
+public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options, ModelLoading loading, TimeProvider clock)
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web)
     {
@@ -93,6 +94,19 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options)
     /// <summary>One chat completion constrained to <paramref name="schema"/>, read as <typeparamref name="T"/>.</summary>
     public async Task<T> Ask<T>(string system, string user, JsonObject schema, int maxTokens, CancellationToken ct)
     {
+        await EnsureLoaded(ct).ConfigureAwait(false);
+        try
+        {
+            return await Complete<T>(system, user, schema, maxTokens, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            loading.LastUsed = clock.GetUtcNow();
+        }
+    }
+
+    private async Task<T> Complete<T>(string system, string user, JsonObject schema, int maxTokens, CancellationToken ct)
+    {
         var body = new JsonObject
         {
             ["model"] = Model,
@@ -151,4 +165,88 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options)
     }
 
     private Uri Url(string path) => new($"{options.Value.ModelUrl.TrimEnd('/')}/{path}");
+
+    // ---- Loading the model only while it's needed (ModelOnDemand; LM Studio's own API beside /v1) ----
+
+    private string Root => options.Value.ModelUrl.TrimEnd('/') is var u && u.EndsWith("/v1", StringComparison.Ordinal) ? u[..^3] : options.Value.ModelUrl.TrimEnd('/');
+
+    /// <summary>LM Studio's entry for the model (its key may carry the publisher: "qwen/" + Model), or null.</summary>
+    private async Task<JsonObject?> Entry(CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, Root + "/api/v1/models");
+            using var response = await http.SendAsync(request, timeout.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                return null;
+            var all = await response.Content.ReadFromJsonAsync<JsonObject>(timeout.Token).ConfigureAwait(false);
+            return (all?["models"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(m =>
+                m["key"]?.GetValue<string>() is { } key && (string.Equals(key, Model, StringComparison.Ordinal) || key.EndsWith("/" + Model, StringComparison.Ordinal)));
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private static string? LoadedInstance(JsonObject entry) =>
+        (entry["loaded_instances"] as JsonArray)?.OfType<JsonObject>().Select(i => i["id"]?.GetValue<string>()).FirstOrDefault(id => id is not null);
+
+    /// <summary>With ModelOnDemand: whether the model is downloaded, loaded or not (it is loaded when needed).</summary>
+    public async Task<bool> Downloaded(CancellationToken ct) => options.Value.ModelOnDemand && await Entry(ct).ConfigureAwait(false) is not null;
+
+    /// <summary>With ModelOnDemand: loads the model, with ModelContext tokens of room, unless it is loaded already.</summary>
+    public async Task EnsureLoaded(CancellationToken ct)
+    {
+        if (!options.Value.ModelOnDemand)
+            return;
+        await loading.Lock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (await Entry(ct).ConfigureAwait(false) is not { } entry || LoadedInstance(entry) is not null || entry["key"]?.GetValue<string>() is not { } key)
+                return;
+            var body = new JsonObject { ["model"] = key, ["context_length"] = options.Value.ModelContext };
+            using var request = new HttpRequestMessage(HttpMethod.Post, Root + "/api/v1/models/load") { Content = JsonContent.Create(body) };
+            using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                var said = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                throw new HttpRequestException(string.Create(CultureInfo.InvariantCulture, $"LM Studio didn't load {Model} ({(int)response.StatusCode}): {said}"));
+            }
+            loading.Ours = await Entry(ct).ConfigureAwait(false) is { } loaded ? LoadedInstance(loaded) : null;
+            loading.LastUsed = clock.GetUtcNow();
+        }
+        finally
+        {
+            loading.Lock.Release();
+        }
+    }
+
+    /// <summary>With ModelOnDemand: unloads the model the app loaded, once nothing has used it for ModelIdleMinutes.</summary>
+    public async Task<bool> UnloadIfIdle(CancellationToken ct)
+    {
+        if (!options.Value.ModelOnDemand || loading.Ours is not { } ours
+            || clock.GetUtcNow() - loading.LastUsed < TimeSpan.FromMinutes(options.Value.ModelIdleMinutes))
+            return false;
+        await loading.Lock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var body = new JsonObject { ["instance_id"] = ours };
+            using var request = new HttpRequestMessage(HttpMethod.Post, Root + "/api/v1/models/unload") { Content = JsonContent.Create(body) };
+            using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
+            // Gone already (you unloaded it in LM Studio) counts too: it isn't ours to unload any more.
+            loading.Ours = null;
+            return response.IsSuccessStatusCode;
+        }
+        catch (HttpRequestException)
+        {
+            return false;
+        }
+        finally
+        {
+            loading.Lock.Release();
+        }
+    }
 }

@@ -80,6 +80,13 @@ enum Config {
         set { defaults.set(newValue, forKey: "DecisionModel") }
     }
 
+    /// Load the summary model only while it's needed (LM Studio): the server loads it with room for long meetings
+    /// before a summary, and unloads it after ten idle minutes (Ollo:ModelOnDemand).
+    static var modelOnDemand: Bool {
+        get { defaults.bool(forKey: "ModelOnDemand") }
+        set { defaults.set(newValue, forKey: "ModelOnDemand") }
+    }
+
     /// Where the keys come from (Settings → General); nil: the standard one for the mode (KeySource.standard).
     static var keySource: KeySource? {
         get { defaults.string(forKey: "KeySource").flatMap(KeySource.init(rawValue:)) }

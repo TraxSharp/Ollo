@@ -59,6 +59,20 @@ public sealed class OlloOptions
     /// </summary>
     public int SummaryPartChars { get; set; } = 140_000;
 
+    /// <summary>
+    /// Load the summary model only while it's needed (LM Studio): before a summary, the app loads it with
+    /// <see cref="ModelContext"/> tokens of room; once nothing has used it for <see cref="ModelIdleMinutes"/>, the app
+    /// unloads it, freeing its memory between meetings. Only a model the app loaded itself is unloaded. Off: the model
+    /// stays as you loaded it.
+    /// </summary>
+    public bool ModelOnDemand { get; set; }
+
+    /// <summary>With <see cref="ModelOnDemand"/>: minutes without a call before the app unloads the model.</summary>
+    public int ModelIdleMinutes { get; set; } = 10;
+
+    /// <summary>With <see cref="ModelOnDemand"/>: the room, in tokens, the model is loaded with.</summary>
+    public int ModelContext { get; set; } = 32_768;
+
     /// <summary>Threads for live transcription while recording. The rest stay free for the browser's uploads and the app.</summary>
     public int LiveThreads { get; set; } = 4;
 

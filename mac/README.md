@@ -81,6 +81,9 @@ Settings (⌘,) has six tabs:
 
 - **General**: where Ollo runs (this Mac or a server), its port, opening at login, where the keys are kept (and which 1Password items hold
   its keys.
+- **AI Models → Load the model only while summarizing** (LM Studio): the server loads the model with room for 32K
+  tokens when a summary (or Ask) needs it, through LM Studio's own API, and unloads it after ten quiet minutes. Only a
+  model Ollo loaded is unloaded; one you loaded shows *Let Ollo Manage It*. Ollama does this by itself.
 - **Recording**: the microphone and where the other people come from (*Everything this Mac plays*, BlackHole, or
   nobody), with a *Test* showing both levels, and the buttons for the permissions they need. Record uses these every
   time and just starts; its ▾ picks other inputs for one meeting. The page gets them by the inputs' names.

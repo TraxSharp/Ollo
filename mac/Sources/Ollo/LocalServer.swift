@@ -58,6 +58,10 @@ final class LocalServer {
         ]
         if let modelURL = Config.modelURL { args.append("--Ollo:ModelUrl=\(modelURL)") }
         if let model = Config.model { args.append("--Ollo:Model=\(model)") }
+        if Config.modelOnDemand {
+            args.append("--Ollo:ModelOnDemand=true")
+            args.append("--Ollo:ModelContext=\(AIModels.neededContext)")
+        }
         if let embed = Config.embeddingModel { args.append("--Ollo:EmbeddingModel=\(embed)") }
         if let decide = Config.decisionModel { args.append("--Ollo:DecisionModel=\(decide)") }
         if let chars = summaryPartChars { args.append("--Ollo:SummaryPartChars=\(chars)") }

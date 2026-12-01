@@ -31,6 +31,10 @@ struct AIModel: Sendable, Equatable {
     let loaded: Bool?
     /// How much it can read at once, in tokens, as loaded (nil: not known).
     let context: Int?
+    /// Its size on disk, about what it takes in memory loaded (nil: not known).
+    var bytes: Int64? = nil
+
+    var sizeText: String? { bytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .memory) } }
 }
 
 /// What the AI app at one address says: nil models when it doesn't answer.
@@ -67,7 +71,7 @@ enum AIModels {
                 guard let id = m["id"] as? String else { return nil }
                 return AIModel(id: id, embedding: (m["type"] as? String) == "embeddings",
                                loaded: (m["state"] as? String).map { $0 == "loaded" },
-                               context: m["loaded_context_length"] as? Int)
+                               context: m["loaded_context_length"] as? Int, bytes: (m["size_bytes"] as? NSNumber)?.int64Value)
             }
             return AIStatus(base: base, models: models)
         }

@@ -18,7 +18,9 @@ public class CheckModel(IMachineInstances instances, MeetingCatalog catalog, Mod
         var state = await catalog.StateOfModelLink(CancellationToken).ConfigureAwait(false) ?? nameof(ModelLinkState.Unknown);
         var listed = await model.Listed(CancellationToken).ConfigureAwait(false);
         status.Seen(listed, clock.GetUtcNow());
-        var up = listed.ContainsKey(model.Model);
+        // Loaded only while it's needed, an unloaded model is still there: it's loaded for the next summary.
+        var up = listed.ContainsKey(model.Model) || listed.Keys.Any(k => k.EndsWith("/" + model.Model, StringComparison.Ordinal))
+            || await model.Downloaded(CancellationToken).ConfigureAwait(false);
 
         var trigger = (up, state) switch
         {

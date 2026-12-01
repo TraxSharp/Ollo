@@ -1,6 +1,7 @@
 using Ollo.Audio;
 using Ollo.Catalog;
 using Ollo.Machines;
+using Ollo.Summaries;
 using Ollo.Trains.Commands;
 using Trax.Effect.Services.EffectJunction;
 using Trax.StateMachine.Persistence;
@@ -11,7 +12,7 @@ namespace Ollo.Trains.Health.Junctions;
 /// Keeps the link's claim in step with the meetings: Busy with no meeting summarizing is released; Available with a
 /// meeting waiting in Transcribed claims the model and moves that meeting to Summarizing.
 /// </summary>
-public class StartSummaries(IMachineInstances instances, MeetingCatalog catalog, MeetingPaths paths) : EffectJunction<LinkSeen, HealthOutput>
+public class StartSummaries(IMachineInstances instances, MeetingCatalog catalog, MeetingPaths paths, ModelClient model) : EffectJunction<LinkSeen, HealthOutput>
 {
     public override async Task<HealthOutput> Run(LinkSeen input)
     {
@@ -19,6 +20,8 @@ public class StartSummaries(IMachineInstances instances, MeetingCatalog catalog,
         var summarizing = await catalog.MeetingsIn(MeetingState.Summarizing, CancellationToken).ConfigureAwait(false);
         if (summarizing.Count > 0)
             return new HealthOutput { Model = state, Note = "a summary is already running" };
+        // Loaded only while it's needed: the model the app loaded goes once nothing has used it for a while.
+        await model.UnloadIfIdle(CancellationToken).ConfigureAwait(false);
 
         if (string.Equals(state, nameof(ModelLinkState.Busy), StringComparison.Ordinal))
             state = (await Link(ModelLinkTrigger.Release).ConfigureAwait(false)).State ?? state;

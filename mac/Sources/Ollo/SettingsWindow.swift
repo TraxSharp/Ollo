@@ -375,6 +375,8 @@ private final class ModelsPane: NSViewController {
     private let modelPopup = NSPopUpButton()
     private let embedPopup = NSPopUpButton()
     private let decision = NSTextField()
+    private let onDemand = NSButton(checkboxWithTitle: "Load the model only while summarizing", target: nil, action: nil)
+    private let onDemandNote = UI.note("", width: UI.width - 140)
     private let apply = NSButton()
     private let spinner = NSProgressIndicator()
     private var found: AIStatus?
@@ -427,6 +429,8 @@ private final class ModelsPane: NSViewController {
             UI.labeled("AI app", UI.row([appPopup, UI.button("Check Again", self, #selector(check)), spinner])),
             addressRow,
             UI.labeled("Model", modelPopup),
+            UI.labeled("", onDemand),
+            UI.labeled("", onDemandNote),
             UI.labeled("Search by meaning", embedPopup),
             UI.note("Optional: an embedding model lets search and Ask find meetings by what they mean, not only the words used. LM Studio comes with one (nomic embed text).", width: UI.width - 140),
             advanced,
@@ -451,6 +455,16 @@ private final class ModelsPane: NSViewController {
             address.stringValue = Config.modelURL ?? ""
         }
         decision.stringValue = Config.decisionModel ?? ""
+        onDemand.state = Config.modelOnDemand ? .on : .off
+        onDemand.target = self
+        onDemand.action = #selector(toggleOnDemand)
+        check()
+    }
+
+    /// Takes effect at once: the server starts again with it (it decides when to load and unload).
+    @objc private func toggleOnDemand() {
+        Config.modelOnDemand = onDemand.state == .on
+        onApply?()
         check()
     }
 
@@ -561,6 +575,26 @@ private final class ModelsPane: NSViewController {
                     + (app == .lmStudio ? " In LM Studio, click the search icon, type “\(suggestion.name)”, and download it." : "")
                     + (app == .ollama ? " In Terminal: ollama pull qwen3:8b (or a larger model)." : ""))
             if let app, let url = app.installedAt { fix("Open \(app.name)", primary: true) { NSWorkspace.shared.openApplication(at: url, configuration: .init()) } }
+            return
+        }
+        onDemandNote.stringValue = app == .lmStudio
+            ? "Frees the model's memory\(model.sizeText.map { " (\($0))" } ?? "") between meetings: Ollo loads it with room for long meetings when a summary is due (that takes a few seconds more), and unloads it after ten quiet minutes. A model you loaded yourself is left alone."
+            : app == .ollama ? "Ollama already unloads a model five minutes after it was last used." : ""
+        onDemand.isEnabled = app == .lmStudio
+        if Config.modelOnDemand, app == .lmStudio, model.loaded == true {
+            // Loaded by you (or before the switch): Ollo leaves it alone, so it never frees the memory.
+            show(icon: "info.circle", tint: .secondaryLabelColor, title: "Loaded now, outside Ollo's hands",
+                 text: "\(model.id) was loaded in LM Studio\(model.context.map { " with room for \(NumberFormatter.localizedString(from: $0 as NSNumber, number: .decimal)) tokens" } ?? ""). Ollo never unloads a model you loaded, so it stays in memory. Unload it once and Ollo loads it itself from then on, with room for long meetings.")
+            if AIModels.lms != nil {
+                fix("Let Ollo Manage It", primary: true) { [weak self] in
+                    self?.runLMS(["unload", model.id], doing: "Unloading \(model.id)…")
+                }
+            }
+            return
+        }
+        if Config.modelOnDemand, app == .lmStudio {
+            show(icon: "checkmark.circle.fill", tint: .systemGreen, title: "Ready: loaded only while summarizing",
+                 text: "\(model.id) is \(model.loaded == true ? "loaded now" : "on disk, not using memory now"). Ollo loads it with room for long meetings when a summary is due, and unloads it after ten quiet minutes.")
             return
         }
         if model.loaded == false, app == .lmStudio {

@@ -253,6 +253,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// How much transcript the server sends the model at once: as much as the model is loaded with room for.
     private func summaryPartChars() async -> Int? {
+        // Loaded only while it's needed, the server loads it with room for long meetings itself.
+        if Config.modelOnDemand { return AIModels.partChars(context: AIModels.neededContext) }
         guard let base = Config.modelURL, let model = Config.model else { return nil }
         let status = await AIModels.status(base)
         guard let context = status.chat.first(where: { $0.id == model })?.context else { return nil }
