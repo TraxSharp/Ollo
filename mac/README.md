@@ -17,13 +17,26 @@ bash mac/build.sh --install   # → /Applications/Ollo.app, and opens it
 swift test --package-path mac # the app's tests (swift-testing; git ones use temporary folders, never your config)
 ```
 
+A release (the tag workflow runs these, [docs/releasing.md](../docs/releasing.md)):
+
+```bash
+bash mac/build.sh --release --version 1.2.3 --build 45   # version and build number stamped into the app's Info.plist
+bash mac/make-dmg.sh                                     # → mac/build/Ollo-1.2.3.dmg: the app and an Applications link
+```
+
+`--release` needs mac/build/server and `THIRD_PARTY_NOTICES.md` at the repo root (`ops/licenses/notices.sh`), which
+the app carries with `LICENSE` (Ollo → Acknowledgements). The build number must grow with every release: updates
+compare it. Both scripts sign with `MAC_SIGN_IDENTITY`, ad hoc (`-`) by default; with a Developer ID identity, every
+Mach-O inside gets the hardened runtime and a secure timestamp, and the server `Resources/OlloServer.entitlements`
+(.NET's JIT), ready for notarization.
+
 If `swift test` fails with "plugin for module 'TestingMacros' not found" (SwiftPM in the Swift 6.4 command line
 tools sometimes loses it, often after a plain `swift build` or a new file), remove
 `mac/.build/out/Intermediates.noindex/SwiftExplicitPrecompiledModules` and run it again.
 
 The server is built in Docker through the egress proxy, like everything else here; only the Swift app is compiled on
 the Mac (Xcode command line tools). Without mac/build/server, the app can only connect to a server. Signed ad hoc,
-which is enough on your own Mac.
+which is enough on your own Mac; someone else opening an ad hoc build meets Gatekeeper once (see Updates).
 
 ## Updates
 
@@ -82,7 +95,7 @@ in* chooses one place, and a failed read says so: it never falls back to another
 |---|---|---|
 | **Nowhere: new keys each time** | This Mac (the default) | Two random keys per launch, in memory only. They only keep other apps and websites from reaching Ollo on 127.0.0.1. Open in Browser signs the browser in with a one-time code from the server, never the key itself. |
 | **This Mac's Keychain** | Either (the default for a server) | Generic passwords "Ollo user key" and "Ollo sync key" in the login Keychain. On this Mac they're made once; for a server, the app asks for the ones its setup printed. |
-| **1Password** | Either | `op read` of the items in Settings, each time Ollo starts, and nothing else: no Keychain, no file, no cache. Setups from before the choice existed stay here. |
+| **1Password** | Either | `op read` of the two items you choose in Settings (their secret references), each time Ollo starts, and nothing else: no Keychain, no file, no cache. |
 | **Nowhere: ask each time** | A server | The app asks when it opens and keeps them until it quits. |
 
 Wherever they come from, the page gets the user key in memory; the server gets both on its stdin when the app starts
@@ -114,11 +127,8 @@ source the app runs it, since only the app holds the key.
 
 Settings (⌘,) has six tabs:
 
-- **General**: where Ollo runs (this Mac or a server), its port, opening at login, where the keys are kept (and which 1Password items hold
-  its keys.
-- **AI Models → Load the model only while summarizing** (LM Studio): the server loads the model with room for 32K
-  tokens when a summary (or Ask) needs it, through LM Studio's own API, and unloads it after ten quiet minutes. Only a
-  model Ollo loaded is unloaded; one you loaded shows *Let Ollo Manage It*. Ollama does this by itself.
+- **General**: where Ollo runs (this Mac or a server) and its port, opening at login, checking for updates on its
+  own, and where the keys are kept (with 1Password, which items hold them).
 - **Recording**: the microphone and where the other people come from (*Everything this Mac plays*, BlackHole, or
   nobody), with a *Test* showing both levels, and the buttons for the permissions they need. Record uses these every
   time and just starts; its ▾ picks other inputs for one meeting. The page gets them by the inputs' names.
@@ -127,12 +137,18 @@ Settings (⌘,) has six tabs:
   loaded with too little context for long meetings (it uses LM Studio's `lms`). The server sends the model as much
   transcript at once as the model has room for (`Ollo:SummaryPartChars`). Search by meaning (an embedding model) is
   optional; double-checks (a decision model) need llama-server.
-- **Notes & Sync**: the notes folder; **Connect a Repo…** (paste the repo's address: the app sets the vault's
-  `origin` and checks the server answers. An `https://` address (Gitea, GitHub…) takes a user name and an access token,
-  kept in the macOS Keychain for that repo only through git's own helper (the vault's `credential.helper` is just
-  `osxkeychain`, with `useHttpPath`), so no SSH key is used; an SSH address, `ssh://[user@]host[:port]/path` or `user@host:path`, uses your SSH key,
-  and a server it reaches for the first time is trusted from then on), *Check*, *Change…* and *Disconnect*; syncing on its own; *Sync
-  Now*; and *Import from Notes…*. The sidebar's sync button keeps the live status.
+  - *Load the model only while summarizing* (LM Studio): the server loads the model with room for 32K tokens when a
+    summary (or Ask) needs it, through LM Studio's own API, and unloads it after ten quiet minutes. Only a model
+    Ollo loaded is unloaded; one you loaded shows *Let Ollo Manage It*. Ollama does this by itself.
+- **Notes & Sync**: the notes folder, its git repo, and syncing.
+  - **Connect a Repo…**: paste the repo's address. The app sets the vault's `origin` and checks the server answers.
+  - An `https://` address (Gitea, GitHub…) takes a user name and an access token. The token is kept in the macOS
+    Keychain for that repo only, through git's own helper (the vault's `credential.helper` is just `osxkeychain`, with
+    `useHttpPath`), so no SSH key is used.
+  - An SSH address (`ssh://[user@]host[:port]/path` or `user@host:path`) uses your SSH setup, including a
+    `core.sshCommand` you set for git. A server it reaches for the first time is trusted from then on.
+  - *Check*, *Change…* and *Disconnect*; syncing on its own; *Sync Now*; and *Import from Notes…*. The sidebar's sync
+    button keeps the live status.
 - **Shortcuts**: the global shortcuts, and each command's ollo:// link.
 - **Storage**: how much room the speech tools, meetings, notes and logs take; *Re-download* the speech tools,
   *Delete All* meetings, clear the logs, and **Uninstall Ollo…**, which removes the app, its speech tools, logs and
@@ -149,9 +165,9 @@ The page's own buttons (the setup checklist, the summaries banner, Settings) ope
 microphone page, Audio MIDI Setup, or the notes folder in Finder or Obsidian: the page can ask the app for those and
 nothing else (`PageAction`).
 
-While it starts, the window lists the steps (speech tools, the keys, the AI app, the server) with
-the one it's on, and says when 1Password or the Keychain is waiting for approval. A step that takes more than 12 seconds adds *Show
-the Log* and *Settings…*.
+While it starts, the window lists the steps (speech tools, the keys, the AI app, the server) with the one it's on,
+and says when 1Password or the Keychain is waiting for approval. A step that takes more than 12 seconds adds *Show the
+Log* and *Settings…*.
 
 When something stops Ollo from starting, its window says what, with the button for it: *Try Again*, *Create the
 Keys in 1Password* (on this Mac, where any random keys do: `op item create` makes them, and the app reads them with
@@ -160,7 +176,7 @@ Keys in 1Password* (on this Mac, where any random keys do: `op item create` make
 The rest is in defaults, and none of it is a secret:
 
 ```bash
-defaults write net.traxsharp.ollo UserKeyRef "op://Private/Ollo user key/password"    # default: the sync job's vault
-defaults write net.traxsharp.ollo SyncKeyRef "op://Private/Ollo sync key/password"
-defaults write net.traxsharp.ollo OpPath /opt/homebrew/bin/op                            # if op is somewhere else
+defaults write net.traxsharp.ollo UserKeyRef "op://<vault>/Ollo user key/password"   # what Choose the Items… sets
+defaults write net.traxsharp.ollo SyncKeyRef "op://<vault>/Ollo sync key/password"
+defaults write net.traxsharp.ollo OpPath /opt/homebrew/bin/op                           # if op is somewhere else
 ```
