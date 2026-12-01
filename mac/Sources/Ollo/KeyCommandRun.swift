@@ -36,6 +36,7 @@ final class KeyCommandRun: @unchecked Sendable {
             collect(outPipe.fileHandleForReading, isOut: true)
             collect(errPipe.fileHandleForReading, isOut: false)
             process.terminationHandler = { [self] p in
+                p.terminationHandler = nil // it held this run
                 lock.withLock { status = p.terminationStatus }
                 complete(timedOut: false, onlyIfClosed: true)
                 DispatchQueue.global().asyncAfter(deadline: .now() + 1) { self.complete(timedOut: false) }
@@ -74,7 +75,7 @@ final class KeyCommandRun: @unchecked Sendable {
         process.terminate()
         let pid = process.processIdentifier
         DispatchQueue.global().asyncAfter(deadline: .now() + 2) { [self] in
-            if lock.withLock({ status == nil }) { kill(pid, SIGKILL) }
+            if process.isRunning { kill(pid, SIGKILL) }
         }
     }
 
