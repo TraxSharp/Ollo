@@ -17,6 +17,10 @@ bash mac/build.sh --install   # → /Applications/Ollo.app, and opens it
 swift test --package-path mac # the app's tests (swift-testing; git ones use temporary folders, never your config)
 ```
 
+If `swift test` fails with "plugin for module 'TestingMacros' not found" (SwiftPM in the Swift 6.4 command line
+tools sometimes loses it, often after a plain `swift build` or a new file), remove
+`mac/.build/out/Intermediates.noindex/SwiftExplicitPrecompiledModules` and run it again.
+
 The server is built in Docker through the egress proxy, like everything else here; only the Swift app is compiled on
 the Mac (Xcode command line tools). Without mac/build/server, the app can only connect to a server. Signed ad hoc,
 which is enough on your own Mac.
@@ -97,7 +101,8 @@ Settings (⌘,) has six tabs:
 - **Notes & Sync**: the notes folder; **Connect a Repo…** (paste the repo's address: the app sets the vault's
   `origin` and checks the server answers. An `https://` address (Gitea, GitHub…) takes a user name and an access token,
   kept in the macOS Keychain for that repo only through git's own helper (the vault's `credential.helper` is just
-  `osxkeychain`, with `useHttpPath`), so no SSH key is used; an SSH address uses your SSH key), *Check*, *Change…* and *Disconnect*; syncing on its own; *Sync
+  `osxkeychain`, with `useHttpPath`), so no SSH key is used; an SSH address, `ssh://[user@]host[:port]/path` or `user@host:path`, uses your SSH key,
+  and a server it reaches for the first time is trusted from then on), *Check*, *Change…* and *Disconnect*; syncing on its own; *Sync
   Now*; and *Import from Notes…*. The sidebar's sync button keeps the live status.
 - **Shortcuts**: the global shortcuts, and each command's ollo:// link.
 - **Storage**: how much room the speech tools, meetings, notes and logs take; *Re-download* the speech tools,
