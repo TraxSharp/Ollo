@@ -250,6 +250,16 @@ sync_stdin >/dev/null
 check "the next run leaves it alone" test "$(grep -c "Back again.md" "$T/sync.log")" = "$before"
 rm -f "$notes/Back again.md"
 
+echo "14. a remote with credentials in its address is reported without them"
+real=$(git -C "$OLLO_NOTES" remote get-url origin)
+git -C "$OLLO_NOTES" remote set-url origin "https://me:s3cret-token@git.example.invalid/me/notes.git"
+sync >/dev/null
+shown=$(user_gql "query { discover { meetings { timeline { vault { remote } } } } }" | jq -r .data.discover.meetings.timeline.vault.remote)
+check "the page shows it without the user and token ($shown)" test "$shown" = "https://git.example.invalid/me/notes.git"
+check "nor did the log have the token" bash -c "! grep -q s3cret-token '$T/sync.log'"
+git -C "$OLLO_NOTES" remote set-url origin "$real"
+sync >/dev/null
+
 echo
 echo "$pass passed, $fail failed"
 grep -iE "\b(fail|exception)" "$T/host.log" | grep -v "FailedLogin\|test" | head -5 || true

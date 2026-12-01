@@ -407,9 +407,14 @@ meetings_in() {
     done | jq -R . | jq -sc 'map(select(length > 0)) | unique'
 }
 
+# A remote's address as it may be shown or reported: any user and password (an https token) taken out. An scp-style
+# address (git@host:path) is left as it is: its user is not a secret.
+NO_USERINFO='s#([A-Za-z][A-Za-z0-9+.-]*://)[^/@[:space:]]*@#\1#g'
+origin_shown() { vault_git remote get-url origin 2>/dev/null | sed -E "$NO_USERINFO" || true; }
+
 report_vault() {
     local remote files changed count signature last
-    remote=$(vault_git remote get-url origin 2>/dev/null || true)
+    remote=$(origin_shown)
     files=$(unpushed_files)
     count=$(grep -c . <<<"$files" || true)
     changed=$(meetings_in <<<"$files")
@@ -467,7 +472,7 @@ sync_if_requested() {
         progress "$request" failed ", error: \"The vault has no remote yet. Run: git -C ~/Ollo/notes remote add origin git@github.com:<you>/<repo>.git\""
         return 0
     fi
-    log "notes: syncing the vault with $(vault_git remote get-url origin)"
+    log "notes: syncing the vault with $(origin_shown)"
     progress "$request" started
     err=$(mktemp "$STATE/git.XXXXXX")
     if out=$(git_sync 2>"$err"); then
@@ -478,8 +483,8 @@ sync_if_requested() {
         log "notes: synced (pulled $pulled, pushed $pushed, conflicts $(jq length <<<"$conflicts"))"
         rm -f "$STATE/vault.reported"
     else
-        log "notes: sync failed: $(tail -3 "$err" | tr '\n' ' ')"
-        progress "$request" failed ", error: $(tail -c 1500 "$err" | jq -Rs .)"
+        log "notes: sync failed: $(tail -3 "$err" | sed -E "$NO_USERINFO" | tr '\n' ' ')"
+        progress "$request" failed ", error: $(tail -c 1500 "$err" | sed -E "$NO_USERINFO" | jq -Rs .)"
     fi
     rm -f "$err"
 }
