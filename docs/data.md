@@ -39,8 +39,9 @@ your own user, with your user's network access. The server listens on `127.0.0.1
 | Logs (`server.log`, `sync.log`) | `~/Library/Logs/Ollo` | Each is started afresh past 10 MB, keeping one older copy |
 | Inbox, notes | `~/Ollo/inbox`, `~/Ollo/notes` | As above |
 | The two keys | In memory (new each launch), your login Keychain (service "Ollo"), or 1Password: Settings → General → *Keep them in* | Until you change them |
+| The notes repo's access token, for an `https://` remote | Your login Keychain, through git's `osxkeychain` helper, for that repo only | Until you disconnect the repo or uninstall |
 
 **Deleting everything:** Settings → Storage → **Uninstall Ollo…**, with **Also delete my meetings** ticked, removes
-the app, its data, speech tools, logs and settings. Your notes and keys stay: remove them with `rm -rf ~/Ollo` and
-`security delete-generic-password -s Ollo` (run it twice, once per key), or in 1Password. Then clear the site data
-for `127.0.0.1` in any browser you opened Ollo in. [SECURITY.md](../SECURITY.md#this-mac-the-mac-app) has more.
+the app, its data, speech tools, logs and settings, Ollo's keys in your Keychain, and the notes repo's access token
+if Ollo saved it. Your notes and any keys in 1Password stay: remove them with `rm -rf ~/Ollo`, and in 1Password.
+Then clear the site data for `127.0.0.1` in any browser you opened Ollo in. [SECURITY.md](../SECURITY.md#this-mac-the-mac-app) has more.

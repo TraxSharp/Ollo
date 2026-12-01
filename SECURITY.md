@@ -131,12 +131,13 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   | Logs (`server.log`, `sync.log`) | `~/Library/Logs/Ollo` |
   | Inbox, Obsidian notes, the sync job's state | `~/Ollo` |
   | Settings | the app's preferences (`net.traxsharp.ollo`) |
+  | The notes repo's access token (an `https://` remote) | your login Keychain, through git's `osxkeychain` helper, for that repo only |
 
 - **Wiping it.** In Settings → Storage, choose **Uninstall Ollo…** and tick **Also delete my meetings**. That
-  removes the app, its data, speech tools, logs and settings. It leaves your notes and keys, so then run
-  `rm -rf ~/Ollo`, delete the two "Ollo" items from your Keychain
-  (`security delete-generic-password -s Ollo`, twice) or from 1Password, and clear the site data for
-  `127.0.0.1` in any browser you opened Ollo in.
+  removes the app, its data, speech tools, logs and settings, Ollo's two keys in your Keychain, and the notes
+  repo's access token if Ollo saved it (a git login you set up yourself stays). It leaves your notes and any keys
+  in 1Password, so then run `rm -rf ~/Ollo`, delete the two items from 1Password if you used it, and clear the
+  site data for `127.0.0.1` in any browser you opened Ollo in.
 
 ## Wiping everything
 
