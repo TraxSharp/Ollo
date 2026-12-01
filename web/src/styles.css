@@ -2713,3 +2713,15 @@ details.setup-alt summary {
     flex-direction: column;
   }
 }
+.reconnecting {
+  min-height: 100vh;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.reconnecting h1 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+.reconnecting p {
+  margin: 0;
+}

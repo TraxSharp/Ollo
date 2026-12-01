@@ -492,6 +492,7 @@ enum PageAction: String {
     case privacyAudio = "privacy.audio"
     case audioAllow = "audio.allow"
     case settingsRecording = "settings.recording"
+    case reload
     case settingsNotes = "settings.notes"
 }
 

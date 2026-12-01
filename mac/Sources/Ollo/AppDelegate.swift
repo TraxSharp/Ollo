@@ -18,6 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var recording = false
     private var muted = false
     private var connecting: Task<Void, Never>?
+    /// Ollo is being started (or opened): the page's Reload waits for it instead of cutting it short.
+    private var starting = false
     private var readyToQuit = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -84,6 +86,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func run(restart: Bool) async {
         whereItem.title = Config.mode == .local ? "Running on this Mac" : "Server: \(Config.serverURL?.host ?? "not set")"
+        starting = true
+        settings.showRun(restart ? "Restarting Ollo…" : "Opening Ollo…", working: true)
+        defer { starting = false }
         do {
             switch Config.mode ?? .local {
             case .remote:
@@ -132,9 +137,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 main.load(server: server.url, userKey: user)
                 if syncAllowed() { sync.start(url: Config.localURL) }
             }
+            settings.showRun("Ollo is running, with its keys \(Keys.source.from).", working: false)
         } catch is CancellationError {
         } catch {
             showProblem(error)
+            settings.showRun("Ollo couldn't start: its window says why, with what to do.", working: false)
         }
     }
 
@@ -224,6 +231,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .settingsStorage: settings.show(.storage)
         case .privacyMicrophone:
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+        case .reload:
+            if !starting { connect(restart: false) }
         case .settingsRecording:
             settings.show(.recording)
         case .settingsNotes:

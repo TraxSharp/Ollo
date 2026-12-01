@@ -1,9 +1,10 @@
-import { StrictMode, useState } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { configureTrax } from "./trax/index.g";
 import { App } from "./App";
 import { Logo } from "./Logo";
-import { forgetKey, inApp, readKey, saveKey, useKeyForSession } from "./key";
+import { askApp, forgetKey, inApp, readKey, saveKey, useKeyForSession } from "./key";
+import { Working } from "./Working";
 import "./styles.css";
 
 // The page is served by the host itself, so GraphQL is on this origin (127.0.0.1:5400 through the tunnel).
@@ -27,6 +28,9 @@ function Root() {
   });
   const [notice, setNotice] = useState<string | null>(null);
 
+  // In the Mac app the key comes from the app, never typed: without one (the app is restarting Ollo with new
+  // keys, say) the page waits for the app to load it again, rather than asking for a key nobody has seen.
+  if (!key && inApp()) return <Reconnecting notice={notice} />;
   if (!key)
     return (
       <KeyGate
@@ -47,6 +51,30 @@ function Root() {
         setKey(null);
       }}
     />
+  );
+}
+
+/** In the Mac app, while it brings Ollo back (new keys, a restart): the moving mark, then a way to reload. */
+function Reconnecting({ notice }: { notice: string | null }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 10_000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <div className="loading-screen reconnecting">
+      <Working size={72} tile />
+      <h1>Reconnecting to Ollo…</h1>
+      <p className="muted">It's starting again with its keys. This takes a few seconds.</p>
+      {slow && (
+        <>
+          {notice && <p className="muted small">{notice}</p>}
+          <button className="primary" onClick={() => askApp("reload")}>
+            Reload
+          </button>
+        </>
+      )}
+    </div>
   );
 }
 

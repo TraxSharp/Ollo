@@ -25,6 +25,7 @@ export function tellAppVault(vault: { state: string; autoSync: boolean; syncedAt
 /** What the page can ask the Mac app to do: open one of its Settings tabs, or a place on the Mac. Nothing else. */
 export type AppAction =
   | "settings.general"
+  | "reload"
   | "settings.recording"
   | "settings.notes"
   | "settings.models"

@@ -21,6 +21,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         get { notes.vault }
         set { notes.vault = newValue }
     }
+    /// How starting Ollo is going, under General's Keys: a spinner while it starts, then how it went.
+    func showRun(_ text: String, working: Bool) {
+        general.showRun(text, working: working)
+    }
+
     /// The recording inputs changed: the page is told.
     var onRecordingChange: (() -> Void)?
     /// Offers every note in the vault to Ollo again, to bring back the meetings it doesn't have.
@@ -212,6 +217,8 @@ private final class GeneralPane: NSViewController {
     private let keys = UI.note("")
     private let keyPopup = NSPopUpButton()
     private let keyButtons = UI.row([])
+    private let runSpinner = NSProgressIndicator()
+    private let runNote = UI.note("", width: 560)
 
     override func loadView() {
         modePopup.addItems(withTitles: ["This Mac", "A server on my Tailscale network"])
@@ -239,6 +246,7 @@ private final class GeneralPane: NSViewController {
             UI.labeled("Keep them in", keyPopup),
             keys,
             keyButtons,
+            UI.row([runSpinner, runNote]),
             UI.separator(),
             UI.heading("In the Ollo window"),
             UI.note("Words Ollo keeps hearing wrong are fixed in every transcript; the checklist walks through setting up again."),
@@ -260,6 +268,15 @@ private final class GeneralPane: NSViewController {
         port.isEnabled = local
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         showKeys()
+    }
+
+    func showRun(_ text: String, working: Bool) {
+        _ = view
+        runSpinner.style = .spinning
+        runSpinner.controlSize = .small
+        runSpinner.isDisplayedWhenStopped = false
+        working ? runSpinner.startAnimation(nil) : runSpinner.stopAnimation(nil)
+        runNote.stringValue = text
     }
 
     /// The two keys (the user key opens Ollo; the sync key sends recordings and notes) and where they're kept.
