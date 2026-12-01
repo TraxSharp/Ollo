@@ -30,12 +30,33 @@ Logs can hold meeting titles and names: read them before you paste, and cut what
 
 ## Commits and pull requests
 
-- One change per pull request, and one commit per change where you can.
-- The commit title is one plain sentence about what changes for the person using Ollo, such as "A settings
-  change no longer fails to restart Ollo with 'another app is using the port'". The body is a few lines of prose
-  on why and how.
-- CI runs the server tests, the page's tests and the Mac app's tests on every pull request. A first-time
-  contributor's run waits for a maintainer's approval.
+Commit and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org), as in Trax, because
+the release is cut from them ([docs/releasing.md](docs/releasing.md)):
+
+```
+type(scope): what changes, in lower case
+```
+
+- **Types:** `feat` (something new a user can do: a minor release), `fix` (a bug fixed: a patch), `perf` (faster:
+  a patch), and `refactor`, `docs`, `test`, `build`, `ci`, `chore`, which release nothing.
+- **Scopes:** `server`, `web`, `mac`, `sync`, `ops`, `docs`; several are separated by commas (`fix(server,web): …`),
+  and the scope can be left out.
+- **A breaking change** is marked with `!` after the type or scope (`feat(mac)!: …`) and a `BREAKING CHANGE:`
+  footer saying what breaks. The release reads only the footer, and it makes a major version, so while Ollo is 0.x,
+  ask before writing one (docs/releasing.md says why).
+- Pick the type for what a user gets, not for how the code changed: a bug fixed by a refactor is a `fix`, or it is
+  never released.
+
+Then:
+
+- One change per pull request. A pull request is **squash-merged with its title as the commit**, so its title is the
+  commit `main` gets, and follows the same rules. The body is a few lines of prose on why and how.
+- A pull request can carry a **`## Release notes`** section in its description: what someone using Ollo will
+  notice, in a few sentences, with `###` sub-headings if it needs them. The release copies it, under the pull
+  request's title, above the list of commits; one without it is one line in that list. Write one for every `feat`.
+  It is published as written, and only when its author has write access to the repository.
+- CI runs the server tests, the page's tests, the Mac app's tests and the release tooling's tests on every pull
+  request. A first-time contributor's run waits for a maintainer's approval.
 
 By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE), as the rest of
 Ollo's own code is. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
