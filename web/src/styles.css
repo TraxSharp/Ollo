@@ -2234,6 +2234,20 @@ kbd {
   color: var(--bad);
 }
 
+/* the transcription line, while the speech tools are missing (Sidebar.tsx, SpeechToolsStatus) */
+.speech-tools-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.speech-tools p,
+.speech-tools button {
+  margin: 0;
+  padding-left: 16px;
+  text-align: left;
+}
+
 /* ---- a suggested title and project, above the gist ---- */
 .filing {
   margin: 0 0 10px;

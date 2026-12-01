@@ -8,7 +8,7 @@ public sealed record TimelineMeeting
 
     public required string FileName { get; init; }
 
-    /// <summary>The meeting machine's state: Announced, Transcribing, Transcribed, TranscribeFailed, Cancelled, Discarded.</summary>
+    /// <summary>The meeting machine's state: Announced, WaitingForTools, Transcribing, Transcribed, TranscribeFailed, Cancelled, Discarded…</summary>
     public required string State { get; init; }
 
     public double? AudioSeconds { get; init; }

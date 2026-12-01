@@ -18,6 +18,7 @@ namespace Ollo.Machines;
 ///                                     │  │       --cancelled-> Cancelled -------Retry--┤   └──Summarize── Summarized, SummarizeFailed
 ///                                     │  └──────────────────────────────────────────────┘
 ///            Discard from any state but Transcribing and Summarizing ──> Discarded
+/// Without the speech tools, Arrived and Retry fire WaitForTools instead: --> WaitingForTools --ToolsReady--> Transcribing
 /// </code>
 /// </summary>
 /// <remarks>
@@ -29,7 +30,7 @@ namespace Ollo.Machines;
 /// refusal when it says no.
 /// </para>
 /// <para>
-/// Only events enter <see cref="MeetingState.Transcribing"/> (Arrived, Retry), never an outcome, so a failed run is
+/// Only events enter <see cref="MeetingState.Transcribing"/> (Arrived, Retry, ToolsReady), never an outcome, so a failed run is
 /// retried by entering it again. Summarizing, which comes next, waits on the model link, so it will be entered by an
 /// event from the health train, not chained from this outcome.
 /// </para>
@@ -88,6 +89,8 @@ public sealed class MeetingMachine : Machine<MeetingState, MeetingTrigger>
             .When(Input((ArrivedInput i) => i.Sha256).LengthAtLeast(64))
             .Because("Arrived needs the SHA-256 the app computed of the file.")
             .To(MeetingState.Transcribing)
+            .On(MeetingTrigger.WaitForTools)
+            .To(MeetingState.WaitingForTools)
             .On(MeetingTrigger.Restore)
             .WithInput<RestoreInput>()
             .Reduce(KeepRestored)
@@ -96,6 +99,13 @@ public sealed class MeetingMachine : Machine<MeetingState, MeetingTrigger>
             .WithInput<RestoreInput>()
             .Reduce(KeepRestored)
             .To(MeetingState.RestoringTranscript)
+            .On(MeetingTrigger.Discard)
+            .To(MeetingState.Discarded);
+
+        m.In(MeetingState.WaitingForTools)
+            .Context<MeetingContext>()
+            .On(MeetingTrigger.ToolsReady)
+            .To(MeetingState.Transcribing)
             .On(MeetingTrigger.Discard)
             .To(MeetingState.Discarded);
 
@@ -150,6 +160,8 @@ public sealed class MeetingMachine : Machine<MeetingState, MeetingTrigger>
             .Context<MeetingContext>()
             .On(MeetingTrigger.Retry)
             .To(MeetingState.Transcribing)
+            .On(MeetingTrigger.WaitForTools)
+            .To(MeetingState.WaitingForTools)
             .On(MeetingTrigger.Discard)
             .To(MeetingState.Discarded);
 
@@ -157,6 +169,8 @@ public sealed class MeetingMachine : Machine<MeetingState, MeetingTrigger>
             .Context<MeetingContext>()
             .On(MeetingTrigger.Retry)
             .To(MeetingState.Transcribing)
+            .On(MeetingTrigger.WaitForTools)
+            .To(MeetingState.WaitingForTools)
             .On(MeetingTrigger.Discard)
             .To(MeetingState.Discarded);
 

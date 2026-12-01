@@ -93,6 +93,21 @@ export function modelLabel(state: string): { text: string; tone: "busy" | "done"
   }
 }
 
+/** The sidebar's transcription line, beside the summaries one: shown only while the speech tools are missing. */
+export function speechToolsLine(ready: boolean): { role: string; state: string } | null {
+  return ready ? null : { role: "Transcription", state: "speech tools not downloaded" };
+}
+
+/**
+ * How to get the speech tools: in the Mac app, a button opens Settings → AI Models, so this only says what it does; in
+ * a browser (the Mac's own Ollo, opened from the app), where to go in the app.
+ */
+export function speechToolsHelp(app: boolean): string {
+  return app
+    ? "Download them in Settings → AI Models…"
+    : "Download them in the Ollo app: Settings → AI Models → Download…";
+}
+
 /** "just now", "5 min ago", "3 h ago", or the date. */
 export function ago(iso: string | null | undefined, now = Date.now()): string {
   if (!iso) return "never";
@@ -108,6 +123,8 @@ export function stateLabel(state: string): { text: string; tone: "busy" | "done"
   switch (state) {
     case "Announced":
       return { text: "Arriving", tone: "busy" };
+    case "WaitingForTools":
+      return { text: "Waiting for speech tools", tone: "quiet" };
     case "Transcribing":
       return { text: "Transcribing", tone: "busy" };
     case "Transcribed":

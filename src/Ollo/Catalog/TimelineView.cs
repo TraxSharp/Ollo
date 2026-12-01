@@ -13,6 +13,12 @@ public sealed record TimelineView
     /// <summary>The chat, decision and embedding models, and whether the model server lists each.</summary>
     public IReadOnlyList<Summaries.ModelView> Models { get; init; } = [];
 
+    /// <summary>
+    /// The speech tools and models transcription needs are here: always in the image; on a Mac, once the app has
+    /// downloaded them. Without them, a recording waits in WaitingForTools.
+    /// </summary>
+    public bool SpeechToolsReady { get; init; } = true;
+
     /// <summary>The notes vault's sync with its git remote.</summary>
     public required VaultView Vault { get; init; }
 }

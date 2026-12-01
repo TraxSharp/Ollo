@@ -683,6 +683,7 @@ type TimelineView {
   projects: [ProjectView!]!
   model: String!
   models: [ModelView!]!
+  speechToolsReady: Boolean!
   vault: VaultView!
 }
 

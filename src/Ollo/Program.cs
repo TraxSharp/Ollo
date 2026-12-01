@@ -117,6 +117,7 @@ builder.Services.AddTrax(trax =>
 builder.Services.AddScoped<ISnapshotPrincipal, TraxCallerSnapshotPrincipal>();
 builder.Services.AddSingleton<MeetingPaths>();
 builder.Services.AddSingleton<AudioHasher>();
+builder.Services.AddSingleton<SpeechTools>();
 builder.Services.AddSingleton<IToolRunner, ProcessToolRunner>();
 
 builder.Services.AddScoped<MeetingCatalog>();

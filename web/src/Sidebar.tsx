@@ -3,7 +3,7 @@ import { archiveProject, createProject, renameProject, type TimelineResult } fro
 import { dropTarget } from "./drag";
 import { Logo } from "./Logo";
 import { askApp, inApp } from "./key";
-import { hue, problemText, type Meeting, type Project, modelLabel } from "./format";
+import { hue, problemText, type Meeting, type Project, modelLabel, speechToolsHelp, speechToolsLine } from "./format";
 
 export type Filter = { project: "all" | "unfiled" | string; tag: string | null; archived: boolean };
 
@@ -16,6 +16,8 @@ type Props = {
   model: string;
   /** Each model the app uses, and whether the model server lists it. */
   models: TimelineResult["models"];
+  /** Whether the server has the speech tools; without them (a Mac that hasn't downloaded them) recordings wait. */
+  speechToolsReady: boolean;
   meetings: Meeting[];
   projects: Project[];
   filter: Filter;
@@ -26,7 +28,7 @@ type Props = {
   onShortcuts: () => void;
 };
 
-export function Sidebar({ meetings, projects, filter, model, models, toolbar, onFile, onFilter, onChanged, onSignOut, onCorrections, onShortcuts }: Props) {
+export function Sidebar({ meetings, projects, filter, model, models, speechToolsReady, toolbar, onFile, onFilter, onChanged, onSignOut, onCorrections, onShortcuts }: Props) {
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -75,6 +77,7 @@ export function Sidebar({ meetings, projects, filter, model, models, toolbar, on
       ) : (
         <ModelsStatus link={model} models={models} />
       )}
+      <SpeechToolsStatus ready={speechToolsReady} />
 
       <ul className="nav-list">
         <NavItem label="All meetings" n={live.length} on={filter.project === "all"} onClick={() => pick("all")} />
@@ -318,5 +321,28 @@ function ModelsStatus({ link, models }: { link: string; models: TimelineResult["
         );
       })}
     </ul>
+  );
+}
+
+/** The transcription line, beside the models, only while the speech tools are missing, with the way to get them. */
+function SpeechToolsStatus({ ready }: { ready: boolean }) {
+  const line = speechToolsLine(ready);
+  if (!line) return null;
+  const app = inApp();
+  return (
+    <div className="models speech-tools" role="status">
+      <div className="speech-tools-line">
+        <span className="model-dot bad" aria-hidden />
+        <span className="model-role">{line.role}</span>
+        <span className="model-state bad">{line.state}</span>
+      </div>
+      {app ? (
+        <button className="link small" onClick={() => askApp("settings.models")}>
+          {speechToolsHelp(true)}
+        </button>
+      ) : (
+        <p className="muted small">{speechToolsHelp(false)}</p>
+      )}
+    </div>
   );
 }

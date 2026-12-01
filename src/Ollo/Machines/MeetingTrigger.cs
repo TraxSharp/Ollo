@@ -20,4 +20,10 @@ public enum MeetingTrigger
 
     /// <summary>Sync: brought back from a note that has a transcript but no summary yet; it is summarized next.</summary>
     RestoreTranscript,
+
+    /// <summary>Sync or user: Arrived or Retry while the speech tools are missing, so the meeting waits for them.</summary>
+    WaitForTools,
+
+    /// <summary>Health: the speech tools are here now; transcribe a meeting that waited for them.</summary>
+    ToolsReady,
 }

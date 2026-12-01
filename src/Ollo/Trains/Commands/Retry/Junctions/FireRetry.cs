@@ -5,12 +5,13 @@ using Trax.StateMachine.Persistence;
 
 namespace Ollo.Trains.Commands.Retry.Junctions;
 
-public class FireRetry(IMachineInstances instances) : EffectJunction<RetryMeetingInput, MeetingAnswer>
+/// <summary>Transcribes the meeting again; without the speech tools, it waits for them instead of failing again.</summary>
+public class FireRetry(IMachineInstances instances, SpeechTools tools) : EffectJunction<RetryMeetingInput, MeetingAnswer>
 {
     public override async Task<MeetingAnswer> Run(RetryMeetingInput input) =>
         MeetingPaths.IsSha256(input.Sha256)
             ? await Advance
-                .Meeting(instances, input.Sha256, MeetingTrigger.Retry, input: null, CancellationToken)
+                .Meeting(instances, input.Sha256, tools.Ready ? MeetingTrigger.Retry : MeetingTrigger.WaitForTools, input: null, CancellationToken)
                 .ConfigureAwait(false)
             : MeetingAnswer.Refused("BAD_HASH");
 }

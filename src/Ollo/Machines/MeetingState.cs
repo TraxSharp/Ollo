@@ -35,4 +35,10 @@ public enum MeetingState
 
     /// <summary>Brought back from a note without a summary: then Transcribed, and the health train summarizes it.</summary>
     RestoringTranscript,
+
+    /// <summary>
+    /// The audio is here, but the speech tools are not (on a Mac, before they are downloaded): the health train starts
+    /// the transcription once they are.
+    /// </summary>
+    WaitingForTools,
 }

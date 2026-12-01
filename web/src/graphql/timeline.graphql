@@ -28,6 +28,7 @@ query Timeline {
           }
         }
         model
+        speechToolsReady
         models {
           role
           name

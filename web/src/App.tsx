@@ -277,6 +277,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
         filter={filter}
         model={data?.model ?? "Unknown"}
         models={data?.models ?? []}
+        speechToolsReady={data?.speechToolsReady ?? true}
         toolbar={
           <>
             <RecordButton recorder={recorder} />

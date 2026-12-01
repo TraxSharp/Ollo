@@ -20,6 +20,7 @@ import { PanelResizer } from "./PanelResizer";
 import { useMeetingAudio } from "./audio";
 import { FixWordForm, useCorrectionsVersion } from "./Corrections";
 import { keyHint } from "./shortcuts";
+import { askApp, inApp } from "./key";
 import { actionsMarkdown, copyText, summaryMarkdown } from "./copy";
 import {
   clock,
@@ -29,6 +30,7 @@ import {
   hue,
   problemText,
   speakerName,
+  speechToolsHelp,
   stateLabel,
   title,
   toLocalInput,
@@ -539,7 +541,9 @@ function Transcript({
         />
       )}
       {!ready &&
-        (meeting.state === "Transcribing" || meeting.state === "Announced" ? (
+        (meeting.state === "WaitingForTools" ? (
+          <WaitingForTools />
+        ) : meeting.state === "Transcribing" || meeting.state === "Announced" ? (
           <WorkingLine>Transcribing… a 30-minute meeting takes about 3–4 minutes. Recorded {when(meeting).toLocaleString()}.</WorkingLine>
         ) : (
           <p className="muted">No transcript. Retry the transcription above.</p>
@@ -943,5 +947,21 @@ function List({ title, items }: { title: string; items: readonly string[] }) {
         ))}
       </ul>
     </>
+  );
+}
+
+/** A recording made before the speech tools were downloaded: it is transcribed on its own once they are. */
+function WaitingForTools() {
+  return (
+    <p className="muted">
+      Waiting for the speech tools: transcription starts on its own once they're downloaded.{" "}
+      {inApp() ? (
+        <button className="link" onClick={() => askApp("settings.models")}>
+          {speechToolsHelp(true)}
+        </button>
+      ) : (
+        speechToolsHelp(false)
+      )}
+    </p>
   );
 }
