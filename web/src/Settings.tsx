@@ -1,11 +1,14 @@
+import { WorkingLine } from "./Working";
 import { useEffect, useState } from "react";
 import { settings as readSettings, type SettingsResult } from "./trax/index.g";
 import { notifyOn, notifySupported, setNotify } from "./notify";
 import { Cheatsheet } from "./Cheatsheet";
 import { CorrectionsEditor } from "./Corrections";
-import { askApp, inApp } from "./key";
 
-/** Every setting the app runs with (read-only: they live in its environment), and this browser's own preferences. */
+/**
+ * Settings in a browser: this browser's preferences, the word corrections, and every setting Ollo runs with (read-only).
+ * The Mac app doesn't show this page: its own Settings window (⌘,) is the one place for settings there.
+ */
 export function SettingsView({ onSetup }: { onSetup: () => void }) {
   const [data, setData] = useState<SettingsResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +25,7 @@ export function SettingsView({ onSetup }: { onSetup: () => void }) {
   return (
     <div className="settings">
       <section>
-        <h2>{inApp() ? "This window" : "This browser"}</h2>
+        <h2>This browser</h2>
         <label className="toggle">
           <input
             type="checkbox"
@@ -47,22 +50,6 @@ export function SettingsView({ onSetup }: { onSetup: () => void }) {
         <CorrectionsEditor />
       </section>
 
-      {inApp() && (
-        <section>
-          <h2>Ollo on this Mac</h2>
-          <p className="muted small">
-            Where Ollo runs, its AI models, global shortcuts, and the space it uses on disk (with Delete and Uninstall) are
-            in the app's own settings.
-          </p>
-          <p className="setup-actions">
-            <button className="primary" onClick={() => askApp("settings.models")}>
-              AI models…
-            </button>
-            <button onClick={() => askApp("settings.general")}>General…</button>
-            <button onClick={() => askApp("settings.storage")}>Storage…</button>
-          </p>
-        </section>
-      )}
 
       <section>
         <details className="advanced">
@@ -74,21 +61,15 @@ export function SettingsView({ onSetup }: { onSetup: () => void }) {
             </label>
           </div>
           <p className="muted small">
-            {inApp() ? (
-              <>Read-only here. Change the ones that matter in the app's settings (⌘,).</>
-            ) : (
-              <>
-                Read-only here: they're set where Ollo runs. In the Docker setup, edit <code>.env</code> beside{" "}
-                <code>compose.yaml</code> and run <code>ops/docker/local.sh</code> again; with a server, edit{" "}
-                <code>server.env</code> and deploy. Keys are only shown as set or not.
-              </>
-            )}{" "}
+            Read-only here: they're set where Ollo runs. In the Docker setup, edit <code>.env</code> beside{" "}
+            <code>compose.yaml</code> and run <code>ops/docker/local.sh</code> again; with a server, edit <code>server.env</code>{" "}
+            and deploy. Keys are only shown as set or not.{" "}
             <a href="/trax/dashboard" target="_blank" rel="noreferrer">
               Trax console
             </a>
           </p>
           {error && <p className="problem">{error}</p>}
-          {!data && !error && <p className="muted">Loading…</p>}
+          {!data && !error && <WorkingLine>Loading…</WorkingLine>}
           <table className="settings-table">
             <tbody>
               {shown.map((s) => (

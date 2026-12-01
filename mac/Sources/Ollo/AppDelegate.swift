@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.sync.stop()
             await self?.server.stop()
         }
+        settings.onOpen = { [weak self] in self?.main.open($0) }
         main.onPageAction = { [weak self] in self?.pageAction($0) }
         main.onStatusAction = { [weak self] in self?.statusAction($0) }
 
@@ -77,24 +78,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     return main.showStatus("No server is set.", detail: "Choose your Ollo server in Settings.", problem: true,
                                            buttons: [.init(id: "settings", title: "Settings…", primary: true)])
                 }
-                main.showStatus("Opening Ollo…")
+                let steps = ["Your key, from 1Password", "Opening \(url.host ?? "your server")"]
+                let wait: [MainWindow.StatusButton] = [.init(id: "settings", title: "Settings…", later: true)]
+                main.showStatus("Opening Ollo…", steps: MainWindow.steps(steps, at: 0, note: Self.approveNote), buttons: wait)
                 let key = try MainWindow.checkKey(try await OnePassword.read(Config.userKeyRef), ref: Config.userKeyRef)
+                main.showStatus("Opening Ollo…", steps: MainWindow.steps(steps, at: 1), buttons: wait)
                 main.load(server: url, userKey: key)
             case .local:
+                // Each step shows in the window as it happens, so a slow one (1Password waiting for approval, the
+                // server's first start) says what it is waiting for.
+                let steps = ["Speech tools", "Your key, from 1Password", "Your AI app", "The sync key, from 1Password",
+                             "Ollo's server", "Opening Ollo"]
+                let wait: [MainWindow.StatusButton] = [.init(id: "logs", title: "Show the Log", later: true),
+                                                       .init(id: "settings", title: "Settings…", later: true)]
+                func step(_ at: Int, _ note: String = "") {
+                    main.showStatus("Starting Ollo…", steps: MainWindow.steps(steps, at: at, note: note), buttons: wait)
+                }
                 if !SpeechTools.ready() {
                     try await SpeechTools.install { [main] text, fraction in
                         main.showStatus("Setting up Ollo on this Mac", detail: "Downloading the speech tools and models, once (about 700 MB). You can close this window: Ollo keeps going in the menu bar.\n\n" + text, progress: fraction)
                     }
                 }
+                step(1, Self.approveNote)
                 let user = try MainWindow.checkKey(try await OnePassword.read(Config.userKeyRef), ref: Config.userKeyRef)
                 if restart || !server.isRunning {
-                    main.showStatus("Starting Ollo…")
+                    step(2, "Looking for LM Studio or Ollama.")
                     await AIModels.findIfUnset()
                     server.summaryPartChars = await summaryPartChars()
+                    step(3, Self.approveNote)
                     let syncKey = try MainWindow.checkKey(try await OnePassword.read(Config.syncKeyRef), ref: Config.syncKeyRef)
+                    step(4, "The first start after an update takes a little longer.")
                     await server.stop()
                     try await server.start(userKey: user, syncKey: syncKey)
                 }
+                step(5)
                 main.load(server: server.url, userKey: user)
                 if syncAllowed() { sync.start() }
             }
@@ -103,6 +120,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showProblem(error)
         }
     }
+
+    static let approveNote = "If 1Password asks, allow Ollo. It waits until you do."
 
     /// What went wrong, in words, with the buttons that fix it.
     private func showProblem(_ error: Error) {
@@ -263,6 +282,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func menuMute() { perform(.mute) }
     @objc private func menuSync() { perform(.sync) }
     @objc private func menuSettings() { settings.show() }
+    @objc private func menuSetup() { main.open(.setup) }
+    @objc private func menuCorrections() { main.open(.corrections) }
     @objc private func reload() { main.reload() }
 
     @objc private func openInBrowser() {
@@ -401,6 +422,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
             item("Zoom", #selector(NSWindow.performZoom(_:)), ""),
             item("Close", #selector(NSWindow.performClose(_:)), "w"),
+        ])
+        submenu("Help", [
+            item("Setup Checklist", #selector(menuSetup), "", target: self),
+            item("Word Corrections", #selector(menuCorrections), "", target: self),
         ])
         return bar
     }

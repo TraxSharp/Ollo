@@ -38,7 +38,8 @@ export function keyHint(id: ShortcutId): string {
  */
 export const APP_COMMAND = "ollo:command";
 export const SYNC_EVENT = "ollo:sync";
-export type AppCommand = "record" | "mute" | "note" | "search" | "ask" | "sync";
+/** The app's Settings window also opens two places in the page: the setup checklist and the word corrections. */
+export type AppCommand = "record" | "mute" | "note" | "search" | "ask" | "sync" | "setup" | "corrections";
 
 export type ShortcutActions = {
   search: () => void;
@@ -50,6 +51,8 @@ export type ShortcutActions = {
   escape: () => void;
   view: (n: number) => void;
   help: () => void;
+  setup: () => void;
+  corrections: () => void;
 };
 
 function typing(target: EventTarget | null): boolean {
@@ -96,6 +99,8 @@ export function useShortcuts(actions: ShortcutActions): void {
         search: a.search,
         ask: a.ask,
         sync: () => window.dispatchEvent(new Event(SYNC_EVENT)),
+        setup: a.setup,
+        corrections: a.corrections,
       };
       const id = (e as CustomEvent<unknown>).detail;
       if (typeof id === "string" && id in run) run[id as AppCommand]();

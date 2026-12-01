@@ -1,3 +1,4 @@
+import { Working, WorkingLine } from "./Working";
 import { Fragment, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   archiveMeeting,
@@ -140,7 +141,10 @@ export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, 
     <aside className="panel" aria-label={title(meeting)}>
       <PanelResizer onResize={onResize} />
       <div className="panel-head">
-        <span className={`chip ${state.tone}`}>{state.text}</span>
+        <span className={`chip ${state.tone}`}>
+                    {state.tone === "busy" && <Working size={11} />}
+                    {state.text}
+                  </span>
         <span className="muted small">
           {[duration(meeting.audioSeconds), meeting.speakers ? `${meeting.speakers} speakers` : null, meeting.fileName]
             .filter(Boolean)
@@ -392,7 +396,11 @@ function Player({ meeting, player, onTime }: { meeting: Meeting; player: RefObje
     );
   return (
     <div className="player">
-      {audio.state === "loading" && <span className="muted small">Loading the recording…</span>}
+      {audio.state === "loading" && (
+        <span className="muted small working-line">
+          <Working size={14} /> Loading the recording…
+        </span>
+      )}
       {audio.state === "none" && <span className="muted small">No recording was kept for this meeting.</span>}
       {audio.state === "error" && <span className="problem small">Couldn't load the recording ({audio.error}).</span>}
       {audio.url && <audio ref={player} src={audio.url} controls preload="auto" onTimeUpdate={(e) => onTime(e.currentTarget.currentTime)} />}
@@ -526,13 +534,12 @@ function Transcript({
           }}
         />
       )}
-      {!ready && (
-        <p className="muted">
-          {meeting.state === "Transcribing" || meeting.state === "Announced"
-            ? `Transcribing… a 30-minute meeting takes about 3–4 minutes. Recorded ${when(meeting).toLocaleString()}.`
-            : "No transcript. Retry the transcription above."}
-        </p>
-      )}
+      {!ready &&
+        (meeting.state === "Transcribing" || meeting.state === "Announced" ? (
+          <WorkingLine>Transcribing… a 30-minute meeting takes about 3–4 minutes. Recorded {when(meeting).toLocaleString()}.</WorkingLine>
+        ) : (
+          <p className="muted">No transcript. Retry the transcription above.</p>
+        ))}
       {error && <p className="problem">{error}</p>}
       {ready && data && paragraphs.length === 0 && <p className="muted">No speech was found in this recording.</p>}
       {markProblem && <p className="problem">{markProblem}</p>}
@@ -737,7 +744,7 @@ function Summary({
           </span>
         )}
       </div>
-      {meeting.state === "Summarizing" && <p className="muted">Summarizing with the local model… usually under a minute.</p>}
+      {meeting.state === "Summarizing" && <WorkingLine>Summarizing with the local model… usually under a minute.</WorkingLine>}
       {meeting.state === "Transcribed" && (
         <p className="muted">Waiting for the model. It starts on its own once the model server answers.</p>
       )}

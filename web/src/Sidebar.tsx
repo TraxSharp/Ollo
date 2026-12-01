@@ -22,11 +22,11 @@ type Props = {
   onFilter: (f: Filter) => void;
   onChanged: () => Promise<void>;
   onSignOut: () => void;
-  onSettings: () => void;
+  onCorrections: () => void;
   onShortcuts: () => void;
 };
 
-export function Sidebar({ meetings, projects, filter, model, models, toolbar, onFile, onFilter, onChanged, onSignOut, onSettings, onShortcuts }: Props) {
+export function Sidebar({ meetings, projects, filter, model, models, toolbar, onFile, onFilter, onChanged, onSignOut, onCorrections, onShortcuts }: Props) {
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -184,9 +184,11 @@ export function Sidebar({ meetings, projects, filter, model, models, toolbar, on
           <input type="checkbox" checked={filter.archived} onChange={(e) => onFilter({ ...filter, archived: e.target.checked })} />
           Show archived meetings
         </label>
-        <button className="link foot-button" onClick={onSettings}>
-          Settings
-        </button>
+        {inApp() && (
+          <button className="link foot-button" onClick={onCorrections}>
+            Word corrections
+          </button>
+        )}
         <button className="link foot-button" onClick={onShortcuts}>
           Keyboard cheatsheet <kbd>?</kbd>
         </button>

@@ -4,7 +4,7 @@ import { Markdown } from "./markdown";
 import { draggable } from "./drag";
 import { clock, hue, problemText, speakerName, title, when, type Meeting, type Project } from "./format";
 
-export type View = "timeline" | "notes" | "actions" | "tags" | "decisions" | "ask" | "settings";
+export type View = "timeline" | "notes" | "actions" | "tags" | "decisions" | "ask" | "settings" | "corrections";
 
 export const VIEWS: [View, string][] = [
   ["timeline", "Timeline"],

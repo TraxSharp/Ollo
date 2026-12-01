@@ -11,6 +11,8 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     private(set) var window: NSWindow!
     private var web: WKWebView!
     private var statusShown = false
+    /// The status page's latest state, run again once the page has loaded: one sent while it was loading is lost.
+    private var statusCall = ""
     /// View → Reload: the app reads the key again and calls load(server:userKey:).
     var onReload: (() -> Void)?
     /// The page reports whether it is recording (and muted), for the menu bar item.
@@ -76,9 +78,17 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     func reload() { onReload?() }
 
     /// Runs one of the app's commands in the page (as its key or button would). Nothing happens if no page is shown.
-    func send(_ command: Command) {
+    func send(_ command: Command) { dispatch(command.rawValue) }
+
+    /// Opens a place in the page that Settings points to (the setup checklist, the word corrections).
+    func open(_ place: PagePlace) {
+        show()
+        dispatch(place.rawValue)
+    }
+
+    private func dispatch(_ detail: String) {
         guard server != nil, !statusShown else { return }
-        web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('ollo:command', { detail: '\(command.rawValue)' }))")
+        web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('ollo:command', { detail: '\(detail)' }))")
     }
 
     /// A button on the page asked the app for something (open a Settings tab, a place on the Mac): one of
@@ -129,20 +139,39 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     }
 
     /// A button on a status page: its id comes back through onStatusAction.
+    /// `later`: shown only once the page has said the same thing for a while (Show the Log, Settings… while starting).
     struct StatusButton {
         let id: String
         let title: String
         var primary = false
+        var later = false
     }
 
-    /// A page of the app's own: what it is doing (with a progress bar when `progress` is set), or what went wrong,
-    /// with buttons for what to do about it.
+    /// One step of starting up, in the list under the title: done, happening now (with a note: "approve Ollo in
+    /// 1Password"), or still to come.
+    struct StatusStep: Encodable {
+        enum State: String, Encodable { case done, now, todo }
+        let title: String
+        let state: State
+        var note = ""
+    }
+
+    /// The steps of starting up, with the one at `at` happening now (and its note) and those before it done.
+    static func steps(_ titles: [String], at: Int, note: String = "") -> [StatusStep] {
+        titles.enumerated().map { i, t in
+            StatusStep(title: t, state: i < at ? .done : i == at ? .now : .todo, note: i == at ? note : "")
+        }
+    }
+
+    /// A page of the app's own: what it is doing (its steps, or the logo filling up when `progress` is set), or what
+    /// went wrong, with buttons for what to do about it.
     func showStatus(_ title: String, detail: String = "", progress: Double? = nil, problem: Bool = false,
-                    buttons: [StatusButton] = [], log: String? = nil) {
+                    steps: [StatusStep] = [], buttons: [StatusButton] = [], log: String? = nil) {
         server = nil
         func json<T: Encodable>(_ v: T) -> String { String(data: try! JSONEncoder().encode(v), encoding: .utf8)! }
-        let buttonList = buttons.map { ["id": $0.id, "title": $0.title, "primary": $0.primary ? "1" : ""] }
-        let call = "update(\(json(title)), \(json(detail)), \(progress.map { String($0) } ?? "null"), \(problem), \(json(buttonList)), \(json(log ?? "")))"
+        let buttonList = buttons.map { ["id": $0.id, "title": $0.title, "primary": $0.primary ? "1" : "", "later": $0.later ? "1" : ""] }
+        let call = "update(\(json(title)), \(json(detail)), \(progress.map { String($0) } ?? "null"), \(problem), \(json(buttonList)), \(json(log ?? "")), \(json(steps)))"
+        statusCall = call
         if statusShown {
             web.evaluateJavaScript(call)
             return
@@ -150,32 +179,103 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         statusShown = true
         let html = """
         <!doctype html><meta charset="utf-8"><style>
-        :root { color-scheme: light dark; --accent: #2347c8; } @media (prefers-color-scheme: dark) { :root { --accent: #8fa8ff; } }
+        :root { color-scheme: light dark; --accent: #2347c8; --on-accent: #fff; } @media (prefers-color-scheme: dark) { :root { --accent: #8fa8ff; --on-accent: #0b1a4a; } }
         body { font: 14px -apple-system; margin: 0; display: grid; place-items: center; height: 100vh; }
-        main { width: min(560px, 90vw); padding: 24px; } h1 { font-size: 18px; font-weight: 600; }
-        #d { white-space: pre-wrap; line-height: 1.5; } progress { width: 100%; }
-        #b { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+        main { width: min(560px, 90vw); padding: 24px; text-align: center; } h1 { font-size: 18px; font-weight: 600; }
+        details, pre { text-align: left; }
+        #d { white-space: pre-wrap; line-height: 1.5; }
+        #logo { width: 96px; height: 96px; display: block; margin: 0 auto 6px; }
+        #logo .faint { opacity: .28; }
+        #logo .eq { transform-box: fill-box; transform-origin: center; animation: eq 1.1s ease-in-out infinite; }
+        #logo .write { transform-box: fill-box; transform-origin: left center; animation: write 2.4s ease-in-out infinite; }
+        #logo.still .eq, #logo.still .write { animation: none; }
+        @keyframes eq { 0%, 100% { transform: scaleY(.42); } 50% { transform: scaleY(1); } }
+        @keyframes write { 0% { transform: scaleX(.32); } 45%, 70% { transform: scaleX(1); } 100% { transform: scaleX(.32); } }
+        @media (prefers-reduced-motion: reduce) { #logo .eq, #logo .write { animation: none; } }
+        #s { list-style: none; padding: 0; margin: 16px auto 0; display: inline-flex; flex-direction: column; gap: 7px; text-align: left; }
+        #s li { display: grid; grid-template-columns: 20px auto; column-gap: 6px; align-items: baseline; }
+        #s .i { text-align: center; font-size: 12px; } #s .todo { opacity: .45; } #s .done .i { color: var(--accent); }
+        #s .now { font-weight: 600; } #s .now .i { color: var(--accent); animation: dot 1.2s ease-in-out infinite; }
+        #s .n { grid-column: 2; font-weight: 400; font-size: 12.5px; opacity: .7; }
+        @keyframes dot { 50% { opacity: .3; } } @media (prefers-reduced-motion: reduce) { #s .now .i { animation: none; } }
+        #slow { font-size: 12.5px; opacity: .65; margin-top: 18px; }
+        #pct { font-size: 13px; opacity: .6; font-variant-numeric: tabular-nums; margin-top: 8px; }
+        #b { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 18px; }
         button { font: inherit; padding: 6px 14px; border-radius: 7px; border: 1px solid #8884; background: transparent; color: inherit; cursor: pointer; }
-        button.primary { background: var(--accent); border-color: var(--accent); color: white; font-weight: 600; }
+        button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
         details { margin-top: 18px; opacity: .8; } summary { cursor: pointer; font-size: 12px; }
         pre { white-space: pre-wrap; font: 11px ui-monospace, monospace; max-height: 35vh; overflow: auto; }
-        </style><main id="m"><h1 id="t"></h1><progress id="p" max="1"></progress><div id="d"></div><div id="b"></div>
+        </style><main id="m"><svg id="logo" viewBox="0 0 100 100" aria-hidden="true">
+        <rect width="100" height="100" rx="22" fill="#2347c8"/><g transform="translate(14 14) scale(0.72)" fill="#fff">
+        <rect class="eq" style="animation-delay:-.5s" x="6" y="33" width="11" height="34" rx="5.5"/>
+        <rect class="eq" style="animation-delay:-.2s" x="23" y="18" width="11" height="64" rx="5.5"/>
+        <rect class="eq" style="animation-delay:-.8s" x="40" y="27" width="11" height="46" rx="5.5"/>
+        <rect class="faint" x="60" y="34" width="34" height="11" rx="5.5"/><rect class="faint" x="60" y="55" width="24" height="11" rx="5.5"/>
+        <rect id="n1" class="write" x="60" y="34" width="34" height="11" rx="5.5"/>
+        <rect id="n2" class="write" style="animation-delay:.3s" x="60" y="55" width="24" height="11" rx="5.5"/>
+        </g></svg><h1 id="t"></h1><div id="d"></div><div id="pct"></div><ol id="s"></ol><div id="slow" hidden>Taking longer than usual?</div><div id="b"></div>
         <details id="l"><summary>Details for troubleshooting</summary><pre id="lt"></pre></details></main>
         <script>
-        function update(title, detail, progress, problem, buttons, log) {
+        // Ollo's mark, moving (the page's Working.tsx draws the same): the sound bars bounce while the note lines
+        // write and erase. With a number, the note lines fill up instead (the first, then the second); on a problem
+        // it stands still.
+        function showProgress(progress, problem) {
+          const logo = document.getElementById("logo"), n1 = document.getElementById("n1"), n2 = document.getElementById("n2");
+          logo.setAttribute("class", problem ? "still" : "");
+          const counting = progress !== null && !problem;
+          for (const n of [n1, n2]) n.setAttribute("class", counting ? "" : "write");
+          const p = counting ? Math.max(0, Math.min(1, progress)) : 1;
+          n1.setAttribute("width", 34 * Math.min(1, p * 2));
+          n2.setAttribute("width", 24 * Math.max(0, Math.min(1, p * 2 - 1)));
+          document.getElementById("pct").textContent = counting ? Math.round(p * 100) + "%" : "";
+        }
+
+        let shownTitle = null, since = 0, laterTimer = 0;
+        function update(title, detail, progress, problem, buttons, log, steps) {
+          // Buttons marked `later` wait until the page has said the same thing for 12 seconds.
+          if (title !== shownTitle) { shownTitle = title; since = Date.now(); }
+          clearTimeout(laterTimer);
           document.getElementById("t").textContent = title;
-          document.getElementById("d").textContent = detail;
-          const p = document.getElementById("p");
-          p.style.display = progress === null ? "none" : "block";
-          if (progress !== null) p.value = progress;
+          const d = document.getElementById("d");
+          d.textContent = detail;
+          // A sentence or two is centered under the title; steps or a list read better from the left.
+          d.style.textAlign = detail.includes("\\n") ? "left" : "center";
+          showProgress(progress, problem);
+          const list = document.getElementById("s");
+          list.style.display = steps.length ? "" : "none";
+          list.replaceChildren(...steps.map((x) => {
+            const li = document.createElement("li");
+            li.className = x.state;
+            const i = document.createElement("span");
+            i.className = "i";
+            i.textContent = x.state === "done" ? "✓" : x.state === "now" ? "●" : "○";
+            const t = document.createElement("span");
+            t.textContent = x.title;
+            li.append(i, t);
+            if (x.note) {
+              const n = document.createElement("span");
+              n.className = "n";
+              n.textContent = x.note;
+              li.append(n);
+            }
+            return li;
+          }));
           const b = document.getElementById("b");
+          const slow = document.getElementById("slow");
+          const later = [];
           b.replaceChildren(...buttons.map((x) => {
             const e = document.createElement("button");
             e.textContent = x.title;
             if (x.primary) e.className = "primary";
             e.onclick = () => window.webkit.messageHandlers.ollo.postMessage({ statusAction: x.id });
+            if (x.later) { e.hidden = true; later.push(e); }
             return e;
           }));
+          slow.hidden = true;
+          if (later.length) {
+            laterTimer = setTimeout(() => { later.forEach((e) => (e.hidden = false)); slow.hidden = false; },
+                                    Math.max(0, 12000 - (Date.now() - since)));
+          }
           document.getElementById("l").style.display = log ? "block" : "none";
           document.getElementById("lt").textContent = log;
         }
@@ -229,6 +329,10 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
                    problem: true,
                    buttons: [StatusButton(id: "retry", title: "Try Again", primary: true), StatusButton(id: "settings", title: "Settings…")],
                    log: error.localizedDescription)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if statusShown { webView.evaluateJavaScript(statusCall) }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if server != nil { reload() } }
@@ -319,4 +423,9 @@ enum PageAction: String {
     case audioMidi = "audio.midi"
     case notesReveal = "notes.reveal"
     case notesObsidian = "notes.obsidian"
+}
+
+/// Places in the page the app's Settings and Help menu open (the page's own `ollo:command` names).
+enum PagePlace: String {
+    case setup, corrections
 }

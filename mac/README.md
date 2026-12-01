@@ -81,9 +81,17 @@ Settings (⌘,) has four tabs:
   settings (and the meetings, if you tick the box), turns the server's sync job back on if Ollo turned it off, and
   moves the app to the Trash. Your notes folder, your 1Password keys and LM Studio's models stay.
 
-The page's own buttons (the setup checklist, the summaries banner, Settings in the page) open these tabs, System
-Settings' microphone page, Audio MIDI Setup, or the notes folder in Finder or Obsidian: the page can ask the app for
-those and nothing else (`PageAction`).
+This window is the only Settings in the app: the page's own Settings view (a browser's) isn't shown, and its Settings
+link opens this window. The two things from it that are about meetings rather than settings open in the main window:
+*Word Corrections…* and *Show the Setup Checklist* (in General, and in the Help menu).
+
+The page's own buttons (the setup checklist, the summaries banner, Settings) open these tabs, System Settings'
+microphone page, Audio MIDI Setup, or the notes folder in Finder or Obsidian: the page can ask the app for those and
+nothing else (`PageAction`).
+
+While it starts, the window lists the steps (speech tools, the keys from 1Password, the AI app, the server) with
+the one it's on, and says when 1Password is waiting for approval. A step that takes more than 12 seconds adds *Show
+the Log* and *Settings…*.
 
 When something stops Ollo from starting, its window says what, with the button for it: *Try Again*, *Create the
 Keys in 1Password* (on this Mac, where any random keys do: `op item create` makes them, and the app reads them with

@@ -1,3 +1,4 @@
+import { Working } from "./Working";
 import { APP_COMMAND } from "./shortcuts";
 import { draggable } from "./drag";
 import { Fragment } from "react";
@@ -85,7 +86,10 @@ export function Timeline({ meetings, projects, selected, onSelect, unsynced, has
               >
                 <span className="card-top">
                   <span className={`card-title${m.title ? "" : " untitled"}`}>{title(m)}</span>
-                  {state.tone !== "done" && <span className={`chip ${state.tone}`}>{state.text}</span>}
+                  {state.tone !== "done" && <span className={`chip ${state.tone}`}>
+                    {state.tone === "busy" && <Working size={11} />}
+                    {state.text}
+                  </span>}
                   {unsynced?.has(m.sha256) && (
                     <span className="unsynced" title="This meeting's note has changes not yet synced with GitHub">
                       not synced

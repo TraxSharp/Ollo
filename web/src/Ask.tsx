@@ -1,3 +1,4 @@
+import { WorkingLine } from "./Working";
 import { SummariesOffNote } from "./Setup";
 import { useState } from "react";
 import { ask, TraxOperationError, type AskResult } from "./trax/index.g";
@@ -82,7 +83,7 @@ export function AskView({
       {history.map((h, i) => (
         <article key={history.length - i} className="ask-answer">
           <h3>{h.question}</h3>
-          {!h.result && !h.error && <p className="muted">Reading your meetings…</p>}
+          {!h.result && !h.error && <WorkingLine>Reading your meetings…</WorkingLine>}
           {h.error && <p className="problem">{h.error}</p>}
           {h.result?.problem && <p className="problem">{problemText(h.result.problem)}</p>}
           {h.result?.answer && <Markdown text={h.result.answer} />}

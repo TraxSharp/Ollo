@@ -1,3 +1,4 @@
+import { Working } from "./Working";
 import { Calendar, CalendarModePicker, readCalendarMode, saveCalendarMode, type CalendarMode } from "./Calendar";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from "react";
 import { editMeeting, notes as readNotes, settings as readSettings, timeline, TraxOperationError, type NotesResult, type TimelineResult } from "./trax/index.g";
@@ -17,7 +18,8 @@ import { Cheatsheet } from "./Cheatsheet";
 import { SetupChecklist, SummariesOffBanner, setupDismissed, showSetupAgain } from "./Setup";
 import { keyHint, useShortcuts } from "./shortcuts";
 import { notifyChanges, notifyOn } from "./notify";
-import { inApp, tellApp } from "./key";
+import { askApp, inApp, tellApp } from "./key";
+import { CorrectionsView } from "./Corrections";
 
 const REFRESH_MS = 4000;
 const AUTH_CODES = new Set(["TRAX_AUTHORIZATION", "AUTH_NOT_AUTHENTICATED", "AUTH_NOT_AUTHORIZED", "UNAUTHENTICATED", "FORBIDDEN"]);
@@ -31,7 +33,8 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
   const [view, setView] = useState<View>(() => {
     try {
       const v = window.localStorage.getItem("ollo.view") as View | null;
-      return v && (VIEWS.some(([k]) => k === v) || v === "settings") ? v : "timeline";
+      // In the Mac app, Settings is the app's own window, not a page here.
+      return v && (VIEWS.some(([k]) => k === v) || v === "corrections" || (v === "settings" && !inApp())) ? v : "timeline";
     } catch {
       return "timeline";
     }
@@ -185,6 +188,10 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
 
   // The list j and k move through: what the current view shows, newest first.
   const order = view === "timeline" && !searching ? shown : filtered;
+  /** Settings and the word corrections aren't about the meetings shown: no meeting count above them. */
+  const ownPage = (view === "settings" || view === "corrections") && !searching;
+  /** The word corrections are reached from the sidebar or the Mac app, not a tab: no tabs, and a way back. */
+  const aside = view === "corrections" && !searching;
   const step = (by: 1 | -1) => {
     if (order.length === 0) return;
     const at = order.findIndex((m) => m.sha256 === selected);
@@ -205,12 +212,21 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
       if (helpOpen) setHelpOpen(false);
       else if (selected) select(null);
       else if (search) setSearch("");
+      else if (aside) pickView("timeline");
     },
     view: (n) => {
       const v = VIEWS[n - 1];
       if (v) (setSearch(""), pickView(v[0]));
     },
     help: () => setHelpOpen((o) => !o),
+    setup: () => {
+      showSetupAgain();
+      setSetupOpen(true);
+      setSearch("");
+      select(null);
+      pickView("timeline");
+    },
+    corrections: () => (setSearch(""), pickView("corrections")),
   });
 
   // An audio or video file dropped anywhere on the page is imported (meetings dragged onto projects are not files).
@@ -258,16 +274,24 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
         onFilter={setFilter}
         onChanged={refresh}
         onSignOut={() => onSignOut()}
-        onSettings={() => (setSearch(""), pickView("settings"))}
+        onCorrections={() => (setSearch(""), pickView("corrections"))}
         onShortcuts={() => setHelpOpen(true)}
       />
       <SidebarResizer width={sidebarWidth} onResize={setSidebarWidth} />
       <main className="main">
         <header className="main-head">
           <div>
-            <h1>{view === "settings" && !searching ? "Settings" : heading(filter, projects)}</h1>
+            <h1>{ownPage ? (view === "settings" ? "Settings" : "Word corrections") : heading(filter, projects)}</h1>
             <p className="muted">
-              {(view === "timeline" ? shown : filtered).length === 1 ? "1 meeting" : `${(view === "timeline" ? shown : filtered).length} meetings`}
+              {aside ? (
+                <button className="link" onClick={() => pickView("timeline")}>
+                  ← Back to the meetings
+                </button>
+              ) : ownPage ? null : (view === "timeline" ? shown : filtered).length === 1 ? (
+                "1 meeting"
+              ) : (
+                `${(view === "timeline" ? shown : filtered).length} meetings`
+              )}
               {offline && (
                 <span className="offline" title={offline}>
                   {" "}
@@ -299,6 +323,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
             </button>
           </div>
         </header>
+        {!aside && (
         <nav className="tabs" aria-label="Views">
           {VIEWS.map(([key, label]) => (
             <button
@@ -310,8 +335,16 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
               {label}
             </button>
           ))}
+          <button
+            className={`tab${view === "settings" && !searching ? " on" : ""}`}
+            title={inApp() ? "Ollo's settings, in their own window (⌘,)" : undefined}
+            onClick={() => (inApp() ? askApp("settings.general") : (setSearch(""), pickView("settings")))}
+          >
+            {inApp() ? "Settings…" : "Settings"}
+          </button>
           {searching && <span className="tab on">Search</span>}
         </nav>
+        )}
         {toast && (
           <div className="toast" role="status">
             {toast}
@@ -320,7 +353,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
         {setupOpen && data && !searching && view === "timeline" && (
           <SetupChecklist data={data} onClose={() => setSetupOpen(false)} onRefresh={refresh} />
         )}
-        {!(setupOpen && view === "timeline") && data?.model === "Unavailable" && !searching && view !== "settings" && (
+        {!(setupOpen && view === "timeline") && data?.model === "Unavailable" && !aside && (
           <SummariesOffBanner
             onOpen={() => {
               showSetupAgain();
@@ -341,7 +374,10 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
           />
         )}
         {data === null ? (
-          <p className="empty">{offline ? "Waiting for Ollo to answer…" : "Loading…"}</p>
+          <div className="loading-screen muted">
+            <Working size={56} tile />
+            <span>{offline ? "Waiting for Ollo to answer…" : "Loading your meetings…"}</span>
+          </div>
         ) : searching ? (
           <SearchView text={search.trim()} meetings={filtered} onSelect={select} onOpenAt={(sha, at) => select(sha, at)} />
         ) : view === "notes" ? (
@@ -370,6 +406,8 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
               pickView("timeline");
             }}
           />
+        ) : view === "corrections" ? (
+          <CorrectionsView />
         ) : view === "decisions" ? (
           <DecisionsView meetings={filtered} notes={notes} projects={projects} onSelect={select} onChanged={changed} />
         ) : (

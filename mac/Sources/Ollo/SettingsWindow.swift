@@ -12,6 +12,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     var onModeChange: ((Mode) -> Void)?
     var onRestartServer: (() -> Void)?
     var stopServer: (() async -> Void)?
+    /// Opens a place in the main window (the setup checklist, the word corrections).
+    var onOpen: ((PagePlace) -> Void)?
 
     private var window: NSWindow?
     private var tabs: NSTabViewController?
@@ -31,6 +33,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private func build() {
         general.onModeChange = { [weak self] in self?.onModeChange?($0) }
         general.onRestartServer = { [weak self] in self?.onRestartServer?() }
+        general.onOpen = { [weak self] in self?.onOpen?($0) }
         models.onApply = { [weak self] in self?.onRestartServer?() }
         storage.stopServer = { [weak self] in await self?.stopServer?() }
         storage.onRestartServer = { [weak self] in self?.onRestartServer?() }
@@ -162,6 +165,7 @@ private enum UI {
 private final class GeneralPane: NSViewController {
     var onModeChange: ((Mode) -> Void)?
     var onRestartServer: (() -> Void)?
+    var onOpen: ((PagePlace) -> Void)?
 
     private let modePopup = NSPopUpButton()
     private let modeNote = UI.note("")
@@ -191,6 +195,13 @@ private final class GeneralPane: NSViewController {
             UI.separator(),
             UI.heading("Keys"),
             keys,
+            UI.separator(),
+            UI.heading("In the Ollo window"),
+            UI.note("Words Ollo keeps hearing wrong are fixed in every transcript; the checklist walks through setting up again."),
+            UI.row([
+                ClosureButton(title: "Word Corrections…") { [weak self] in self?.onOpen?(.corrections) },
+                ClosureButton(title: "Show the Setup Checklist") { [weak self] in self?.onOpen?(.setup) },
+            ]),
         ])
     }
 
