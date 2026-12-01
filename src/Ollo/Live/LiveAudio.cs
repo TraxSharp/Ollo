@@ -35,7 +35,10 @@ public static class LiveAudio
         var bytes = new byte[length];
         await request.Body.ReadExactlyAsync(bytes, ct).ConfigureAwait(false);
         var half = bytes.Length / 2;
-        engine.Enqueue(session.Accept(Samples(bytes.AsSpan(0, half)), Samples(bytes.AsSpan(half))));
+        // Stopped or dropped while the piece was read: the session takes no more audio.
+        if (session.Accept(Samples(bytes.AsSpan(0, half)), Samples(bytes.AsSpan(half))) is not { } finished)
+            return session.Ended ? Problem(StatusCodes.Status409Conflict, "ENDED") : Problem(StatusCodes.Status404NotFound, "NO_SESSION");
+        engine.Enqueue(finished);
         return await Lines(session, after, catalog, ct).ConfigureAwait(false);
     }
 

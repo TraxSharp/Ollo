@@ -17,6 +17,7 @@ public sealed class LiveSession : IDisposable
     private readonly List<LiveLine> _lines = [];
     private readonly List<LiveFlag> _flags = [];
     private string? _gist;
+    private bool _disposed;
 
     internal LiveSession(string id, VadModelConfig vad, TimeProvider clock)
     {
@@ -33,11 +34,16 @@ public sealed class LiveSession : IDisposable
     /// <summary>The recording stopped: no more audio is taken, and the last lines can still be read until it is dropped.</summary>
     public bool Ended { get; private set; }
 
-    /// <summary>Feeds one piece of both sides (16 kHz mono each, same length); returns the speech that finished in it.</summary>
-    internal IReadOnlyList<LiveSpeech> Accept(float[] left, float[] right)
+    /// <summary>
+    /// Feeds one piece of both sides (16 kHz mono each, same length); returns the speech that finished in it, or null
+    /// when the session ended or was dropped meanwhile (checked under the lock that End and Dispose take).
+    /// </summary>
+    internal IReadOnlyList<LiveSpeech>? Accept(float[] left, float[] right)
     {
         lock (_gate)
         {
+            if (Ended || _disposed)
+                return null;
             LastHeard = _clock.GetUtcNow();
             var finished = new List<LiveSpeech>();
             _sides[0].Accept(left, this, finished);
@@ -52,7 +58,7 @@ public sealed class LiveSession : IDisposable
         lock (_gate)
         {
             var finished = new List<LiveSpeech>();
-            if (Ended)
+            if (Ended || _disposed)
                 return finished;
             Ended = true;
             LastHeard = _clock.GetUtcNow();
@@ -123,8 +129,13 @@ public sealed class LiveSession : IDisposable
     public void Dispose()
     {
         lock (_gate)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
             foreach (var side in _sides)
                 side.Dispose();
+        }
     }
 
     private sealed class Side(string speaker, VadModelConfig config) : IDisposable
