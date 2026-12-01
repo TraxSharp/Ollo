@@ -39,18 +39,19 @@ fi
 
 AMI=()
 docker volume inspect ollo_ami >/dev/null 2>&1 && AMI=(-v ollo_ami:/opt/stt/ami:ro)
-docker rm -f ollo-test >/dev/null 2>&1 || true
-docker run -d --name ollo-test --network ollo_build ${AMI[@]+"${AMI[@]}"} \
+NAME=${OLLO_TEST_CONTAINER:-ollo-test} # set it to run several copies at once
+docker rm -f "$NAME" >/dev/null 2>&1 || true
+docker run -d --name "$NAME" --network ollo_build ${AMI[@]+"${AMI[@]}"} \
     --cap-drop ALL --security-opt no-new-privileges:true --entrypoint sleep ollo-workbench:latest infinity >/dev/null
-trap 'docker rm -f ollo-test >/dev/null 2>&1 || true' EXIT
+trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
 COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --exclude bin --exclude obj --exclude node_modules \
     --exclude wwwroot --exclude .git --exclude TestResults --exclude .env --exclude server.env --exclude .DS_Store \
-    -cf - . | docker exec -i ollo-test sh -c 'mkdir -p /home/agent/Ollo && tar -xf - -C /home/agent/Ollo'
+    -cf - . | docker exec -i "$NAME" sh -c 'mkdir -p /home/agent/Ollo && tar -xf - -C /home/agent/Ollo'
 
 status=0
-docker exec ollo-test bash -c "source /etc/profile.d/proxy.sh; cd /home/agent/Ollo && $CMD" || status=$?
+docker exec "$NAME" bash -c "source /etc/profile.d/proxy.sh; cd /home/agent/Ollo && $CMD" || status=$?
 for path in ${OUT[@]+"${OUT[@]}"}; do
-    docker exec ollo-test tar -cf - -C /home/agent/Ollo "$path" | tar -xf - && echo "copied back: $path"
+    docker exec "$NAME" tar -cf - -C /home/agent/Ollo "$path" | tar -xf - && echo "copied back: $path"
 done
 [ "$CLEAN" = no ] || docker rmi ollo-workbench:latest >/dev/null
 exit $status
