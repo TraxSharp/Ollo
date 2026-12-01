@@ -2,8 +2,9 @@ import Foundation
 
 /// The notes and inbox sync (ops/mac/ollo-sync.sh, bundled in the app). With a server, the LaunchAgent
 /// net.ollo.sync runs it every 30 seconds. With Ollo on this Mac, the app runs it instead, against 127.0.0.1, and
-/// the LaunchAgent is turned off so the two never send the same inbox or notes to different servers. The script reads
-/// the sync key with `op read` itself, only on a run that has something to send.
+/// the LaunchAgent is turned off so the two never send the same inbox or notes to different servers. With 1Password the
+/// script reads the sync key with `op read` itself, only on a run that has something to send; from any other source
+/// the app hands it over on the script's stdin.
 @MainActor
 final class SyncJob {
     static let label = "net.ollo.sync"

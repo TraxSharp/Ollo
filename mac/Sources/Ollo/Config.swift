@@ -5,8 +5,8 @@ enum Mode: String {
     case local, remote
 }
 
-/// The app's settings, in its defaults (net.ollo.app). None of them is a secret: the keys themselves are only ever
-/// read from 1Password (OnePassword.read), and these hold only where to find them.
+/// The app's settings, in its defaults (net.ollo.app). None of them is a secret: the keys themselves are kept where
+/// Settings says (Keys: made fresh, the Keychain, or 1Password), and these hold only which place and where in it.
 ///   defaults write net.ollo.app Mode local|remote
 ///   defaults write net.ollo.app ServerURL https://ollo.<tailnet>.ts.net
 ///   defaults write net.ollo.app UserKeyRef "op://Private/Ollo user key/password"

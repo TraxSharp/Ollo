@@ -2,8 +2,8 @@ import Darwin
 import Foundation
 
 /// The Ollo server, run by the app as its child in "This Mac" mode: the same host as on a server, listening only on
-/// 127.0.0.1. Its two keys come from 1Password (`op read`) and are written to its stdin, never to its command line, its
-/// environment or a file. It is restarted if it stops on its own, and stopped when the app quits.
+/// 127.0.0.1. Its two keys come from where Settings keeps them (Keys: made fresh, the Keychain, or 1Password) and are
+/// written to its stdin, never to its command line, its environment or a file. It is restarted if it stops on its own, and stopped when the app quits.
 @MainActor
 final class LocalServer {
     struct Failure: LocalizedError {

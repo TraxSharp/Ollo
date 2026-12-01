@@ -63,9 +63,9 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         return false
     }
 
-    // MARK: Loading, with the user key from 1Password
+    // MARK: Loading, with the user key from where the app keeps it
 
-    /// Shows the page of `server`, handing it the user key (read by the app with `op read`) in memory.
+    /// Shows the page of `server`, handing it the user key (read by the app from its key source, Keys) in memory.
     func load(server: URL, userKey: String) {
         self.server = server
         statusShown = false
@@ -168,7 +168,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         web.evaluateJavaScript("window.olloRecording = \(Self.recordingChoice)")
     }
 
-    /// Checks a user key read from 1Password before it is handed to anything.
+    /// Checks a key the app read (Keys) before it is handed to anything.
     static func checkKey(_ key: String, name: String) throws -> String {
         guard Keys.looksRight(key) else {
             throw Keys.Failure(message: "The \(name) \(Keys.source.from) doesn't look right: it should be 40 letters and digits.")
@@ -178,7 +178,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
 
     /// Runs before the page's own scripts. The page (web/src/key.ts) takes the key from window.olloApp instead of
     /// asking for it, and never stores it. As a second guard, whatever the page's version, the key is never written
-    /// to this window's storage: in the app, 1Password is the only place it is kept.
+    /// to this window's storage: in the app, it is kept only where Settings says (Keys), or in memory.
     private static func handOver(_ key: String) -> String {
         let literal = String(data: try! JSONEncoder().encode(key), encoding: .utf8)!
         return """
