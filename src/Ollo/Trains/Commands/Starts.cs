@@ -4,7 +4,11 @@ using Trax.StateMachine.Persistence;
 
 namespace Ollo.Trains.Commands;
 
-/// <summary>Starts a meeting keyed by its hash, and its entry. Shared by the sync job's announce and the page's recorder.</summary>
+/// <summary>
+/// Starts a meeting keyed by its hash, and its entry. Shared by the sync job's announce and the page's recorder.
+/// Problems: <c>BAD_HASH</c>, <c>BAD_NAME</c>, <c>BAD_SIZE</c>, <c>TOO_BIG</c> (over <see cref="Intake.RecordingUpload.MaxBytes"/>),
+/// <c>DUPLICATE</c>.
+/// </summary>
 internal static class Starts
 {
     public static async Task<MeetingAnswer> Meeting(
@@ -24,6 +28,9 @@ internal static class Starts
             return MeetingAnswer.Refused("BAD_NAME");
         if (sizeBytes <= 0)
             return MeetingAnswer.Refused("BAD_SIZE");
+        // A recording the upload would refuse is refused here, so it is never left Announced.
+        if (sizeBytes > Intake.RecordingUpload.MaxBytes)
+            return MeetingAnswer.Refused("TOO_BIG");
 
         var instance = await instances
             .Start<MeetingMachine>(

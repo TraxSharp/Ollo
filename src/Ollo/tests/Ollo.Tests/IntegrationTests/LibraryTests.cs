@@ -71,6 +71,21 @@ public class LibraryTests
     }
 
     [Test]
+    public async Task ARecordingOverTheUploadLimit_IsRefusedWhenAnnounced()
+    {
+        var limit = Ollo.Intake.RecordingUpload.MaxBytes;
+
+        var over = await Do("announceMeeting", $"{{ fileName: \"long.wav\", sizeBytes: {(limit + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)}, sha256: \"{Sha("big")}\" }}", SyncKey)
+            .ConfigureAwait(false);
+        var at = await Do("announceMeeting", $"{{ fileName: \"long.wav\", sizeBytes: {limit.ToString(System.Globalization.CultureInfo.InvariantCulture)}, sha256: \"{Sha("just")}\" }}", SyncKey)
+            .ConfigureAwait(false);
+
+        Assert.That(over, Is.EqualTo(((string?)null, "TOO_BIG")));
+        Assert.That(at, Is.EqualTo(("Announced", (string?)null)), "the limit itself is taken");
+        Assert.That((await OnlyMeeting().ConfigureAwait(false)).GetProperty("sha256").GetString(), Is.EqualTo(Sha("just")), "nothing is started for the one refused");
+    }
+
+    [Test]
     public async Task Editing_FilesTheMeeting_UnderAProject_WithTidiedTags()
     {
         var sha = await Announced("two").ConfigureAwait(false);
