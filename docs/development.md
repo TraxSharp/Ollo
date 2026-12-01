@@ -15,7 +15,7 @@ download goes through the allowlist proxy in `ops/docker/egress/squid.conf`.
 | `mac/` | The Mac app ([mac/README.md](../mac/README.md)). |
 | `ops/server/` | The server setup: the pod, its firewall, the build, and the Mac-side `deploy.sh` and `keys.sh`. See [server.md](server.md). |
 | `ops/test/` | The test runner and the end-to-end checks. |
-| `.github/workflows/` | CI: the NUnit suite in the workbench, and the Mac app's `swift build` and `swift test`. |
+| `.github/workflows/` | CI (`ci.yml`): the NUnit suite in the workbench, the page's type-check and `node --test`, and the Mac app's `swift build` and `swift test`. Releases (`release.yml`): see [releasing.md](releasing.md). |
 | `.github/brand/` | The logo, drawn by `draw.py`. |
 
 ## Running the tests
