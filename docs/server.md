@@ -36,6 +36,12 @@ The stack runs as **podstacks**, a system user with no login shell and no passwo
 container is ever broken out of, it lands in that empty account, not yours. Your account may run commands as
 podstacks; podstacks can't act as you.
 
+The sudo rule below is the boundary between your account and the stack. The scripts run their commands as podstacks
+over ssh, without a terminal to type a password in, so the rule needs no password. Anything that runs as your account
+on the server can then become podstacks too, and read both keys and every transcript. If you also use that account
+for other things (editors, dev tools, other projects), make a separate account just for this, put only it in the rule,
+and name it in `OLLO_SERVER` (step 3).
+
 Pick a range of subordinate IDs that no other user has. `cat /etc/subuid` shows what's taken. The range below is an
 example.
 
