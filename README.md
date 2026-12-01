@@ -6,8 +6,9 @@
 </h1>
 
 <p align="center">
-  <b>Record your calls, get transcripts and notes, and keep all of it on your own machine.</b><br>
-  Speaker-labelled transcripts, summaries, decisions and action items, written into an Obsidian vault.
+  <b>Private meeting notes. Your calls are transcribed and summarized on your own machine, and stay there.</b><br>
+  Speaker-labelled transcripts, summaries, decisions and action items in your Obsidian vault.<br>
+  No cloud, no account, no telemetry.
 </p>
 
 <p align="center">
@@ -18,15 +19,28 @@
   <img src="docs/images/timeline.png" width="900" alt="The Ollo page: a week of meetings on a timeline, coloured by project, with one meeting open beside it showing its date, project, notes and summary.">
 </p>
 
-Ollo records a call from your browser, your microphone and the other side kept apart, and shows a live transcript
-while you talk. Afterwards it writes a note for each meeting: who said what, a summary, decisions, action items and
-tags, each linked to where it was said and checked against the transcript. It follows up the action items of earlier
-meetings in the same project. The notes land in a folder you can open in [Obsidian](https://obsidian.md), and what you
-change there comes back.
+Meeting tools usually send your conversations to someone else's servers to be transcribed and summarized. Ollo
+doesn't. It records a call, your microphone and the other side kept apart, shows a live transcript while you talk,
+and afterwards writes a note for each meeting: who said what, a summary, decisions, action items and tags, each linked
+to where it was said and checked against the transcript. It follows up the action items of earlier meetings in the
+same project. The notes are plain Markdown in a folder you open in [Obsidian](https://obsidian.md), and what you change
+there comes back.
 
-Everything runs on your machine: in the Mac app, or in Docker. Speech recognition runs on the CPU with open models,
-and the summaries come from a model server you run yourself, such as LM Studio or Ollama. No account, no cloud, no
-analytics.
+## Private by design
+
+- **Everything happens on your machine.** Speech recognition runs on the CPU with open models. Summaries come from a
+  model server you run yourself, such as LM Studio or Ollama. There is no Ollo service to sign up for and nothing
+  to log in to.
+- **No telemetry.** Ollo doesn't count, track or report anything about you or your meetings.
+- **Your data is files you own:** a database and Markdown notes in folders on your disk. Delete them and they're gone.
+- **What goes over the network, all of it:**
+  - the speech tools and models, once, only after you say yes: about 600 MB from GitHub and ffmpeg's site, each file
+    checked against a hash pinned in the app;
+  - a check for updates, once a day, against this repository's releases (Settings → General turns it off);
+  - otherwise only where you point it: your own model server, and your notes' git repository if you connect one.
+- **In Docker it goes further:** the app's container can't reach the internet at all, only your model server.
+
+[SECURITY.md](SECURITY.md) has the details: what's protected, from whom, and how.
 
 **Status:** early (0.x), built by one person. Expect rough edges, and changes between versions (each
 [release](https://github.com/TraxSharp/Ollo/releases) says what changed).
@@ -42,7 +56,8 @@ For a Mac with Apple silicon and macOS 14 or later (recording the other side of 
    - **macOS 15 and later:** open it, close the warning, then go to **System Settings → Privacy & Security**, find
      the line about Ollo near the bottom, and click **Open Anyway**.
 3. Choose **This Mac** to run everything here, or **A server** for one you run yourself ([docs/server.md](docs/server.md)).
-   The first start downloads about 700 MB of speech tools and models, each checked against a hash in the app.
+   To transcribe, Ollo needs about 600 MB of speech tools and models. It asks before downloading them, and checks
+   each file against a hash in the app.
 
 Updates come through [Sparkle](https://sparkle-project.org): Ollo checks this repository's releases, asks before
 installing, and installs only an update signed with the project's key. **Ollo → Check for Updates…** checks now,

@@ -167,11 +167,11 @@ warnings about it.
   image would make whoever hands it out a distributor under the GPL, with a duty to offer the source.
 - **BlackHole.** It is GPL-3.0, and you install it yourself. Never put its driver in the disk image or an installer.
 - **The speech models.** They are downloaded at first start. Bundling them would mean carrying Parakeet's CC BY 4.0
-  attribution and the others' notices with the app, and would make it 700 MB larger.
+  attribution and the others' notices with the app, and would make it 600 MB larger.
 
 ## What the first start downloads
 
-The Mac app's first start (and Settings → Storage → *Re-download*) fetches about 700 MB into
+The Mac app's first start (and Settings → Storage → *Re-download*) fetches about 600 MB into
 `~/Library/Application Support/Ollo/stt`. The release doesn't mirror any of it: each file comes from its publisher,
 and is checked against a hash that ships in the app before anything is used.
 
@@ -219,7 +219,7 @@ Settings that live on GitHub, not in the repository. Set them right after the re
 - [ ] **Secret scanning** and **push protection** on (Settings → Code security).
 - [ ] **Dependabot alerts** and **Dependabot security updates** on (Settings → Code security). Version updates come
       from `.github/dependabot.yml`.
-- [ ] **Description**, such as "Private, local meeting transcripts and notes: a Mac app, a web page and a server", and
+- [ ] **Description**, such as "Private meeting notes: calls transcribed and summarized on your own machine, into Obsidian. No cloud, no account, no telemetry.", and
       **topics**: transcription, meeting-notes, sherpa-onnx, obsidian, aspnetcore, swift, macos, self-hosted,
       local-first.
 - [ ] **Automatically delete head branches** after a merge (Settings → General).

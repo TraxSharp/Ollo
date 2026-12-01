@@ -35,7 +35,7 @@ your own user, with your user's network access. The server listens on `127.0.0.1
 |---|---|---|
 | Meetings: the database, transcripts, summaries, search indexes | `~/Library/Application Support/Ollo/data` | Until you delete them |
 | A recording waiting to be transcribed | `intake/` in that folder | Until its transcript is written, then deleted |
-| Speech tools and models (about 700 MB, downloaded at first start and checked against the SHA-256 sums inside the app) | `~/Library/Application Support/Ollo/stt` | Until you uninstall, or *Re-download* in Settings → Storage |
+| Speech tools and models (about 600 MB, downloaded once you agree, and checked against the SHA-256 sums inside the app) | `~/Library/Application Support/Ollo/stt` | Until you uninstall, or *Re-download* in Settings → Storage |
 | Logs (`server.log`, `sync.log`) | `~/Library/Logs/Ollo` | Each is started afresh past 10 MB, keeping one older copy |
 | Inbox, notes | `~/Ollo/inbox`, `~/Ollo/notes` | As above |
 | The two keys | Your login Keychain (service "Ollo"), in memory only (new each launch), or wherever your key commands read them from, such as a password manager: Settings → General → *Keep them in* | Until you change them |

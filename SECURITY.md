@@ -111,7 +111,7 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   (`.github/workflows/release.yml`) on GitHub's runners; you can also build it yourself (`mac/build.sh`). Releases are
   signed ad hoc for now, not with an Apple Developer ID, so macOS asks you to approve the first launch. Transcripts go
   only to the model server you choose in Settings → AI Models.
-- **What is downloaded at first start.** About 700 MB of speech tools and models, into
+- **What is downloaded, once you agree.** About 600 MB of speech tools and models, into
   `~/Library/Application Support/Ollo/stt`: sherpa-onnx and the models from sherpa-onnx's GitHub releases, and
   ffmpeg from ffmpeg.martin-riedl.de. Every file is checked against a SHA-256 sum that ships inside the app (the same
   `ops/docker/models.sha256` the image uses, and `mac/Resources/stt-macos.sha256` for the macOS tools). The folder
