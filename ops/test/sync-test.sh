@@ -268,6 +268,22 @@ check "the run logged that the app refused to start it" grep -q "the app did not
 check "and nothing was pushed" bash -c "! git --git-dir='$T/remote.git' ls-tree -r --name-only main | grep -qx late.md"
 rm -f "$OLLO_NOTES/late.md"
 
+echo "16. the first sync with a repo that already has commits merges both"
+git init -q -b main "$T/seed"
+echo "# Our notes" >"$T/seed/README.md"; echo "An idea." >"$T/seed/Ideas.md"
+git -C "$T/seed" add -A && git -C "$T/seed" commit -qm "a repo made on the git server"
+git clone -q --bare "$T/seed" "$T/remote2.git"
+second() { OLLO_NOTES=$T/notes2 OLLO_STATE=$T/state2 "$@"; }
+second sync >/dev/null
+git -C "$T/notes2" remote add origin "$T/remote2.git"
+second sync >/dev/null
+check "Sync now is taken" test "$(request_sync)" = -
+out=$(second sync)
+check "the sync finished ($(vault | jq -c '{state, pulled, pushed, error}'))" grep -q "notes: synced" <<<"$out"
+check "this vault has the repo's files" test -f "$T/notes2/README.md" -a -f "$T/notes2/Ideas.md"
+check "and the repo has this vault's" bash -c "git --git-dir='$T/remote2.git' ls-tree -r --name-only main | grep -qx Meetings.base"
+check "the repo kept its own history" test "$(git --git-dir="$T/remote2.git" log --format=%s main | grep -c "a repo made on the git server")" = 1
+
 echo
 echo "$pass passed, $fail failed"
 grep -iE "\b(fail|exception)" "$T/host.log" | grep -v "FailedLogin\|test" | head -5 || true

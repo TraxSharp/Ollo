@@ -446,7 +446,11 @@ git_sync() { # prints "pulled pushed head" then one conflicted path per line; fa
     local conflicts=()
     if vault_git rev-parse -q --verify origin/main >/dev/null; then
         pulled=$(vault_git rev-list --count HEAD..origin/main 2>/dev/null || echo 0)
-        if [ "$pulled" -gt 0 ] && ! vault_git merge -q --no-edit origin/main >&2; then
+        # A vault made here and a repo made on the git server (a README, or another Mac's vault) share no history the
+        # first time; they are merged all the same, file by file.
+        local unrelated=()
+        vault_git merge-base HEAD origin/main >/dev/null 2>&1 || unrelated=(--allow-unrelated-histories)
+        if [ "$pulled" -gt 0 ] && ! vault_git merge -q --no-edit ${unrelated[@]+"${unrelated[@]}"} origin/main >&2; then
             stamp=$(date '+%Y-%m-%d %H.%M')
             while IFS= read -r -d '' f; do
                 copy="${f%.md} (conflict $stamp).md"
