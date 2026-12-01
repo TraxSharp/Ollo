@@ -107,7 +107,8 @@ enum Config {
         set { defaults.set(newValue, forKey: "RecordCall") }
     }
 
-    /// Accepts an https URL, or http only to this Mac, and keeps just its origin.
+    /// Accepts an https URL, or http only to this Mac, and keeps just its origin. A default port (:443, :80) is
+    /// dropped, as WebKit drops it from the page's own addresses: kept, they wouldn't match.
     static func origin(_ text: String) -> URL? {
         guard var parts = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
               let scheme = parts.scheme?.lowercased(), let host = parts.host, !host.isEmpty else { return nil }
@@ -118,6 +119,7 @@ enum Config {
         parts.fragment = nil
         parts.user = nil
         parts.password = nil
+        if parts.port == (scheme == "https" ? 443 : 80) { parts.port = nil }
         return parts.url
     }
 
