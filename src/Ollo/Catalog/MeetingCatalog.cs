@@ -12,8 +12,8 @@ namespace Ollo.Catalog;
 /// Reads meetings, their entries and projects for the page. Read-only: every change goes through a machine.
 /// </summary>
 /// <remarks>
-/// Trax has no host read of a system-owned instance yet (Work ), so this reads the snapshot table the way the
-/// Board sample does, and parses each context with the record its machine declares.
+/// Trax has no host read of a system-owned instance yet, so this reads the snapshot table the way the Board sample
+/// does, and parses each context with the record its machine declares.
 /// </remarks>
 public sealed class MeetingCatalog(IDataContextProviderFactory trax)
 {

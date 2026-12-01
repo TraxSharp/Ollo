@@ -173,7 +173,7 @@ public class NoteSyncTests
         Assert.That(m.GetProperty("archived").GetBoolean(), Is.True);
         Assert.That(m.GetProperty("done")[0].GetString(), Is.EqualTo("Rebase the branches"));
         Assert.That(m.GetProperty("marks")[0].GetProperty("text").GetString(), Is.EqualTo("The ticket"));
-        Assert.That(t.GetProperty("projects")[0].GetProperty("name").GetString(), Is.EqualTo("Kubernetes"));
+        Assert.That(t.GetProperty("projects")[0].GetProperty("name").GetString(), Is.EqualTo("Client Project"));
     }
 
     /// <summary>A summarized meeting's note, as another copy of Ollo wrote it.</summary>
@@ -184,7 +184,7 @@ public class NoteSyncTests
             title: "Sprint Planning"
             date: 2026-11-30T09:23
             minutes: 42
-            project: "[[Kubernetes]]"
+            project: "[[Client Project]]"
             tags:
               - "meeting"
               - "sprint-planning"
