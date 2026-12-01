@@ -57,6 +57,29 @@ import Testing
         #expect(failures == 0)
     }
 
+    @Test func aServerThatStopsOnItsOwnSaysSoAtOnce() async throws {
+        let s = server()
+        var stopped = 0
+        s.onStopped = { stopped += 1 }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+        try s.track(p, userKey: "u", syncKey: "s")
+        p.waitUntilExit()
+        s.ended(p, status: 0, userKey: "u", syncKey: "s")
+        #expect(stopped == 1)
+        await s.stop() // no restart is left waiting
+    }
+
+    @Test func aServerStoppedOnPurposeIsntReported() async throws {
+        let s = server()
+        var stopped = 0
+        s.onStopped = { stopped += 1 }
+        try s.track(stubborn(), userKey: "u", syncKey: "s")
+        await s.stop()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(stopped == 0)
+    }
+
     @Test func aCancelledStartLaunchesNothing() async throws {
         let s = server()
         let starting = Task { try await s.start(userKey: "u", syncKey: "s") }

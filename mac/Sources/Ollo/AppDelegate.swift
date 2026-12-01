@@ -46,7 +46,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.muted = muted
             self?.updateIcon()
         }
+        // While the server is down, nothing sends a key to its port: the sync job waits until it is back.
+        server.onStopped = { [weak self] in self?.sync.serverDown() }
+        server.onRestarted = { [weak self] in self?.sync.serverUp() }
         server.onFailure = { [weak self] message, log in
+            self?.sync.serverFailed()
             self?.main.showStatus("Ollo's server stopped.", detail: message, problem: true,
                                   buttons: [.init(id: "retry", title: "Try Again", primary: true), .init(id: "logs", title: "Show the Log")], log: log)
         }

@@ -25,6 +25,10 @@ final class LocalServer {
     private var restarts: [Date] = []
     /// Called when the server stopped on its own and couldn't be brought back.
     var onFailure: ((String, String) -> Void)?
+    /// Called as soon as the server stopped on its own, before it is restarted.
+    var onStopped: (() -> Void)?
+    /// Called when a server that stopped on its own is running again.
+    var onRestarted: (() -> Void)?
 
     var url: URL { Config.localURL }
     var isRunning: Bool { process?.isRunning == true }
@@ -132,6 +136,7 @@ final class LocalServer {
         process = nil
         try? FileManager.default.removeItem(at: pidFile)
         guard !stopping else { return }
+        onStopped?()
         restarts = restarts.filter { $0.timeIntervalSinceNow > -300 } + [Date()]
         guard restarts.count <= 3 else {
             onFailure?("Ollo's server stopped (exit \(status)) and kept stopping, so it wasn't restarted again.", Paths.tail("server.log"))
@@ -139,7 +144,13 @@ final class LocalServer {
         }
         Task {
             try? await Task.sleep(for: .seconds(2))
-            do { try await start(userKey: userKey, syncKey: syncKey) } catch { onFailure?(error.localizedDescription, (error as? Failure)?.log ?? "") }
+            guard !stopping else { return }
+            do {
+                try await start(userKey: userKey, syncKey: syncKey)
+                onRestarted?()
+            } catch {
+                onFailure?(error.localizedDescription, (error as? Failure)?.log ?? "")
+            }
         }
     }
 

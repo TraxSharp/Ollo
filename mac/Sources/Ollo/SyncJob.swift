@@ -15,6 +15,8 @@ final class SyncJob {
     private var timer: Timer?
     private var running: Process?
     private var again = false
+    /// Stopped because its server went down, to start again when the server is back.
+    private var paused = false
 
     func start(url: URL = Config.localURL) {
         stop()
@@ -28,7 +30,25 @@ final class SyncJob {
     func stop() {
         timer?.invalidate()
         timer = nil
+        paused = false
     }
+
+    /// The server it talks to stopped: no run sends the key to that address until the server is back, since
+    /// meanwhile something else could be answering there.
+    func serverDown() {
+        guard isActive else { return }
+        stop()
+        paused = true
+    }
+
+    /// The server is back: a job stopped by serverDown starts again.
+    func serverUp() {
+        guard paused else { return }
+        start(url: url)
+    }
+
+    /// The server couldn't be brought back: the job stays off until Ollo starts it again.
+    func serverFailed() { paused = false }
 
     /// Whether the app runs the job (started, and not stopped).
     var isActive: Bool { timer != nil }
