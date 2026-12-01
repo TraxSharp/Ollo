@@ -1,0 +1,52 @@
+name: Bug
+description: Something in Ollo doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Don't paste a transcript, a recording, a note or a key here**, not even a short one: this is public. Logs can
+        hold meeting titles and names, so read them first and cut anything private. A security problem goes through
+        [SECURITY.md](https://github.com/TraxSharp/Ollo/blob/main/SECURITY.md) instead.
+  - type: dropdown
+    id: setup
+    attributes:
+      label: Setup
+      options:
+        - The Mac app, This Mac
+        - The Mac app, with a server
+        - Docker-only
+        - A server, with the browser
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Ollo version
+      description: The Mac app's About window, or the commit you built (git rev-parse --short HEAD).
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS (or Linux) version, and the Mac's chip
+      placeholder: macOS 15.2, Apple M2
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      placeholder: "1. ...\n2. ..."
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (with anything private cut out)
+      description: |
+        The Mac app: ~/Library/Logs/Ollo (server.log, sync.log). Docker-only: docker logs ollo-app and
+        docker logs ollo-sync. A server: podstacks podman logs ollo-app.
+      render: text
