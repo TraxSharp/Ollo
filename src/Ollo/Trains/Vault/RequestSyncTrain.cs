@@ -12,7 +12,7 @@ namespace Ollo.Trains.Vault;
 /// run. Refused as <c>NOT_SET_UP</c> before the vault has a remote, and <c>SYNCING</c> while one is under way.
 /// </summary>
 [TraxAuthorize(Roles = OlloRoles.User)]
-[TraxMutation(GraphQLOperation.Run, Description = "Asks the Mac to sync the notes vault with its GitHub repo")]
+[TraxMutation(GraphQLOperation.Run, Description = "Asks the Mac to sync the notes vault with its git remote")]
 public class RequestSyncTrain : ServiceTrain<RequestSyncInput, MeetingAnswer>, IRequestSyncTrain
 {
     protected override Task<Either<Exception, MeetingAnswer>> Junctions() => Chain<FireRequest>().Resolve();

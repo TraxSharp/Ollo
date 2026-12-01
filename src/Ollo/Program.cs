@@ -64,9 +64,9 @@ Directory.CreateDirectory(Path.Combine(options.DataRoot, "intake"));
 var keysDir = builder.Configuration["Ollo:KeysDir"];
 if (!string.IsNullOrEmpty(keysDir))
     builder.Configuration.AddKeyPerFile(keysDir, optional: true, reloadOnChange: false);
-// In the Mac app (mac/), the app starts this host as its child and writes the keys it read from 1Password to its
-// stdin, one "Sync=<key>" or "User=<key>" per line, then a blank line: never on the command line, in the environment
-// or in a file, where another process could read them.
+// In the Mac app (mac/), the app starts this host as its child and writes the keys it has (from the Keychain or
+// 1Password, or made fresh) to its stdin, one "Sync=<key>" or "User=<key>" per line, then a blank line: never on the
+// command line, in the environment or in a file, where another process could read them.
 if (builder.Configuration.GetValue<bool>("Ollo:KeysFromStdin"))
     builder.Configuration.AddInMemoryCollection(KeysFromStdin.ReadStdin());
 var syncKey = builder.Configuration["Ollo:Keys:Sync"];

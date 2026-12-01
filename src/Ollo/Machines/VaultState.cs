@@ -1,6 +1,6 @@
 namespace Ollo.Machines;
 
-/// <summary>Where the notes vault is with its GitHub repo, as the Mac's sync job last said.</summary>
+/// <summary>Where the notes vault is with its git remote, as the Mac's sync job last said.</summary>
 public enum VaultState
 {
     /// <summary>The vault is a git repo with no remote yet (or the Mac has not reported).</summary>

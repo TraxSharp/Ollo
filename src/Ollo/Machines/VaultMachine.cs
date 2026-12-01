@@ -6,8 +6,9 @@ using static Trax.StateMachine.Rules;
 namespace Ollo.Machines;
 
 /// <summary>
-/// The notes vault's sync with its GitHub repo, owned by the system. Git runs on the Mac (the sync job, with your git
-/// and 1Password SSH setup); this machine is the one record of where a sync stands, which the page shows.
+/// The notes vault's sync with its git remote, owned by the system. Git runs on the Mac (the sync job, with the access
+/// you gave git for that remote: an https token or an SSH key); this machine is the one record of where a sync stands,
+/// which the page shows.
 /// <code>
 /// NotSetUp --Report (has a remote)--> Idle --Request (page)--> SyncRequested --Started (Mac)--> Syncing --Finished--> Idle
 ///    ▲ └───────Unconfigured────────────┘                           │ after 5 min                   └─Fail / 15 min─> Failed

@@ -2,7 +2,7 @@ using Ollo.Machines;
 
 namespace Ollo.Catalog;
 
-/// <summary>The notes vault's sync with its GitHub repo, for the page.</summary>
+/// <summary>The notes vault's sync with its git remote, for the page.</summary>
 public sealed record VaultView
 {
     public static readonly VaultView Unknown = new() { State = "Unknown", Changed = [], Conflicts = [] };

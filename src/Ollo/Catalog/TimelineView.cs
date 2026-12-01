@@ -13,6 +13,6 @@ public sealed record TimelineView
     /// <summary>The chat, decision and embedding models, and whether the model server lists each.</summary>
     public IReadOnlyList<Summaries.ModelView> Models { get; init; } = [];
 
-    /// <summary>The notes vault's sync with GitHub.</summary>
+    /// <summary>The notes vault's sync with its git remote.</summary>
     public required VaultView Vault { get; init; }
 }
