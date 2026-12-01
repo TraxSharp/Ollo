@@ -315,12 +315,53 @@ private final class GeneralPane: NSViewController {
         case .ask:
             keys.stringValue = "Ollo asks for your server's keys each time it opens, and keeps them only until it quits. Nothing is stored on this Mac."
         case .onePassword:
-            keys.stringValue = """
-            Ollo reads its two keys with 1Password's command-line tool (`op read`) each time it starts, and never saves them anywhere else:
-              • “\(OnePassword.itemName(Config.userKeyRef))” (\(Config.userKeyRef)) opens Ollo.
-              • “\(OnePassword.itemName(Config.syncKeyRef))” (\(Config.syncKeyRef)) lets the sync job send recordings and notes.
-            """
+            if let user = Config.userKeyRef, let sync = Config.syncKeyRef {
+                keys.stringValue = """
+                Ollo reads its two keys with 1Password's command-line tool (`op read`) each time it starts, and never saves them anywhere else:
+                  • “\(OnePassword.itemName(user))” (\(user)) opens Ollo.
+                  • “\(OnePassword.itemName(sync))” (\(sync)) lets the sync job send recordings and notes.
+                """
+            } else {
+                keys.stringValue = "Ollo reads its two keys with 1Password's command-line tool (`op read`) each time it starts, and never saves them anywhere else. Choose the two items that hold them."
+            }
+            keyButtons.setViews([ClosureButton(title: "Choose the Items…") { [weak self] in
+                if Self.chooseItems() { self?.onRestartServer?() }
+                self?.showKeys()
+            }], in: .leading)
         }
+    }
+
+    /// Asks which 1Password items hold the two keys, as secret references (1Password's Copy Secret Reference).
+    /// Whether they were set.
+    private static func chooseItems() -> Bool {
+        let user = NSTextField(string: Config.userKeyRef ?? "")
+        let sync = NSTextField(string: Config.syncKeyRef ?? "")
+        user.placeholderString = "op://<vault>/Ollo user key/password"
+        sync.placeholderString = "op://<vault>/Ollo sync key/password"
+        for f in [user, sync] { f.widthAnchor.constraint(equalToConstant: 360).isActive = true }
+        let box = NSStackView(views: [user, sync])
+        box.orientation = .vertical
+        box.spacing = 8
+        box.frame = NSRect(x: 0, y: 0, width: 360, height: 56)
+        let alert = NSAlert()
+        alert.messageText = "Which 1Password items hold Ollo's keys?"
+        alert.informativeText = "Their secret references: in 1Password, open the item and choose Copy Secret Reference on its password. On this Mac, items that don't exist yet can be made when Ollo starts."
+        alert.accessoryView = box
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = user
+        while alert.runModal() == .alertFirstButtonReturn {
+            let u = user.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            let s = sync.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if OnePassword.isReference(u), OnePassword.isReference(s), u != s {
+                Config.userKeyRef = u
+                Config.syncKeyRef = s
+                Keys.forget()
+                return true
+            }
+            alert.informativeText = "Each is a reference such as op://<vault>/<item>/password, and the two are different items."
+        }
+        return false
     }
 
     @objc private func keySourceChanged() {

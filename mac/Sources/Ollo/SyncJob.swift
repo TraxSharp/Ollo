@@ -41,6 +41,7 @@ final class SyncJob {
         // From any other source the app hands it over through a pipe on the script's stdin: never in the
         // environment, the arguments or a file.
         if Keys.source == .onePassword {
+            guard Config.syncKeyRef != nil else { return } // no item set yet: Settings says so
             launch(script, key: nil)
         } else {
             running = Process() // a run is starting: a second Sync now waits for it
@@ -62,7 +63,7 @@ final class SyncJob {
             "HOME": FileManager.default.homeDirectoryForCurrentUser.path,
             "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin",
             "OLLO_URL": url.appendingPathComponent("trax/graphql").absoluteString,
-            "OLLO_SYNC_KEY_REF": Config.syncKeyRef,
+            "OLLO_SYNC_KEY_REF": Config.syncKeyRef ?? "",
             "OLLO_SYNC_KEY_STDIN": key == nil ? "0" : "1",
             "LANG": "en_US.UTF-8",
         ]

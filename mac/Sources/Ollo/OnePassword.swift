@@ -54,7 +54,15 @@ enum OnePassword {
         }.value
     }
 
-    /// "Ollo user key", from op://Private/Ollo user key/password.
+    /// Whether `text` is a 1Password secret reference: op://vault/item/field (a section may come before the field),
+    /// with nothing that could pass as one of op's options.
+    static func isReference(_ text: String) -> Bool {
+        guard text.hasPrefix("op://"), !text.contains(" -"), !text.contains("\n") else { return false }
+        let parts = text.dropFirst("op://".count).split(separator: "/", omittingEmptySubsequences: false)
+        return (3...4).contains(parts.count) && parts.allSatisfy { !$0.isEmpty }
+    }
+
+    /// "Ollo user key", from op://Vault/Ollo user key/password.
     static func itemName(_ reference: String) -> String {
         let parts = reference.replacingOccurrences(of: "op://", with: "").split(separator: "/")
         return parts.count >= 2 ? String(parts[1]) : reference

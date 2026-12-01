@@ -73,7 +73,10 @@ enum Keys {
     static func read(_ key: KeyName, asking: Bool = true) async throws -> String {
         switch source {
         case .onePassword:
-            return try await OnePassword.read(key == .user ? Config.userKeyRef : Config.syncKeyRef)
+            guard let ref = key == .user ? Config.userKeyRef : Config.syncKeyRef else {
+                throw Failure(message: "Ollo keeps its keys in 1Password, but no item is set for its \(key.label) yet. Choose them in Settings → General.")
+            }
+            return try await OnePassword.read(ref)
         case .fresh:
             if let k = session[key] { return k }
             let k = try random()

@@ -30,7 +30,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         SyncJob.refreshAgentScript()
         // Everyone who used Ollo before there was a choice kept the keys in 1Password: they stay there.
-        if Config.keySource == nil, Config.mode != nil { Config.keySource = .onePassword }
+        if let earlier = Config.earlierSource(chosen: Config.keySource, mode: Config.mode, hasKeyRefs: Config.userKeyRef != nil) {
+            Config.keySource = earlier
+        }
         NSApp.mainMenu = mainMenu()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.menu = statusMenu()
@@ -174,20 +176,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         if let op = error as? OnePassword.Failure {
-            let vault = Config.userKeyRef.replacingOccurrences(of: "op://", with: "").split(separator: "/").first.map(String.init) ?? "Private"
+            let userRef = Config.userKeyRef ?? "", syncRef = Config.syncKeyRef ?? ""
+            let vault = userRef.replacingOccurrences(of: "op://", with: "").split(separator: "/").first.map(String.init) ?? "your vault"
             switch op.kind {
             case .notInstalled:
                 main.showStatus("Ollo needs 1Password's command-line tool.", detail: op.message, problem: true,
                                 buttons: [.init(id: "get-op", title: "How to Install It", primary: true), .init(id: "retry", title: "Try Again")])
             case .missingItem where Config.mode == .local:
                 main.showStatus("Ollo needs two keys in 1Password.",
-                                detail: "\(op.message) Ollo keeps its keys in 1Password and nowhere else. On this Mac they can be any random keys, so 1Password can make them now: “\(OnePassword.itemName(Config.userKeyRef))” and “\(OnePassword.itemName(Config.syncKeyRef))”, in your vault “\(vault)”.",
+                                detail: "\(op.message) Ollo keeps its keys in 1Password and nowhere else. On this Mac they can be any random keys, so 1Password can make them now: “\(OnePassword.itemName(userRef))” and “\(OnePassword.itemName(syncRef))”, in your vault “\(vault)”.",
                                 problem: true,
                                 buttons: [.init(id: "create-keys", title: "Create the Keys in 1Password", primary: true), .init(id: "retry", title: "Try Again")],
                                 log: op.said)
             case .missingItem:
                 main.showStatus("Ollo needs your user key in 1Password.",
-                                detail: "\(op.message) Your server's user key came from whoever set the server up (its setup printed it). Save it in 1Password as a password item named “\(OnePassword.itemName(Config.userKeyRef))” in the vault “\(vault)”, then try again.",
+                                detail: "\(op.message) Your server's user key came from whoever set the server up (its setup printed it). Save it in 1Password as a password item named “\(OnePassword.itemName(userRef))” in the vault “\(vault)”, then try again.",
                                 problem: true, buttons: [retry, .init(id: "settings", title: "Settings…")], log: op.said)
             case .other:
                 main.showStatus(title, detail: op.message, problem: true, buttons: [retry], log: op.said)
@@ -214,7 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             main.showStatus("Creating the keys in 1Password…", detail: "1Password may ask you to approve Ollo.")
             Task {
                 do {
-                    for ref in [Config.userKeyRef, Config.syncKeyRef] {
+                    for ref in [Config.userKeyRef, Config.syncKeyRef].compactMap({ $0 }) {
                         do {
                             _ = try await OnePassword.read(ref) // already there: left as it is
                         } catch let e as OnePassword.Failure where e.kind == .missingItem {

@@ -9,8 +9,8 @@ enum Mode: String {
 /// Settings says (Keys: made fresh, the Keychain, or 1Password), and these hold only which place and where in it.
 ///   defaults write net.traxsharp.ollo Mode local|remote
 ///   defaults write net.traxsharp.ollo ServerURL https://ollo.<tailnet>.ts.net
-///   defaults write net.traxsharp.ollo UserKeyRef "op://Private/Ollo user key/password"
-///   defaults write net.traxsharp.ollo SyncKeyRef "op://Private/Ollo sync key/password"
+///   defaults write net.traxsharp.ollo UserKeyRef "op://<vault>/Ollo user key/password"   (1Password only)
+///   defaults write net.traxsharp.ollo SyncKeyRef "op://<vault>/Ollo sync key/password"
 ///   defaults write net.traxsharp.ollo LocalPort 5410
 ///   defaults write net.traxsharp.ollo ModelURL http://localhost:1234/v1     (This Mac: the summaries' model server)
 ///   defaults write net.traxsharp.ollo Model qwen3.6-35b-a3b
@@ -46,14 +46,30 @@ enum Config {
     /// The page's server in the current mode.
     static var pageURL: URL? { mode == .local ? localURL : serverURL }
 
-    static var userKeyRef: String {
-        defaults.string(forKey: "UserKeyRef")
-            ?? syncJob()?["OLLO_SYNC_KEY_REF"]?.replacingOccurrences(of: "Ollo sync key", with: "Ollo user key")
-            ?? "op://Private/Ollo user key/password"
+    /// The 1Password items holding the keys (op://vault/item/field): the ones set in Settings, else the sync job's.
+    /// Nil until someone sets them: there is no default item.
+    static var userKeyRef: String? {
+        get { keyRef(.user, stored: defaults.string(forKey: "UserKeyRef"), syncJobRef: syncJob()?["OLLO_SYNC_KEY_REF"]) }
+        set { defaults.set(newValue, forKey: "UserKeyRef") }
     }
 
-    static var syncKeyRef: String {
-        defaults.string(forKey: "SyncKeyRef") ?? syncJob()?["OLLO_SYNC_KEY_REF"] ?? "op://Private/Ollo sync key/password"
+    static var syncKeyRef: String? {
+        get { keyRef(.sync, stored: defaults.string(forKey: "SyncKeyRef"), syncJobRef: syncJob()?["OLLO_SYNC_KEY_REF"]) }
+        set { defaults.set(newValue, forKey: "SyncKeyRef") }
+    }
+
+    /// A key's item: the one stored, else the sync job's (its user key is the item named alike), else none.
+    static func keyRef(_ key: KeyName, stored: String?, syncJobRef: String?) -> String? {
+        if let stored, !stored.isEmpty { return stored }
+        guard let syncJobRef, !syncJobRef.isEmpty else { return nil }
+        return key == .sync ? syncJobRef : syncJobRef.replacingOccurrences(of: "Ollo sync key", with: "Ollo user key")
+    }
+
+    /// The source for someone who used Ollo before there was a choice: their keys were in 1Password, at items
+    /// they had set (or their sync job's). Nil: nothing to change. A new install has no items set, so it keeps the
+    /// standard source for its mode.
+    static func earlierSource(chosen: KeySource?, mode: Mode?, hasKeyRefs: Bool) -> KeySource? {
+        chosen == nil && mode != nil && hasKeyRefs ? .onePassword : nil
     }
 
     /// This Mac's model server for summaries and Ask (any OpenAI-compatible API: LM Studio, Ollama, llama-server).
