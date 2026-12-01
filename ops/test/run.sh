@@ -1,7 +1,7 @@
 #!/bin/bash
 # ---------------------------------------------------------------------------
 # Runs the tests in a container, never on your machine itself (Docker Desktop, or any Docker):
-#   bash ops/test/run.sh                       the host's unit and integration tests, then the sync job's checks
+#   bash ops/test/run.sh                       the host's unit and integration tests, then the sync job's and keys.sh's checks
 #   bash ops/test/run.sh 'bash ops/test/host-tests.sh'          one script (run from the copy's root)
 #   bash ops/test/run.sh --out src/Ollo/packages.lock.json 'dotnet restore src/Ollo'
 #                                              copy a file or folder back from the container afterwards
@@ -27,7 +27,7 @@ while [ $# -gt 0 ]; do
         *) break ;;
     esac
 done
-CMD=${1:-'bash ops/test/host-tests.sh && bash ops/test/sync-test.sh'}
+CMD=${1:-'bash ops/test/host-tests.sh && bash ops/test/sync-test.sh && bash ops/test/keys-test.sh'}
 
 docker compose build -q egress
 docker compose up -d egress

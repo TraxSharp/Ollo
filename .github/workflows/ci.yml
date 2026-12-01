@@ -25,9 +25,9 @@ jobs:
           persist-credentials: false
       # The workbench is built through the egress proxy, as on a Mac (ops/test/run.sh). The sync job's checks
       # (sync-test.sh) need a real meeting recording in the ollo_ami volume, which the repository doesn't ship, so
-      # only the NUnit suite runs here.
+      # only the NUnit suite and keys.sh's checks run here.
       - name: Run the tests
-        run: bash ops/test/run.sh 'bash ops/test/host-tests.sh'
+        run: bash ops/test/run.sh 'bash ops/test/host-tests.sh && bash ops/test/keys-test.sh'
 
   web:
     name: Web page (type-check, node --test)

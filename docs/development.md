@@ -27,7 +27,8 @@ bash ops/test/run.sh
 This builds the `workbench` image the first time: the .NET SDK, Node, ffmpeg and the same checked speech models as
 the app. It copies the repository in (it's never mounted), and runs:
 - `host-tests.sh`: the NUnit suite;
-- `sync-test.sh`: the sync job against a real Release build of the app, with `op` stubbed.
+- `sync-test.sh`: the sync job against a real Release build of the app, with a stub key command (`OLLO_SYNC_KEY_COMMAND`);
+- `keys-test.sh`: `ops/server/keys.sh`, with `ssh` and the key commands stubbed.
 
 To run one script, pass it in quotes: `bash ops/test/run.sh 'bash ops/test/host-tests.sh'`. `--clean` removes the
 image afterwards; it's about 3.5 GB.

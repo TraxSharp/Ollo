@@ -2,11 +2,14 @@
 # ---------------------------------------------------------------------------
 # Writes the Ollo pod's secrets on your server (the first time, and after rotating the keys), then runs install.sh
 # as podstacks, which (re)starts the pod, so it also finishes a first install. Run on your Mac, with server.env filled
-# in. The app's two keys come from 1Password (`op read`), or, without the 1Password CLI or with OLLO_KEYS=prompt,
-# are typed at hidden prompts (or read from stdin, one per line: the sync key, then the user key). The sync key, the
-# user key and (with --tailscale) an auth key go through ssh's stdin; on the server, your account appends the model
-# server's API key (OLLO_LLM_KEY_FILE, if set) and hands all four, on stdin, to make-secrets.sh running as
-# podstacks. Nothing is written on the Mac, and no key is ever in argv.
+# in. Each of the app's two keys comes from a command that prints it, when one is set (your password manager's: see
+# docs/server.md), or else is typed at a hidden prompt (or read from stdin, one per line: the sync key, then the user
+# key):
+#   OLLO_SYNC_KEY_COMMAND, OLLO_USER_KEY_COMMAND   e.g. 'pass show ollo/sync-key'; each runs with /bin/sh -c and
+#                                                    no stdin, and the first line it prints, trimmed, is the key
+# The sync key, the user key and (with --tailscale) an auth key go through ssh's stdin; on the server, your account
+# appends the model server's API key (OLLO_LLM_KEY_FILE, if set) and hands all four, on stdin, to make-secrets.sh
+# running as podstacks. Nothing is written on the Mac, and no key is ever in argv.
 #   bash ops/server/keys.sh               the app's keys
 #   bash ops/server/keys.sh --tailscale   also a Tailscale auth key, typed (hidden) at a prompt: the first time, or to
 #                                         rejoin the node to the tailnet
@@ -14,16 +17,31 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 . ops/server/settings.sh
-VAULT=${OLLO_VAULT:-Private}
 HOST=$OLLO_SERVER
-KEYS=${OLLO_KEYS:-$(command -v op >/dev/null && echo 1password || echo prompt)}
+# A password manager's command-line tool is often in Homebrew's places, which a short PATH may lack.
+for dir in /opt/homebrew/bin /usr/local/bin; do
+    case ":$PATH:" in *":$dir:"*) ;; *) PATH="$PATH:$dir" ;; esac
+done
+
+# Prints the first line $1 prints, trimmed; fails when it does. What it prints is never shown, only its stderr.
+from_command() { # $1: the command, $2: sync or user
+    local out status=0
+    out=$(/bin/sh -c "$1" </dev/null) || status=$?
+    [ "$status" = 0 ] || { echo "the $2 key command failed (exit $status)" >&2; return 1; }
+    out=${out%%$'\n'*}
+    out=${out%$'\r'}
+    out=${out#"${out%%[![:space:]]*}"}
+    printf '%s' "${out%"${out##*[![:space:]]}"}"
+}
 app_key() { # $1: sync or user
-    local k
-    case $KEYS in
-        1password) k=$(op read --no-newline "op://$VAULT/Ollo $1 key/password") ;;
-        prompt) read -rsp "Ollo $1 key: " k || true; [ ! -t 0 ] || echo >&2 ;;
-        *) echo "OLLO_KEYS is 1password or prompt" >&2; exit 1 ;;
-    esac
+    local k command
+    if [ "$1" = sync ]; then command=${OLLO_SYNC_KEY_COMMAND:-}; else command=${OLLO_USER_KEY_COMMAND:-}; fi
+    if [ -n "$command" ]; then
+        k=$(from_command "$command" "$1") || exit 1
+    else
+        read -rsp "Ollo $1 key: " k || true
+        [ ! -t 0 ] || echo >&2
+    fi
     [[ $k =~ ^[A-Za-z0-9]{32,128}$ ]] || { echo "the $1 key must be 32 to 128 letters and digits" >&2; exit 1; }
     printf -v "$1" '%s' "$k"
 }
