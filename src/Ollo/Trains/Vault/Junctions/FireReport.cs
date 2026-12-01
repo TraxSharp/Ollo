@@ -7,12 +7,16 @@ using Trax.StateMachine.Persistence;
 
 namespace Ollo.Trains.Vault.Junctions;
 
+/// <summary>
+/// Records what the Mac reported: the remote (without any credentials in its URL), and the meetings with changes not
+/// pushed yet. Problems: <c>BAD_REMOTE</c> (over 300 characters, or with control characters).
+/// </summary>
 public class FireReport(IMachineInstances instances, TimeProvider clock) : EffectJunction<ReportVaultInput, MeetingAnswer>
 {
     public override async Task<MeetingAnswer> Run(ReportVaultInput input)
     {
         await instances.Start<VaultMachine>(VaultMachine.Notes, VaultMachine.ContextFor("notes"), CancellationToken).ConfigureAwait(false);
-        var remote = string.IsNullOrWhiteSpace(input.Remote) ? null : input.Remote.Trim();
+        var remote = string.IsNullOrWhiteSpace(input.Remote) ? null : Remotes.WithoutCredentials(input.Remote.Trim());
         if (remote is { Length: > 300 } || (remote?.Any(char.IsControl) ?? false))
             return MeetingAnswer.Refused("BAD_REMOTE");
         var changed = (input.Changed ?? []).Where(MeetingPaths.IsSha256).Distinct(StringComparer.Ordinal).Take(2000).ToArray();
