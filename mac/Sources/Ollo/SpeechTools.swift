@@ -119,9 +119,25 @@ enum SpeechTools {
         for path in pinned.keys where path.hasPrefix("ffmpeg/") || path.hasPrefix("sherpa/bin/") {
             try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: staging.appendingPathComponent(path).path)
         }
+        // sherpa-onnx's tools and libraries are signed ad hoc. They run only because they carry no quarantine flag:
+        // with one, Gatekeeper would block them the first time the server runs them. URLSession, tar and ditto set
+        // none today; any flag a later download path adds is cleared here, only after every hash has matched. They run
+        // as the server's child processes, never loaded into it (it has its own copies), so its signature never covers them.
+        try clearQuarantine(staging)
         try signature(pinned).write(to: staging.appendingPathComponent(".checked"), atomically: true, encoding: .utf8)
         try? fm.removeItem(at: Paths.stt)
         try fm.moveItem(at: staging, to: Paths.stt)
+    }
+
+    /// Removes the quarantine flag from a folder and everything in it (links themselves, never what they point to).
+    static func clearQuarantine(_ folder: URL) throws {
+        var paths = [folder.path]
+        if let walk = FileManager.default.enumerator(atPath: folder.path) {
+            while let relative = walk.nextObject() as? String { paths.append(folder.appendingPathComponent(relative).path) }
+        }
+        for path in paths where removexattr(path, "com.apple.quarantine", XATTR_NOFOLLOW) != 0 && errno != ENOATTR {
+            throw Failure(message: "Couldn't clear the quarantine flag from \(path) (error \(errno)).")
+        }
     }
 
     static func hash(_ url: URL) throws -> String {
