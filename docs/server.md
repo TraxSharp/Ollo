@@ -148,8 +148,8 @@ or nowhere, the app runs the sync job itself, so you only need Tailscale (and Ob
    ```
    It checks that the server answers, and makes sure "Ollo sync key" and "Ollo user key" are in 1Password.
    It creates them if they're missing. A second person gets them shared from the host's 1Password. It then installs
-   one shell script and a LaunchAgent, `net.ollo.sync`, which runs it every 30 seconds. Nothing from the project
-   is built or run on the Mac.
+   one shell script and a LaunchAgent, `net.traxsharp.ollo.sync`, which runs it every 30 seconds. Nothing from the
+   project is built or run on the Mac.
 4. **Open the page** and paste the user key once.
 5. **For the notes,** open `~/Ollo/notes` as an Obsidian vault. To back them up or share them, give the folder a
    private git repo on any git server (GitHub, Gitea, GitLab, your own). With the Mac app, use

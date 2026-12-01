@@ -130,7 +130,7 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   | Speech tools and models | `~/Library/Application Support/Ollo/stt` |
   | Logs (`server.log`, `sync.log`) | `~/Library/Logs/Ollo` |
   | Inbox, Obsidian notes, the sync job's state | `~/Ollo` |
-  | Settings | the app's preferences (`net.ollo.app`) |
+  | Settings | the app's preferences (`net.traxsharp.ollo`) |
 
 - **Wiping it.** In Settings → Storage, choose **Uninstall Ollo…** and tick **Also delete my meetings**. That
   removes the app, its data, speech tools, logs and settings. It leaves your notes and keys, so then run

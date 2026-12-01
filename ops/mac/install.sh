@@ -10,7 +10,7 @@
 #   2. Makes sure "Ollo sync key" and "Ollo user key" are in 1Password (OLLO_VAULT, default Private).
 #      Setting up your own server: missing ones are created (40 random letters and digits, made by 1Password), and
 #      ops/server/keys.sh then hands them to the server. Using someone else's: they share the two items with you.
-#   3. Makes ~/Ollo (inbox, notes) and installs the LaunchAgent net.ollo.sync: ollo-sync.sh every 30 s
+#   3. Makes ~/Ollo (inbox, notes) and installs the LaunchAgent net.traxsharp.ollo.sync: ollo-sync.sh every 30 s
 #      (recordings in, Obsidian notes out and edits back, the vault's git sync).
 #   Undo: ops/mac/uninstall.sh (it leaves ~/Ollo and the 1Password items alone).
 # ---------------------------------------------------------------------------
@@ -52,11 +52,11 @@ mkdir -p "$SUPPORT" "$AGENTS" "$LOGS" "$HOME/Ollo/inbox" "$HOME/Ollo/notes"
 install -m 0755 "$HERE/ollo-sync.sh" "$SUPPORT/ollo-sync.sh"
 
 xml() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' <<<"$1"; }
-cat >"$AGENTS/net.ollo.sync.plist" <<PLIST
+cat >"$AGENTS/net.traxsharp.ollo.sync.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>Label</key><string>net.ollo.sync</string>
+  <key>Label</key><string>net.traxsharp.ollo.sync</string>
   <key>ProgramArguments</key><array>
     <string>/bin/bash</string><string>$(xml "$SUPPORT/ollo-sync.sh")</string>
   </array>
@@ -69,9 +69,9 @@ cat >"$AGENTS/net.ollo.sync.plist" <<PLIST
   <key>StandardErrorPath</key><string>$(xml "$LOGS/ollo-sync.log")</string>
 </dict></plist>
 PLIST
-plutil -lint -s "$AGENTS/net.ollo.sync.plist"
-launchctl bootout "gui/$(id -u)/net.ollo.sync" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$AGENTS/net.ollo.sync.plist"
+plutil -lint -s "$AGENTS/net.traxsharp.ollo.sync.plist"
+launchctl bootout "gui/$(id -u)/net.traxsharp.ollo.sync" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$AGENTS/net.traxsharp.ollo.sync.plist"
 cat <<MSG
 installed.
   The page:   $SERVER/  (in Firefox; paste the "Ollo user key" once)
