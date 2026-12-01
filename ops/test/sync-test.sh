@@ -284,6 +284,13 @@ check "this vault has the repo's files" test -f "$T/notes2/README.md" -a -f "$T/
 check "and the repo has this vault's" bash -c "git --git-dir='$T/remote2.git' ls-tree -r --name-only main | grep -qx Meetings.base"
 check "the repo kept its own history" test "$(git --git-dir="$T/remote2.git" log --format=%s main | grep -c "a repo made on the git server")" = 1
 
+echo "17. a recording over the upload limit is refused at once, not retried"
+truncate -s $(((1 << 30) + 1)) "$OLLO_INBOX/huge.wav"
+sync >/dev/null; sync >/dev/null
+check "the app refused it as too big" grep -q "announce huge.wav: refused (TOO_BIG)" "$T/sync.log"
+check "it was moved to refused" test -f "$OLLO_REFUSED/huge.wav" -a ! -e "$OLLO_INBOX/huge.wav"
+rm -f "$OLLO_REFUSED/huge.wav" "$OLLO_INBOX/huge.wav"
+
 echo
 echo "$pass passed, $fail failed"
 grep -iE "\b(fail|exception)" "$T/host.log" | grep -v "FailedLogin\|test" | head -5 || true
