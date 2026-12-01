@@ -47,7 +47,11 @@ There are two keys, each 40 random letters and digits.
 
 - **The user key** is for the page. It is kept in your browser's local storage for the app's address, and the page
   sends it with every request.
-- **The sync key** is for the sync job. It can deliver recordings and notes, but it cannot read or delete meetings.
+- **The sync key** is for the sync job. It can deliver recordings and notes, but it cannot list, search, discard or
+  change meetings. It can read the notes waiting to go to your vault: each is the meeting's whole Obsidian note, with
+  its summary, decisions, action items, your notes and the transcript. The app deletes its copy of a note once the
+  sync job has fetched it, so a stolen sync key reads only the notes still in flight, and a meeting changed later
+  becomes readable again until its new note is fetched.
 
 The app reads both from files mounted read-only, never from environment variables. It checks them on every request,
 and never logs them.
@@ -58,12 +62,19 @@ and never logs them.
 - **Server:** the keys live in 1Password on your Mac. `ops/server/keys.sh` reads them with `op read` and sends them
   over ssh's standard input to a file only the stack user can read. No key is ever a command-line argument.
 
+When the Mac app opens the page in your browser (**Open in Browser**), it never puts the user key in the address.
+It asks the server for a one-time code (`POST /key-handoff`, with the user key) and opens `<server>/#handoff=<code>`.
+The page removes the code from the address at once and trades it for the key (`POST /key-handoff/redeem`). A code
+works once, within 60 seconds, so the browser's history keeps nothing that opens Ollo.
+
 ## What answers without a key
 
 - **`/trax/health`:** "Healthy", or not.
 - **`/sync/state`:** three opaque values: a counter that changes when there are new notes, the id of the last "Sync
   now" request, and whether auto-sync is on. It lets the sync job stay idle without asking for its key. It reveals no
   meeting content.
+- **`POST /key-handoff/redeem`:** the user key, for a one-time code the Mac app asked for with that key in the last
+  60 seconds. Any other code gets 404.
 - **`/` and the operations console's page:** the page's code only. Every piece of data they show comes through
   GraphQL, which needs a key.
 
