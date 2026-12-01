@@ -154,6 +154,11 @@ public class VaultTests
     [TestCase("ssh://git@example.com/me/notes.git", "ssh://example.com/me/notes.git", TestName = "An ssh URL's user is not kept")]
     [TestCase("git@example.com:me/notes.git", "git@example.com:me/notes.git", TestName = "An scp-style remote is kept as it is")]
     [TestCase("https://example.com/me/notes@v2.git", "https://example.com/me/notes@v2.git", TestName = "An @ in a remote's path is kept")]
+    [TestCase("https://me@gitserver/notes.git", "https://gitserver/notes.git", TestName = "A remote's user is not kept on a one-word host")]
+    [TestCase("https://me:ab/cd@example.com/me/notes.git", "https://example.com/me/notes.git", TestName = "A token with a slash in it is not kept")]
+    [TestCase("https://me:a?b#c@example.com:8443/notes.git", "https://example.com:8443/notes.git", TestName = "A token with a question mark or hash in it is not kept")]
+    [TestCase("https://ab/cd@example.com/me/notes@v2.git", "https://example.com/me/notes@v2.git", TestName = "A token alone with a slash in it is not kept, and the path's @ is")]
+    [TestCase("https://me:tok@example.com/me/notes@v2.git", "https://example.com/me/notes@v2.git", TestName = "A token is not kept, and the path's @ is")]
     public async Task ARemote_IsKeptWithoutCredentials(string remote, string kept)
     {
         await Report(remote).ConfigureAwait(false);
