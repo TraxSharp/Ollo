@@ -12,6 +12,7 @@ License doesn't cover it, and it can't be relicensed under MIT.
 Contents:
 - The server (.NET packages)
 - The page (npm packages)
+- The Mac app (Swift packages)
 - Downloaded at first start, not bundled: sherpa-onnx's tools, the speech models, ffmpeg
 - Installed by you, never bundled: BlackHole
 - License texts

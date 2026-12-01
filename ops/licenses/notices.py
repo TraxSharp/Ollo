@@ -42,6 +42,10 @@ SOFTWARE.
 """
 
 
+# The version in mac/Package.resolved; its LICENSE is in texts/, taken from the release's tag.
+SPARKLE = "2.10.1"
+
+
 def read_text(data):
     return data.decode("utf-8-sig", errors="replace").replace("\r\n", "\n").strip("\n") + "\n"
 
@@ -165,6 +169,8 @@ def print_texts(nuget, npm, ort_zip, out):
     out.append("### Apache License 2.0\n")
     out.append("For each package listed above under the Apache License 2.0, and sherpa-onnx.\n")
     out.append(fenced(read_text((HERE / "texts" / "Apache-2.0.txt").read_bytes())))
+    out.append(f"### Sparkle {SPARKLE}: its license file\n")
+    out.append(fenced(read_text((HERE / "texts" / f"Sparkle-{SPARKLE}-LICENSE.txt").read_bytes())))
     out.append("### PostgreSQL License (Npgsql)\n")
     out.append(fenced(read_text((HERE / "texts" / "PostgreSQL-Npgsql.txt").read_bytes())))
     seen = {}
@@ -195,12 +201,19 @@ def print_texts(nuget, npm, ort_zip, out):
                 out.append(fenced(read_text(z.read(name))))
 
 
+def print_mac(out):
+    out.append("## The Mac app (Swift packages)\n")
+    out.append("| Package | Version | License | Where |\n|---|---|---|---|")
+    out.append(f"| Sparkle | {SPARKLE} | MIT (and the notices in its license file) | `Contents/Frameworks/Sparkle.framework`, the updater |\n")
+
+
 def main():
     nuget = [nuget_package(package, version) for package, version in locked_packages()]
     npm = npm_packages()
     out = [read_text((HERE / "header.md").read_bytes())]
     print_nuget(nuget, out)
     print_npm(npm, out)
+    print_mac(out)
     out.append(read_text((HERE / "not-bundled.md").read_bytes()))
     print_texts(nuget, npm, sys.argv[1], out)
     sys.stdout.write("\n".join(out).rstrip("\n") + "\n")
