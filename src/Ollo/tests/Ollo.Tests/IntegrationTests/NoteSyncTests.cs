@@ -301,8 +301,10 @@ public class NoteSyncTests
         Start();
         var delivered = await Transcribed("discard delivered").ConfigureAwait(false);
         var offered = await Transcribed("discard offered").ConfigureAwait(false);
-        Assert.That(await Export().ConfigureAwait(false), Is.EqualTo(2));
-        var version = (await Pending().ConfigureAwait(false))[delivered].Version;
+        await Export().ConfigureAwait(false); // the scheduled export may have offered one of them already
+        var pending = await Pending().ConfigureAwait(false);
+        Assert.That(pending.Keys, Is.EquivalentTo(new[] { delivered, offered }));
+        var version = pending[delivered].Version;
         Assert.That((await Do("noteFetched", $"{{ sha256: \"{delivered}\", version: {version.ToString(System.Globalization.CultureInfo.InvariantCulture)} }}", SyncKey).ConfigureAwait(false)).Problem, Is.Null);
         Directory.CreateDirectory(Path.Combine(_root, "index"));
         Directory.CreateDirectory(Path.Combine(_root, "summaries"));
@@ -364,14 +366,17 @@ public class NoteSyncTests
     public async Task ANewCorrection_IsAChangeToEveryNote()
     {
         Start();
-        await Transcribed("corrected later").ConfigureAwait(false);
-        Assert.That(await Export().ConfigureAwait(false), Is.EqualTo(1));
+        var sha = await Transcribed("corrected later").ConfigureAwait(false);
+        await Export().ConfigureAwait(false);
         Assert.That(await Export().ConfigureAwait(false), Is.Zero);
+        var before = (await Pending().ConfigureAwait(false))[sha].Version;
 
         using var saved = await Post("mutation { dispatch { saveCorrections(input: { rules: [{ from: \"words\", to: \"phrases\" }], dismissed: [] }) { output { problem } } } }", UserKey).ConfigureAwait(false);
         Assert.That(ErrorCodes(saved), Is.Empty, saved.RootElement.ToString());
+        await Export().ConfigureAwait(false); // or the scheduled one
 
-        Assert.That(await Export().ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That((await Pending().ConfigureAwait(false))[sha].Version, Is.EqualTo(before + 1));
+        Assert.That(await File.ReadAllTextAsync(Path.Combine(_root, "notes", sha + ".md")).ConfigureAwait(false), Does.Contain("phrases in"));
     }
 
     [Test]
@@ -383,7 +388,8 @@ public class NoteSyncTests
         Assert.That((await Do("saveMarks", $"{{ sha256: \"{sha}\", marks: [{{ at: 1e15, text: \"x\" }}] }}", UserKey).ConfigureAwait(false)).Problem, Is.EqualTo("BAD_MARK"));
         Assert.That((await Do("saveMarks", $"{{ sha256: \"{sha}\", marks: [{{ at: 100000, text: \"x\" }}] }}", UserKey).ConfigureAwait(false)).Problem, Is.EqualTo("BAD_MARK"));
         Assert.That((await Do("saveMarks", $"{{ sha256: \"{sha}\", marks: [{{ at: 1.5, text: \"x\" }}] }}", UserKey).ConfigureAwait(false)).Problem, Is.Null);
-        Assert.That(await Export().ConfigureAwait(false), Is.EqualTo(1));
+        await Export().ConfigureAwait(false);
+        Assert.That(await File.ReadAllTextAsync(Path.Combine(_root, "notes", sha + ".md")).ConfigureAwait(false), Does.Contain("> [!note] 0:01\n> x\n"));
     }
 
     [Test]
