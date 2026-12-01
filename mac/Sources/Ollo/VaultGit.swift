@@ -145,8 +145,7 @@ struct VaultGit: Sendable {
             p.standardInput = input == nil ? FileHandle.nullDevice : stdin
             do { try p.run() } catch { return Result(ok: false, output: error.localizedDescription) }
             if let input {
-                stdin.fileHandleForWriting.write(Data(input.utf8))
-                try? stdin.fileHandleForWriting.close()
+                ChildInput.send(input, to: stdin)
             }
             let killer = DispatchWorkItem { if p.isRunning { p.terminate() } }
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)

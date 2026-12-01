@@ -109,8 +109,7 @@ final class LocalServer {
         process = p
         try? "\(p.processIdentifier)".write(to: pidFile, atomically: true, encoding: .utf8)
         let handover = "Sync=\(syncKey)\nUser=\(userKey)\n\n"
-        input.fileHandleForWriting.write(handover.data(using: .utf8)!)
-        try? input.fileHandleForWriting.close()
+        ChildInput.send(handover, to: input)
     }
 
     private func waitUntilHealthy() async throws {

@@ -112,8 +112,7 @@ final class SyncJob {
         running = p
         do { try p.run() } catch { running = nil; return }
         if let key {
-            pipe.fileHandleForWriting.write(Data((key + "\n").utf8))
-            try? pipe.fileHandleForWriting.close()
+            ChildInput.send(key + "\n", to: pipe)
         }
     }
 

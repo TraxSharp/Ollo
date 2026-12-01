@@ -35,7 +35,7 @@ enum Paths {
     static func note(_ line: String) {
         guard let handle = log("app.log") else { return }
         defer { try? handle.close() }
-        handle.write(Data("\(ISO8601DateFormatter().string(from: Date())) \(line)\n".utf8))
+        try? handle.write(contentsOf: Data("\(ISO8601DateFormatter().string(from: Date())) \(line)\n".utf8))
     }
 
     /// The last lines of a log, for an error page.
