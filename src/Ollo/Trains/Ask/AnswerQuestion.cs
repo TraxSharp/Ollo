@@ -20,12 +20,6 @@ public class AnswerQuestion(MeetingCatalog catalog, MeetingPaths paths, ModelCli
     private const int MaxMeetings = 8;
     private const int MaxQuestion = 500;
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        RespectNullableAnnotations = false,
-        RespectRequiredConstructorParameters = false,
-    };
-
     private static readonly HashSet<string> Usable = new(StringComparer.Ordinal)
     {
         nameof(MeetingState.Transcribed), nameof(MeetingState.Summarizing), nameof(MeetingState.Summarized), nameof(MeetingState.SummarizeFailed),
@@ -117,13 +111,6 @@ public class AnswerQuestion(MeetingCatalog catalog, MeetingPaths paths, ModelCli
         return (matching.Count > 0 ? matching : candidates).Take(MaxMeetings).ToList();
     }
 
-    private async Task<IReadOnlyList<TranscriptLine>> Lines(string sha)
-    {
-        var path = paths.TranscriptJson(sha);
-        if (!File.Exists(path))
-            return [];
-        var stream = File.OpenRead(path);
-        await using (stream.ConfigureAwait(false))
-            return await JsonSerializer.DeserializeAsync<List<TranscriptLine>>(stream, Json, CancellationToken).ConfigureAwait(false) ?? [];
-    }
+    /// <summary>The transcript; empty when there is none, or it does not parse (one bad file never stops the rest).</summary>
+    private Task<IReadOnlyList<TranscriptLine>> Lines(string sha) => StoredTranscript.Read(paths.TranscriptJson(sha), CancellationToken);
 }

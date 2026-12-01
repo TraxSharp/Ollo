@@ -69,17 +69,13 @@ public class ImportNote(IMachineInstances instances, MeetingCatalog catalog, Mee
 
     private async Task WriteFiles(ImportedNote note)
     {
-        var transcript = paths.TranscriptJson(note.Sha256);
-        Directory.CreateDirectory(Path.GetDirectoryName(transcript) ?? ".");
-        await System.IO.File.WriteAllTextAsync(transcript, JsonSerializer.Serialize(note.Lines, Json), CancellationToken).ConfigureAwait(false);
-        await System.IO.File.WriteAllTextAsync(paths.Transcript(note.Sha256), WriteTranscript.Markdown(note.Lines), CancellationToken).ConfigureAwait(false);
+        await AtomicFile.WriteAllTextAsync(paths.TranscriptJson(note.Sha256), JsonSerializer.Serialize(note.Lines, Json), CancellationToken).ConfigureAwait(false);
+        await AtomicFile.WriteAllTextAsync(paths.Transcript(note.Sha256), WriteTranscript.Markdown(note.Lines), CancellationToken).ConfigureAwait(false);
         if (note.Notes is not { } notes)
             return;
         var summary = new MeetingSummary { Notes = notes, Model = Model, Parts = 1, MadeAt = clock.GetUtcNow() };
-        var file = paths.Summary(note.Sha256);
-        Directory.CreateDirectory(Path.GetDirectoryName(file) ?? ".");
-        await System.IO.File.WriteAllTextAsync(file, JsonSerializer.Serialize(summary, Json), CancellationToken).ConfigureAwait(false);
-        await System.IO.File.WriteAllTextAsync(paths.SummaryMarkdown(note.Sha256), Summarize.Junctions.WriteSummary.Markdown(notes), CancellationToken).ConfigureAwait(false);
+        await AtomicFile.WriteAllTextAsync(paths.Summary(note.Sha256), JsonSerializer.Serialize(summary, Json), CancellationToken).ConfigureAwait(false);
+        await AtomicFile.WriteAllTextAsync(paths.SummaryMarkdown(note.Sha256), Summarize.Junctions.WriteSummary.Markdown(notes), CancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The meeting and its entry, started, and the meeting moved to where its note says it is.</summary>

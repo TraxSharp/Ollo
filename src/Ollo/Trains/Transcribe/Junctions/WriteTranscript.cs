@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Ollo.Audio;
+using Ollo.Catalog;
 using Microsoft.Extensions.Options;
 using Trax.Effect.Services.EffectJunction;
 
@@ -37,15 +38,8 @@ public class WriteTranscript(MeetingPaths paths, IOptions<OlloOptions> options)
         var lines = input.Lines.Select(l => l with { Speaker = names[l.Speaker] }).ToList();
         var md = Markdown(lines);
 
-        var md_path = paths.Transcript(sha);
-        Directory.CreateDirectory(Path.GetDirectoryName(md_path) ?? ".");
-        await File.WriteAllTextAsync(md_path, md, CancellationToken).ConfigureAwait(false);
-        await File.WriteAllTextAsync(
-                paths.TranscriptJson(sha),
-                JsonSerializer.Serialize(lines, Json),
-                CancellationToken
-            )
-            .ConfigureAwait(false);
+        await AtomicFile.WriteAllTextAsync(paths.Transcript(sha), md, CancellationToken).ConfigureAwait(false);
+        await AtomicFile.WriteAllTextAsync(paths.TranscriptJson(sha), JsonSerializer.Serialize(lines, Json), CancellationToken).ConfigureAwait(false);
 
         var work = paths.WorkDir(sha);
         if (Directory.Exists(work))

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Ollo.Audio;
 using Ollo.Catalog;
 using Ollo.Summaries;
@@ -10,12 +9,6 @@ namespace Ollo.Trains.Library;
 public class RunSearch(MeetingCatalog catalog, MeetingPaths paths) : Junction<SearchInput, SearchView>
 {
     private const int Limit = 200;
-
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        RespectNullableAnnotations = false,
-        RespectRequiredConstructorParameters = false,
-    };
 
     public override async Task<SearchView> Run(SearchInput input)
     {
@@ -52,15 +45,8 @@ public class RunSearch(MeetingCatalog catalog, MeetingPaths paths) : Junction<Se
         return new SearchView { Hits = hits.Take(Limit).ToList(), More = hits.Count > Limit };
     }
 
-    private async Task<IReadOnlyList<TranscriptLine>> Lines(string sha)
-    {
-        var path = paths.TranscriptJson(sha);
-        if (!File.Exists(path))
-            return [];
-        var stream = File.OpenRead(path);
-        await using (stream.ConfigureAwait(false))
-            return await JsonSerializer.DeserializeAsync<List<TranscriptLine>>(stream, Json, CancellationToken).ConfigureAwait(false) ?? [];
-    }
+    /// <summary>The transcript; empty when there is none, or it does not parse (one bad file never stops the rest).</summary>
+    private Task<IReadOnlyList<TranscriptLine>> Lines(string sha) => StoredTranscript.Read(paths.TranscriptJson(sha), CancellationToken);
 
     /// <summary>About 160 characters around the first match.</summary>
     private static string Snippet(string value, string text)

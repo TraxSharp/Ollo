@@ -344,6 +344,37 @@ public class NoteSyncTests
     }
 
     [Test]
+    public async Task OneUnreadableSummary_DoesNotStopTheOtherNotes()
+    {
+        Start();
+        var broken = await Transcribed("broken summary").ConfigureAwait(false);
+        var fine = await Transcribed("fine summary").ConfigureAwait(false);
+        Directory.CreateDirectory(Path.Combine(_root, "summaries"));
+        await File.WriteAllTextAsync(Path.Combine(_root, "summaries", broken + ".json"), "{ \"notes\": { \"gist\": \"cut o").ConfigureAwait(false);
+
+        Assert.That(await Export().ConfigureAwait(false), Is.GreaterThanOrEqualTo(1));
+        Assert.That((await Pending().ConfigureAwait(false)).Keys, Does.Contain(fine));
+        using var search = await Post("query { discover { meetings { search(input: { text: \"words\" }) { hits { sha256 } } } } }", UserKey).ConfigureAwait(false);
+        Assert.That(ErrorCodes(search), Is.Empty, search.RootElement.ToString());
+        using var summary = await Post($"query {{ discover {{ meetings {{ summary(input: {{ sha256: \"{broken}\" }}) {{ ready }} }} }} }}", UserKey).ConfigureAwait(false);
+        Assert.That(ErrorCodes(summary), Is.Empty, summary.RootElement.ToString());
+    }
+
+    [Test]
+    public async Task ANewCorrection_IsAChangeToEveryNote()
+    {
+        Start();
+        await Transcribed("corrected later").ConfigureAwait(false);
+        Assert.That(await Export().ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await Export().ConfigureAwait(false), Is.Zero);
+
+        using var saved = await Post("mutation { dispatch { saveCorrections(input: { rules: [{ from: \"words\", to: \"phrases\" }], dismissed: [] }) { output { problem } } } }", UserKey).ConfigureAwait(false);
+        Assert.That(ErrorCodes(saved), Is.Empty, saved.RootElement.ToString());
+
+        Assert.That(await Export().ConfigureAwait(false), Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task ANoteAtAMomentPastTheRecording_IsRefused_AndTheNotesStillExport()
     {
         Start();

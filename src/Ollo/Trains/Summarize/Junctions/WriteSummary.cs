@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Ollo.Audio;
+using Ollo.Catalog;
 using Ollo.Summaries;
 using Trax.Effect.Services.EffectJunction;
 
@@ -25,10 +26,8 @@ public class WriteSummary(MeetingPaths paths, ModelClient model, TimeProvider cl
             SuggestedProject = input.SuggestedProject,
             Skipped = input.Skipped.Count == 0 ? null : [.. input.Skipped],
         };
-        var path = paths.Summary(input.Sha256);
-        Directory.CreateDirectory(Path.GetDirectoryName(path) ?? ".");
-        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(summary, Json), CancellationToken).ConfigureAwait(false);
-        await File.WriteAllTextAsync(paths.SummaryMarkdown(input.Sha256), Markdown(input.Notes), CancellationToken).ConfigureAwait(false);
+        await AtomicFile.WriteAllTextAsync(paths.Summary(input.Sha256), JsonSerializer.Serialize(summary, Json), CancellationToken).ConfigureAwait(false);
+        await AtomicFile.WriteAllTextAsync(paths.SummaryMarkdown(input.Sha256), Markdown(input.Notes), CancellationToken).ConfigureAwait(false);
         return new SummarizeOutput { Gist = input.Notes.Gist.Trim(), Parts = input.Parts };
     }
 

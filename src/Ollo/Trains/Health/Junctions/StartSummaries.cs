@@ -32,7 +32,7 @@ public class StartSummaries(IMachineInstances instances, MeetingCatalog catalog,
         // Then, once each, the meetings summarized before summaries had tags.
         if (waiting.Count == 0)
             foreach (var sha in await catalog.MeetingsIn(MeetingState.Summarized, CancellationToken).ConfigureAwait(false))
-                if (await Summaries.Stored.Read(paths.Summary(sha), CancellationToken).ConfigureAwait(false) is { Notes.Tags: null })
+                if (await Summarize.SummaryTags.Read(paths.Summary(sha), CancellationToken).ConfigureAwait(false) is { Found: true, Tags: null })
                 {
                     waiting.Add(sha);
                     break;
