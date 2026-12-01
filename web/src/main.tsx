@@ -67,13 +67,13 @@ function KeyGate({ notice, onKey }: { notice: string | null; onKey: (key: string
         </h1>
         {inApp() ? (
           <p>
-            The server didn't accept the <strong>Ollo user key</strong> from 1Password. Update it there, then choose
-            View → Reload (⌘R). Or paste it below for this session only.
+            Ollo didn't accept the <strong>Ollo user key</strong> saved in 1Password. If you changed it, update the
+            1Password item, then choose View → Reload (⌘R). Or paste the key below for now.
           </p>
         ) : (
           <p>
-            Paste your <strong>Ollo user key</strong>: the setup printed it, or it's in your password manager as
-            "Ollo user key". It stays in this browser only.
+            Paste your <strong>Ollo user key</strong> to sign in. It's in your password manager as “Ollo user key”
+            (the setup printed it once). It stays in this browser only.
           </p>
         )}
         {notice && <p className="gate-notice">{notice}</p>}

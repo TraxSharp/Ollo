@@ -66,11 +66,32 @@ command line or in its environment, where another process could read them. View 
 
 ## Settings
 
-Settings (⌘,) has where Ollo runs, the model server and model for "This Mac", the shortcuts, and Open at Login.
+Settings (⌘,) has four tabs:
+
+- **General**: where Ollo runs (this Mac or a server), its port, opening at login, and which 1Password items hold
+  its keys.
+- **AI Models**: finds LM Studio or Ollama, lists their models, and says in plain words what's missing, with the button
+  that fixes it: *Get LM Studio*, *Start LM Studio's Server*, *Load It Now*, or *Reload With More Room* when a model is
+  loaded with too little context for long meetings (it uses LM Studio's `lms`). The server sends the model as much
+  transcript at once as the model has room for (`Ollo:SummaryPartChars`). Search by meaning (an embedding model) is
+  optional; double-checks (a decision model) need llama-server.
+- **Shortcuts**: the global shortcuts, and each command's ollo:// link.
+- **Storage**: how much room the speech tools, meetings, notes and logs take; *Re-download* the speech tools,
+  *Delete All* meetings, clear the logs, and **Uninstall Ollo…**, which removes the app, its speech tools, logs and
+  settings (and the meetings, if you tick the box), turns the server's sync job back on if Ollo turned it off, and
+  moves the app to the Trash. Your notes folder, your 1Password keys and LM Studio's models stay.
+
+The page's own buttons (the setup checklist, the summaries banner, Settings in the page) open these tabs, System
+Settings' microphone page, Audio MIDI Setup, or the notes folder in Finder or Obsidian: the page can ask the app for
+those and nothing else (`PageAction`).
+
+When something stops Ollo from starting, its window says what, with the button for it: *Try Again*, *Create the
+Keys in 1Password* (on this Mac, where any random keys do: `op item create` makes them, and the app reads them with
+`op read` like always), *How to Install It* for the 1Password CLI, or *Show the Log*.
+
 The rest is in defaults, and none of it is a secret:
 
 ```bash
-defaults write net.ollo.app LocalPort 5410                                         # "This Mac"
 defaults write net.ollo.app UserKeyRef "op://Private/Ollo user key/password"    # default: the sync job's vault
 defaults write net.ollo.app SyncKeyRef "op://Private/Ollo sync key/password"
 defaults write net.ollo.app OpPath /opt/homebrew/bin/op                            # if op is somewhere else

@@ -180,6 +180,8 @@ export function useRecorder(onSent: () => void): Recorder {
         startedAt: startedAt.toISOString(),
         mime: running.mime,
         fileName: `Recording ${stamp(startedAt)}.${extensionFor(running.mime)}`,
+        // Just a microphone (no call input): the right channel is silence, so nobody is told apart by channel.
+        imported: choice.callId ? undefined : true,
       });
       if (next) commit(next);
     },

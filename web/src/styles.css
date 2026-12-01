@@ -2209,3 +2209,318 @@ kbd {
   border-radius: var(--radius);
   background: var(--accent-soft);
 }
+
+/* The timeline as a calendar (Calendar.tsx): a week by the hour, or a month of days. */
+.view-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 12px;
+}
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.segmented button {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 4px 12px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.segmented button + button {
+  border-left: 1px solid var(--line);
+}
+.segmented button.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.calendar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.calendar-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.calendar-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.calendar-nav {
+  display: inline-flex;
+  gap: 4px;
+}
+.calendar-nav button {
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.week {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+.week-days,
+.week-grid {
+  display: grid;
+  grid-template-columns: 52px repeat(7, minmax(0, 1fr));
+}
+.week-days {
+  border-bottom: 1px solid var(--line);
+}
+.week-day {
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+.week-day strong {
+  font-size: 15px;
+  color: var(--text);
+}
+.week-day.today strong {
+  color: var(--accent);
+}
+.week-grid {
+  max-height: min(70vh, 720px);
+  overflow-y: auto;
+}
+.week-hours span {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: right;
+  padding-right: 6px;
+  transform: translateY(-7px);
+}
+.week-col {
+  position: relative;
+  border-left: 1px solid var(--line);
+  background-image: repeating-linear-gradient(to bottom, transparent 0 47px, var(--line) 47px 48px);
+}
+.week-col.today {
+  background-color: color-mix(in srgb, var(--accent-soft) 45%, transparent);
+}
+.event {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  overflow: hidden;
+  padding: 3px 6px;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.event:hover,
+.event.on {
+  background: var(--accent-soft);
+}
+.event-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.event-time {
+  color: var(--muted);
+  font-size: 11px;
+}
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--line);
+  gap: 1px;
+}
+.month-weekday {
+  background: var(--surface);
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.month-day {
+  background: var(--surface);
+  padding: 4px 5px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.month-day.outside {
+  background: var(--surface-2);
+}
+.month-day.outside .month-date {
+  color: var(--muted);
+}
+.month-date {
+  font-size: 12px;
+  font-weight: 600;
+  align-self: flex-end;
+  padding: 0 4px;
+}
+.month-day.today .month-date {
+  background: var(--accent);
+  color: var(--surface);
+  border-radius: 999px;
+}
+.month-event {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  padding: 1px 3px;
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.month-event:hover,
+.month-event.on {
+  background: var(--accent-soft);
+}
+.month-event .dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+@media (max-width: 720px) {
+  .week-days,
+  .week-grid {
+    grid-template-columns: 36px repeat(7, minmax(0, 1fr));
+  }
+  .event-time {
+    display: none;
+  }
+}
+
+/* The checklist's buttons and steps (Setup.tsx), links styled as buttons, and the "summaries are off" banner. */
+a.button {
+  display: inline-block;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  text-decoration: none;
+}
+a.button:hover {
+  background: var(--surface-2);
+}
+a.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--surface);
+  font-weight: 600;
+}
+.setup-detail {
+  margin-top: 2px;
+}
+.setup-actions,
+.setup-step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.setup-actions button,
+.setup-step-actions button {
+  font-size: 13px;
+}
+.setup-steps {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.setup .setup-steps li {
+  display: list-item;
+  border-top: 0;
+  padding: 0;
+}
+.setup-steps li.done > span:first-child {
+  text-decoration: line-through;
+  text-decoration-color: var(--line-strong);
+}
+.ok-text {
+  color: var(--ok);
+  font-weight: 600;
+}
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 760px;
+  margin-bottom: 14px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+.banner.bad {
+  background: var(--busy-soft);
+  color: var(--text);
+  border: 1px solid color-mix(in srgb, var(--busy) 35%, transparent);
+}
+.banner button {
+  flex: none;
+  font-size: 13px;
+}
+details.advanced > summary {
+  cursor: pointer;
+  color: var(--muted);
+  margin: 6px 0 10px;
+}
+.models-button {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.models-button:hover:not(:disabled) {
+  background: var(--surface-2);
+}

@@ -1,3 +1,4 @@
+import { Calendar, CalendarModePicker, readCalendarMode, saveCalendarMode, type CalendarMode } from "./Calendar";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from "react";
 import { editMeeting, notes as readNotes, settings as readSettings, timeline, TraxOperationError, type NotesResult, type TimelineResult } from "./trax/index.g";
 import { Sidebar, type Filter } from "./Sidebar";
@@ -13,10 +14,10 @@ import { SidebarResizer, usePanelWidth, useSidebarWidth } from "./PanelResizer";
 import { AskView } from "./Ask";
 import { SettingsView } from "./Settings";
 import { Cheatsheet } from "./Cheatsheet";
-import { SetupChecklist, setupDismissed, showSetupAgain } from "./Setup";
+import { SetupChecklist, SummariesOffBanner, setupDismissed, showSetupAgain } from "./Setup";
 import { keyHint, useShortcuts } from "./shortcuts";
 import { notifyChanges, notifyOn } from "./notify";
-import { tellApp } from "./key";
+import { inApp, tellApp } from "./key";
 
 const REFRESH_MS = 4000;
 const AUTH_CODES = new Set(["TRAX_AUTHORIZATION", "AUTH_NOT_AUTHENTICATED", "AUTH_NOT_AUTHORIZED", "UNAUTHENTICATED", "FORBIDDEN"]);
@@ -35,6 +36,11 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
       return "timeline";
     }
   });
+  const [calendarMode, setCalendarMode] = useState<CalendarMode>(readCalendarMode);
+  const pickCalendarMode = (m: CalendarMode) => {
+    setCalendarMode(m);
+    saveCalendarMode(m);
+  };
   const [notes, setNotes] = useState<Map<string, NonNullable<NotesResult>["meetings"][number]>>(new Map());
   const [toast, setToast] = useState<string | null>(null);
   /** Where to open the selected meeting's transcript (a search hit's time). */
@@ -262,7 +268,12 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
             <h1>{view === "settings" && !searching ? "Settings" : heading(filter, projects)}</h1>
             <p className="muted">
               {(view === "timeline" ? shown : filtered).length === 1 ? "1 meeting" : `${(view === "timeline" ? shown : filtered).length} meetings`}
-              {offline && <span className="offline"> · can't reach the app ({offline})</span>}
+              {offline && (
+                <span className="offline" title={offline}>
+                  {" "}
+                  · Ollo isn't responding{inApp() ? ". If this lasts, choose View → Reload (⌘R)" : ". Is it still running?"}
+                </span>
+              )}
             </p>
           </div>
           <div className="head-actions">
@@ -306,7 +317,18 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
             {toast}
           </div>
         )}
-        {setupOpen && data && !searching && view === "timeline" && <SetupChecklist data={data} onClose={() => setSetupOpen(false)} />}
+        {setupOpen && data && !searching && view === "timeline" && (
+          <SetupChecklist data={data} onClose={() => setSetupOpen(false)} onRefresh={refresh} />
+        )}
+        {!(setupOpen && view === "timeline") && data?.model === "Unavailable" && !searching && view !== "settings" && (
+          <SummariesOffBanner
+            onOpen={() => {
+              showSetupAgain();
+              setSetupOpen(true);
+              pickView("timeline");
+            }}
+          />
+        )}
         <UploadList recorder={recorder} />
         {recorder.liveText && (
           <LivePanel
@@ -319,7 +341,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
           />
         )}
         {data === null ? (
-          <p className="empty">{offline ? "Waiting for the app…" : "Loading…"}</p>
+          <p className="empty">{offline ? "Waiting for Ollo to answer…" : "Loading…"}</p>
         ) : searching ? (
           <SearchView text={search.trim()} meetings={filtered} onSelect={select} onOpenAt={(sha, at) => select(sha, at)} />
         ) : view === "notes" ? (
@@ -351,13 +373,24 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
         ) : view === "decisions" ? (
           <DecisionsView meetings={filtered} notes={notes} projects={projects} onSelect={select} onChanged={changed} />
         ) : (
-          <Timeline
-            meetings={shown}
-            projects={projects}
-            selected={selected}
-            onSelect={select}
-            unsynced={data.vault.state === "NotSetUp" || data.vault.state === "Unknown" ? undefined : new Set(data.vault.changed)}
-          />
+          <>
+            <div className="view-bar">
+              <CalendarModePicker mode={calendarMode} onMode={pickCalendarMode} />
+            </div>
+            {calendarMode === "list" || shown.length === 0 ? (
+              <Timeline
+                meetings={shown}
+                projects={projects}
+                selected={selected}
+                onSelect={select}
+                hasAny={meetings.length > 0}
+                onShowAll={() => setFilter({ project: "all", tag: null, archived: false })}
+                unsynced={data.vault.state === "NotSetUp" || data.vault.state === "Unknown" ? undefined : new Set(data.vault.changed)}
+              />
+            ) : (
+              <Calendar mode={calendarMode} meetings={shown} projects={projects} selected={selected} onSelect={select} />
+            )}
+          </>
         )}
       </main>
       {current && (

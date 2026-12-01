@@ -1,3 +1,4 @@
+import { SummariesOffNote } from "./Setup";
 import { useState } from "react";
 import { ask, TraxOperationError, type AskResult } from "./trax/index.g";
 import { Markdown } from "./markdown";
@@ -57,15 +58,18 @@ export function AskView({
           onChange={(e) => setQuestion(e.target.value)}
           aria-label="Your question"
         />
-        <button type="submit" className="primary" disabled={busy || question.trim().length < 3}>
+        <button type="submit" className="primary" disabled={busy || question.trim().length < 3 || (offline && model !== "Unknown")}>
           {busy ? "Thinking…" : "Ask"}
         </button>
       </form>
-      <p className="muted small">
-        Answered by your own model server from the meetings that match best{project ? ` in ${project.name}` : ""}. Nothing leaves
-        your machine.
-        {offline && <span className="offline"> The model server isn't answering right now.</span>}
-      </p>
+      {offline && model !== "Unknown" ? (
+        <SummariesOffNote />
+      ) : (
+        <p className="muted small">
+          Answered by your own AI app from the meetings that match best{project ? ` in ${project.name}` : ""}. Nothing leaves
+          your computer.
+        </p>
+      )}
       {history.length === 0 && (
         <div className="ask-examples">
           {EXAMPLES.map((x) => (

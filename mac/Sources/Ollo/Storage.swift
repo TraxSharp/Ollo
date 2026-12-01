@@ -1,0 +1,93 @@
+import AppKit
+import ServiceManagement
+
+/// What Ollo keeps on this Mac, how much room each part takes, and removing it: the speech tools, the meetings, the
+/// logs, or everything (Uninstall). The notes folder (~/Ollo) and the keys in 1Password are the person's and are
+/// never removed here.
+enum Storage {
+    static let olloFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Ollo", isDirectory: true)
+    static let notes = olloFolder.appendingPathComponent("notes", isDirectory: true)
+    static let lmStudioModels = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".lmstudio/models", isDirectory: true)
+
+    /// The bytes a folder takes on disk (0 if it isn't there). Off the main thread: a big folder takes a moment.
+    static func size(_ url: URL) async -> Int64 {
+        await Task.detached(priority: .utility) { sizeNow(url) }.value
+    }
+
+    private nonisolated static func sizeNow(_ url: URL) -> Int64 {
+        guard let walk = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .isRegularFileKey]) else { return 0 }
+        var total: Int64 = 0
+        while let file = walk.nextObject() as? URL {
+            let values = try? file.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .isRegularFileKey])
+            if values?.isRegularFile == true { total += Int64(values?.totalFileAllocatedSize ?? 0) }
+        }
+        return total
+    }
+
+    static func text(_ bytes: Int64) -> String {
+        bytes == 0 ? "nothing" : ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    static func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
+
+    static func reveal(_ url: URL) {
+        if exists(url) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else {
+            NSWorkspace.shared.open(url.deletingLastPathComponent())
+        }
+    }
+
+    /// Opens the notes folder as an Obsidian vault (Obsidian asks to add it the first time), or Obsidian's site if it
+    /// isn't installed.
+    @MainActor
+    static func openNotesInObsidian() {
+        try? FileManager.default.createDirectory(at: notes, withIntermediateDirectories: true)
+        if NSWorkspace.shared.urlForApplication(withBundleIdentifier: "md.obsidian") != nil {
+            var parts = URLComponents()
+            parts.scheme = "obsidian"
+            parts.host = "open"
+            parts.queryItems = [URLQueryItem(name: "path", value: notes.path)]
+            if let url = parts.url { NSWorkspace.shared.open(url) }
+        } else {
+            let alert = NSAlert()
+            alert.messageText = "Obsidian isn't installed"
+            alert.informativeText = "Obsidian is a free notes app. Ollo saves each meeting's notes in \(notes.path); open that folder in Obsidian (as a vault) to read and link them."
+            alert.addButton(withTitle: "Get Obsidian")
+            alert.addButton(withTitle: "Show the Notes in Finder")
+            alert.addButton(withTitle: "Cancel")
+            switch alert.runModal() {
+            case .alertFirstButtonReturn: NSWorkspace.shared.open(URL(string: "https://obsidian.md")!)
+            case .alertSecondButtonReturn: reveal(notes)
+            default: break
+            }
+        }
+    }
+
+    static func remove(_ url: URL) {
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    /// Everything the app put on this Mac apart from the person's own files, and its settings; then the app goes to
+    /// the Trash. The sync job is turned back on if the app turned it off. `meetings` also removes the meetings.
+    @MainActor
+    static func uninstall(deletingMeetings meetings: Bool) {
+        try? SMAppService.mainApp.unregister()
+        HotKeys.shared.suspend()
+        if UserDefaults.standard.bool(forKey: "TurnedOffSyncAgent") { SyncJob.enableAgent() }
+        remove(Paths.stt)
+        remove(Paths.logs)
+        remove(Paths.serverPid)
+        if meetings {
+            remove(Paths.support)
+        } else {
+            // Keep the meetings where a reinstalled Ollo finds them again.
+            for item in (try? FileManager.default.contentsOfDirectory(at: Paths.support, includingPropertiesForKeys: nil)) ?? []
+                where item.lastPathComponent != Paths.data.lastPathComponent { remove(item) }
+        }
+        if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
+        NSWorkspace.shared.recycle([Bundle.main.bundleURL]) { _, _ in
+            Task { @MainActor in NSApp.terminate(nil) }
+        }
+    }
+}

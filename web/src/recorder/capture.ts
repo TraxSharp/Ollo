@@ -90,14 +90,16 @@ interface Graph {
 /** Both inputs, open, merged left/right, with a meter on each. */
 async function openGraph(choice: DeviceChoice): Promise<Graph> {
   const mic = await open(choice.micId);
-  let call: MediaStream;
-  try {
-    call = await open(choice.callId);
-  } catch (e) {
-    mic.getTracks().forEach((t) => t.stop());
-    throw e;
+  const streams = [mic];
+  // No call input ("just this microphone": an in-person meeting, or no BlackHole): the right channel stays silent.
+  if (choice.callId) {
+    try {
+      streams.push(await open(choice.callId));
+    } catch (e) {
+      mic.getTracks().forEach((t) => t.stop());
+      throw e;
+    }
   }
-  const streams = [mic, call];
   const ctx = new AudioContext();
   const merger = ctx.createChannelMerger(2);
   const gate = ctx.createGain();
@@ -125,7 +127,7 @@ async function openGraph(choice: DeviceChoice): Promise<Graph> {
     streams,
     merger,
     gate,
-    levels: () => (closed ? { you: 0, call: 0 } : { you: level(meters[0]), call: level(meters[1]) }),
+    levels: () => (closed ? { you: 0, call: 0 } : { you: level(meters[0]), call: meters[1] ? level(meters[1]) : 0 }),
     async close() {
       if (closed) return;
       closed = true;

@@ -34,11 +34,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.muted = muted
             self?.updateIcon()
         }
-        server.onFailure = { [weak self] message in
-            self?.main.showStatus("Ollo's server stopped.", detail: message, problem: true)
+        server.onFailure = { [weak self] message, log in
+            self?.main.showStatus("Ollo's server stopped.", detail: message, problem: true,
+                                  buttons: [.init(id: "retry", title: "Try Again", primary: true), .init(id: "logs", title: "Show the Log")], log: log)
         }
         settings.onModeChange = { [weak self] in self?.switchMode(to: $0) }
         settings.onRestartServer = { [weak self] in self?.connect(restart: true) }
+        settings.stopServer = { [weak self] in
+            self?.connecting?.cancel()
+            self?.sync.stop()
+            await self?.server.stop()
+        }
+        main.onPageAction = { [weak self] in self?.pageAction($0) }
+        main.onStatusAction = { [weak self] in self?.statusAction($0) }
 
         guard Config.mode != nil || Config.chooseMode() != nil else { NSApp.terminate(nil); return }
         // Opened at login: just the menu bar item. Opened by hand: the window too.
@@ -66,7 +74,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case .remote:
                 sync.stop()
                 guard let url = Config.serverURL ?? Config.askForServer() else {
-                    return main.showStatus("No server is set.", detail: "Choose one in Settings (⌘,).", problem: true)
+                    return main.showStatus("No server is set.", detail: "Choose your Ollo server in Settings.", problem: true,
+                                           buttons: [.init(id: "settings", title: "Settings…", primary: true)])
                 }
                 main.showStatus("Opening Ollo…")
                 let key = try MainWindow.checkKey(try await OnePassword.read(Config.userKeyRef), ref: Config.userKeyRef)
@@ -74,12 +83,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case .local:
                 if !SpeechTools.ready() {
                     try await SpeechTools.install { [main] text, fraction in
-                        main.showStatus("Setting up Ollo on this Mac", detail: "Downloading the speech tools and models, once.\n\n" + text, progress: fraction)
+                        main.showStatus("Setting up Ollo on this Mac", detail: "Downloading the speech tools and models, once (about 700 MB). You can close this window: Ollo keeps going in the menu bar.\n\n" + text, progress: fraction)
                     }
                 }
                 let user = try MainWindow.checkKey(try await OnePassword.read(Config.userKeyRef), ref: Config.userKeyRef)
                 if restart || !server.isRunning {
                     main.showStatus("Starting Ollo…")
+                    await AIModels.findIfUnset()
+                    server.summaryPartChars = await summaryPartChars()
                     let syncKey = try MainWindow.checkKey(try await OnePassword.read(Config.syncKeyRef), ref: Config.syncKeyRef)
                     await server.stop()
                     try await server.start(userKey: user, syncKey: syncKey)
@@ -89,9 +100,93 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         } catch is CancellationError {
         } catch {
-            main.showStatus(Config.mode == .local ? "Ollo couldn't start on this Mac." : "Ollo couldn't open.",
-                            detail: error.localizedDescription, problem: true)
+            showProblem(error)
         }
+    }
+
+    /// What went wrong, in words, with the buttons that fix it.
+    private func showProblem(_ error: Error) {
+        let retry = MainWindow.StatusButton(id: "retry", title: "Try Again", primary: true)
+        let title = Config.mode == .local ? "Ollo couldn't start on this Mac." : "Ollo couldn't open."
+        if let op = error as? OnePassword.Failure {
+            let vault = Config.userKeyRef.replacingOccurrences(of: "op://", with: "").split(separator: "/").first.map(String.init) ?? "Private"
+            switch op.kind {
+            case .notInstalled:
+                main.showStatus("Ollo needs 1Password's command-line tool.", detail: op.message, problem: true,
+                                buttons: [.init(id: "get-op", title: "How to Install It", primary: true), .init(id: "retry", title: "Try Again")])
+            case .missingItem where Config.mode == .local:
+                main.showStatus("Ollo needs two keys in 1Password.",
+                                detail: "\(op.message) Ollo keeps its keys in 1Password and nowhere else. On this Mac they can be any random keys, so 1Password can make them now: “\(OnePassword.itemName(Config.userKeyRef))” and “\(OnePassword.itemName(Config.syncKeyRef))”, in your vault “\(vault)”.",
+                                problem: true,
+                                buttons: [.init(id: "create-keys", title: "Create the Keys in 1Password", primary: true), .init(id: "retry", title: "Try Again")],
+                                log: op.said)
+            case .missingItem:
+                main.showStatus("Ollo needs your user key in 1Password.",
+                                detail: "\(op.message) Your server's user key came from whoever set the server up (its setup printed it). Save it in 1Password as a password item named “\(OnePassword.itemName(Config.userKeyRef))” in the vault “\(vault)”, then try again.",
+                                problem: true, buttons: [retry, .init(id: "settings", title: "Settings…")], log: op.said)
+            case .other:
+                main.showStatus(title, detail: op.message, problem: true, buttons: [retry], log: op.said)
+            }
+        } else if let failure = error as? LocalServer.Failure {
+            main.showStatus(title, detail: failure.message, problem: true,
+                            buttons: [retry, .init(id: "settings", title: "Settings…"), .init(id: "logs", title: "Show the Log")], log: failure.log)
+        } else if error is SpeechTools.Failure || (error as NSError).domain == NSURLErrorDomain {
+            main.showStatus("Ollo couldn't download its speech tools.",
+                            detail: "Ollo downloads its speech tools once, about 700 MB. Check that this Mac is online, then try again.",
+                            problem: true, buttons: [retry], log: error.localizedDescription)
+        } else {
+            main.showStatus(title, detail: error.localizedDescription, problem: true, buttons: [retry, .init(id: "settings", title: "Settings…")])
+        }
+    }
+
+    private func statusAction(_ id: String) {
+        switch id {
+        case "retry": connect(restart: false)
+        case "settings": settings.show(.general)
+        case "logs": Storage.reveal(Paths.logs.appendingPathComponent("server.log"))
+        case "get-op": NSWorkspace.shared.open(URL(string: "https://developer.1password.com/docs/cli/get-started/")!)
+        case "create-keys":
+            main.showStatus("Creating the keys in 1Password…", detail: "1Password may ask you to approve Ollo.")
+            Task {
+                do {
+                    for ref in [Config.userKeyRef, Config.syncKeyRef] {
+                        do {
+                            _ = try await OnePassword.read(ref) // already there: left as it is
+                        } catch let e as OnePassword.Failure where e.kind == .missingItem {
+                            try await OnePassword.create(ref)
+                        }
+                    }
+                    connect(restart: true)
+                } catch {
+                    showProblem(error)
+                }
+            }
+        default: break
+        }
+    }
+
+    private func pageAction(_ action: PageAction) {
+        switch action {
+        case .settingsGeneral: settings.show(.general)
+        case .settingsModels: settings.show(.models)
+        case .settingsStorage: settings.show(.storage)
+        case .privacyMicrophone:
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+        case .audioMidi:
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.audio.AudioMIDISetup") {
+                NSWorkspace.shared.openApplication(at: url, configuration: .init())
+            }
+        case .notesReveal: Storage.reveal(Storage.notes)
+        case .notesObsidian: Storage.openNotesInObsidian()
+        }
+    }
+
+    /// How much transcript the server sends the model at once: as much as the model is loaded with room for.
+    private func summaryPartChars() async -> Int? {
+        guard let base = Config.modelURL, let model = Config.model else { return nil }
+        let status = await AIModels.status(base)
+        guard let context = status.chat.first(where: { $0.id == model })?.context else { return nil }
+        return AIModels.partChars(context: context)
     }
 
     /// On this Mac the app syncs the inbox and notes itself. If the sync job for a server is still on, the two would

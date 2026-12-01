@@ -81,8 +81,24 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('ollo:command', { detail: '\(command.rawValue)' }))")
     }
 
+    /// A button on the page asked the app for something (open a Settings tab, a place on the Mac): one of
+    /// PageAction's few cases, nothing else.
+    var onPageAction: ((PageAction) -> Void)?
+    /// A button on one of the app's own status pages (Try Again, Open Settings…).
+    var onStatusAction: ((String) -> Void)?
+
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any], isServer(message.frameInfo.request.url) else { return }
+        guard let body = message.body as? [String: Any], message.frameInfo.isMainFrame else { return }
+        if statusShown {
+            // Only the app's own status page is loaded: its buttons.
+            if let id = body["statusAction"] as? String { onStatusAction?(id) }
+            return
+        }
+        guard isServer(message.frameInfo.request.url) else { return }
+        if let action = (body["action"] as? String).flatMap(PageAction.init(rawValue:)) {
+            onPageAction?(action)
+            return
+        }
         onRecording?(body["recording"] as? Bool ?? false, body["muted"] as? Bool ?? false)
     }
 
@@ -112,33 +128,58 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         """
     }
 
-    /// A page of the app's own: what it is doing (with a progress bar when `progress` is set), or what went wrong.
-    func showStatus(_ title: String, detail: String = "", progress: Double? = nil, problem: Bool = false) {
+    /// A button on a status page: its id comes back through onStatusAction.
+    struct StatusButton {
+        let id: String
+        let title: String
+        var primary = false
+    }
+
+    /// A page of the app's own: what it is doing (with a progress bar when `progress` is set), or what went wrong,
+    /// with buttons for what to do about it.
+    func showStatus(_ title: String, detail: String = "", progress: Double? = nil, problem: Bool = false,
+                    buttons: [StatusButton] = [], log: String? = nil) {
         server = nil
-        let json = { (v: String) in String(data: try! JSONEncoder().encode(v), encoding: .utf8)! }
+        func json<T: Encodable>(_ v: T) -> String { String(data: try! JSONEncoder().encode(v), encoding: .utf8)! }
+        let buttonList = buttons.map { ["id": $0.id, "title": $0.title, "primary": $0.primary ? "1" : ""] }
+        let call = "update(\(json(title)), \(json(detail)), \(progress.map { String($0) } ?? "null"), \(problem), \(json(buttonList)), \(json(log ?? "")))"
         if statusShown {
-            web.evaluateJavaScript("update(\(json(title)), \(json(detail)), \(progress.map { String($0) } ?? "null"), \(problem))")
+            web.evaluateJavaScript(call)
             return
         }
         statusShown = true
         let html = """
         <!doctype html><meta charset="utf-8"><style>
-        :root { color-scheme: light dark; } body { font: 14px -apple-system; margin: 0; display: grid; place-items: center; height: 100vh; }
+        :root { color-scheme: light dark; --accent: #2347c8; } @media (prefers-color-scheme: dark) { :root { --accent: #8fa8ff; } }
+        body { font: 14px -apple-system; margin: 0; display: grid; place-items: center; height: 100vh; }
         main { width: min(560px, 90vw); padding: 24px; } h1 { font-size: 18px; font-weight: 600; }
-        pre { white-space: pre-wrap; opacity: .75; font: 12px ui-monospace, monospace; max-height: 50vh; overflow: auto; }
-        progress { width: 100%; } .hint { opacity: .75; } .problem .hint { display: block; } .hint { display: none; }
-        </style><main id="m"><h1 id="t"></h1><progress id="p" max="1"></progress><pre id="d"></pre>
-        <p class="hint">Fix it, then choose View → Reload (⌘R). The log is in ~/Library/Logs/Ollo.</p></main>
+        #d { white-space: pre-wrap; line-height: 1.5; } progress { width: 100%; }
+        #b { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+        button { font: inherit; padding: 6px 14px; border-radius: 7px; border: 1px solid #8884; background: transparent; color: inherit; cursor: pointer; }
+        button.primary { background: var(--accent); border-color: var(--accent); color: white; font-weight: 600; }
+        details { margin-top: 18px; opacity: .8; } summary { cursor: pointer; font-size: 12px; }
+        pre { white-space: pre-wrap; font: 11px ui-monospace, monospace; max-height: 35vh; overflow: auto; }
+        </style><main id="m"><h1 id="t"></h1><progress id="p" max="1"></progress><div id="d"></div><div id="b"></div>
+        <details id="l"><summary>Details for troubleshooting</summary><pre id="lt"></pre></details></main>
         <script>
-        function update(title, detail, progress, problem) {
+        function update(title, detail, progress, problem, buttons, log) {
           document.getElementById("t").textContent = title;
           document.getElementById("d").textContent = detail;
           const p = document.getElementById("p");
           p.style.display = progress === null ? "none" : "block";
           if (progress !== null) p.value = progress;
-          document.getElementById("m").className = problem ? "problem" : "";
+          const b = document.getElementById("b");
+          b.replaceChildren(...buttons.map((x) => {
+            const e = document.createElement("button");
+            e.textContent = x.title;
+            if (x.primary) e.className = "primary";
+            e.onclick = () => window.webkit.messageHandlers.ollo.postMessage({ statusAction: x.id });
+            return e;
+          }));
+          document.getElementById("l").style.display = log ? "block" : "none";
+          document.getElementById("lt").textContent = log;
         }
-        update(\(json(title)), \(json(detail)), \(progress.map { String($0) } ?? "null"), \(problem));
+        \(call);
         </script>
         """
         web.loadHTMLString(html, baseURL: nil)
@@ -182,7 +223,12 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         guard code != NSURLErrorCancelled, code != 102 /* frame load interrupted: a download */ else { return }
         let host = server?.host ?? "the server"
         showStatus("Ollo can't reach \(host).",
-                   detail: "\(error.localizedDescription)" + (Config.mode == .remote ? "\n\nIs Tailscale connected?" : ""), problem: true)
+                   detail: Config.mode == .remote
+                       ? "Check that Tailscale is on and connected (its menu bar icon), and that the server is running. Then try again."
+                       : "Ollo's server on this Mac isn't answering. Try again; if it keeps happening, restart Ollo.",
+                   problem: true,
+                   buttons: [StatusButton(id: "retry", title: "Try Again", primary: true), StatusButton(id: "settings", title: "Settings…")],
+                   log: error.localizedDescription)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if server != nil { reload() } }
@@ -262,4 +308,15 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         target?.userContentController(c, didReceive: message)
     }
+}
+
+/// What the page may ask the app to do (web/src/key.ts, AppAction).
+enum PageAction: String {
+    case settingsGeneral = "settings.general"
+    case settingsModels = "settings.models"
+    case settingsStorage = "settings.storage"
+    case privacyMicrophone = "privacy.microphone"
+    case audioMidi = "audio.midi"
+    case notesReveal = "notes.reveal"
+    case notesObsidian = "notes.obsidian"
 }

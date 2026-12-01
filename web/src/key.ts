@@ -16,6 +16,20 @@ export function tellApp(message: { recording: boolean; muted: boolean }): void {
   if (inApp()) window.webkit?.messageHandlers?.ollo?.postMessage(message);
 }
 
+/** What the page can ask the Mac app to do: open one of its Settings tabs, or a place on the Mac. Nothing else. */
+export type AppAction =
+  | "settings.general"
+  | "settings.models"
+  | "settings.storage"
+  | "privacy.microphone"
+  | "audio.midi"
+  | "notes.reveal"
+  | "notes.obsidian";
+
+export function askApp(action: AppAction): void {
+  if (inApp()) window.webkit?.messageHandlers?.ollo?.postMessage({ action });
+}
+
 /** Whether the page is running inside the Ollo Mac app. */
 export function inApp(): boolean {
   return typeof window !== "undefined" && window.olloApp !== undefined;

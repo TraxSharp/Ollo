@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { archiveProject, createProject, renameProject, type TimelineResult } from "./trax/index.g";
 import { dropTarget } from "./drag";
 import { Logo } from "./Logo";
+import { askApp, inApp } from "./key";
 import { hue, problemText, type Meeting, type Project, modelLabel } from "./format";
 
 export type Filter = { project: "all" | "unfiled" | string; tag: string | null; archived: boolean };
@@ -67,7 +68,13 @@ export function Sidebar({ meetings, projects, filter, model, models, toolbar, on
         <Logo />
       </div>
       {toolbar && <div className="toolbar">{toolbar}</div>}
-      <ModelsStatus link={model} models={models} />
+      {inApp() ? (
+        <button className="models-button" title="AI models: set up or change them" onClick={() => askApp("settings.models")}>
+          <ModelsStatus link={model} models={models} />
+        </button>
+      ) : (
+        <ModelsStatus link={model} models={models} />
+      )}
 
       <ul className="nav-list">
         <NavItem label="All meetings" n={live.length} on={filter.project === "all"} onClick={() => pick("all")} />
@@ -183,12 +190,16 @@ export function Sidebar({ meetings, projects, filter, model, models, toolbar, on
         <button className="link foot-button" onClick={onShortcuts}>
           Keyboard cheatsheet <kbd>?</kbd>
         </button>
-        <a className="foot-link" href="/trax/dashboard" target="_blank" rel="noreferrer">
-          Trax console
-        </a>
-        <button className="link" onClick={onSignOut}>
-          Forget key
-        </button>
+        {!inApp() && (
+          <button
+            className="link"
+            onClick={() => {
+              if (window.confirm("Sign out of Ollo in this browser? You'll need your Ollo user key to sign in again.")) onSignOut();
+            }}
+          >
+            Sign out
+          </button>
+        )}
       </div>
     </nav>
   );
@@ -269,7 +280,7 @@ function NameInput({ initial, placeholder, onDone }: { initial: string; placehol
   );
 }
 
-const roleLabel: Record<string, string> = { summaries: "Summaries", decisions: "Decisions", search: "Search" };
+const roleLabel: Record<string, string> = { summaries: "Summaries", decisions: "Double-checks", search: "Search by meaning" };
 
 /**
  * Whether the app can reach each model it uses, as the health check saw it (every 30 s): connected means the model
@@ -287,14 +298,14 @@ function ModelsStatus({ link, models }: { link: string; models: TimelineResult["
         const state = !checked
           ? "checking…"
           : !m.connected
-            ? "not connected"
+            ? "off"
             : m.role === "summaries" && link === "Busy"
               ? "working"
               : m.status === "loaded"
-                ? "connected · loaded"
+                ? "ready"
                 : m.status === "sleeping"
-                  ? "connected · asleep"
-                  : "connected";
+                  ? "ready (asleep)"
+                  : "ready";
         const tone = !checked ? "quiet" : m.connected ? "ok" : "bad";
         return (
           <li key={m.role} title={m.name}>

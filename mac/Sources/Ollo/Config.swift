@@ -14,6 +14,8 @@ enum Mode: String {
 ///   defaults write net.ollo.app LocalPort 5410
 ///   defaults write net.ollo.app ModelURL http://localhost:1234/v1     (This Mac: the summaries' model server)
 ///   defaults write net.ollo.app Model qwen3.6-35b-a3b
+///   defaults write net.ollo.app EmbeddingModel text-embedding-nomic-embed-text-v1.5   (optional)
+///   defaults write net.ollo.app DecisionModel nimble-9b-v3                            (optional, llama-server)
 ///   defaults write net.ollo.app OpPath /opt/homebrew/bin/op
 enum Config {
     private static var defaults: UserDefaults { .standard }
@@ -32,8 +34,11 @@ enum Config {
     }
 
     static var localPort: Int {
-        let port = defaults.integer(forKey: "LocalPort")
-        return (1024...65535).contains(port) ? port : 5410
+        get {
+            let port = defaults.integer(forKey: "LocalPort")
+            return (1024...65535).contains(port) ? port : 5410
+        }
+        set { defaults.set(newValue, forKey: "LocalPort") }
     }
 
     static var localURL: URL { URL(string: "http://127.0.0.1:\(localPort)")! }
@@ -61,6 +66,18 @@ enum Config {
     static var model: String? {
         get { defaults.string(forKey: "Model").flatMap { $0.isEmpty ? nil : $0 } }
         set { defaults.set(newValue, forKey: "Model") }
+    }
+
+    /// Optional, on the same model server: an embedding model (search and follow-ups by meaning, not only by words).
+    static var embeddingModel: String? {
+        get { defaults.string(forKey: "EmbeddingModel").flatMap { $0.isEmpty ? nil : $0 } }
+        set { defaults.set(newValue, forKey: "EmbeddingModel") }
+    }
+
+    /// Optional, on the same model server: a decision model answering /systemone (Nimble, through llama-server).
+    static var decisionModel: String? {
+        get { defaults.string(forKey: "DecisionModel").flatMap { $0.isEmpty ? nil : $0 } }
+        set { defaults.set(newValue, forKey: "DecisionModel") }
     }
 
     /// Accepts an https URL, or http only to this Mac, and keeps just its origin.

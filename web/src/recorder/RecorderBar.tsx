@@ -4,6 +4,7 @@ import { context, stateOf } from "./machine";
 import { isCallDevice, listInputs, preview, savedChoice, saveChoice, supported, type DeviceChoice, type Levels, type Preview } from "./capture";
 import type { Recorder } from "./useRecorder";
 import { keyHint } from "../shortcuts";
+import { inApp } from "../key";
 
 /** Fired (by the N shortcut) to open the note field while recording. */
 export const NOTE_EVENT = "ollo:note";
@@ -14,7 +15,12 @@ export function RecordButton({ recorder }: { recorder: Recorder }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!supported()) return <p className="muted rec-note">This browser can't record here.</p>;
+  if (!supported())
+    return (
+      <p className="muted rec-note" title="Recording needs Safari, Chrome or Firefox on an https address, or the Ollo app. Import a file still works.">
+        Recording isn't available in this browser.
+      </p>
+    );
 
   const begin = async (choice: DeviceChoice) => {
     setBusy(true);
@@ -218,7 +224,8 @@ function DeviceDialog({
         const has = (id: string) => found.some((d) => d.deviceId === id);
         const byLabel = (label: string | undefined) => found.find((d) => d.label === label)?.deviceId;
         setMic((m) => (has(m) ? m : (byLabel(saved?.micLabel) ?? found.find((d) => !isCallDevice(d))?.deviceId ?? "")));
-        setCall((c) => (has(c) ? c : (byLabel(saved?.callLabel) ?? found.find(isCallDevice)?.deviceId ?? "")));
+        // "Just this microphone" last time stays so; otherwise the same call input as last time, or BlackHole.
+        setCall((c) => (saved && !saved.callId ? "" : has(c) ? c : (byLabel(saved?.callLabel || undefined) ?? found.find(isCallDevice)?.deviceId ?? "")));
       })
       .catch((e) => setProblem(startError(e)));
     // Once, when the dialog opens.
@@ -226,7 +233,9 @@ function DeviceDialog({
   }, []);
 
   const label = (id: string) => inputs?.find((d) => d.deviceId === id)?.label ?? "";
-  const ready = !!mic && !!call && mic !== call;
+  // The call input is optional: without one only the microphone is recorded (an in-person meeting, or no BlackHole yet).
+  const ready = !!mic && mic !== call;
+  const hasBlackHole = !!inputs?.some(isCallDevice);
   const choice = (): DeviceChoice => ({ micId: mic, micLabel: label(mic), callId: call, callLabel: label(call) });
 
   // Test: both inputs open, levels only, nothing recorded or sent.
@@ -282,16 +291,24 @@ function DeviceDialog({
               </select>
             </label>
             <label>
-              The call <span className="muted">(right channel)</span>
+              Other people on a call <span className="muted">(right channel)</span>
               <select value={call} onChange={(e) => setCall(e.target.value)}>
-                <option value="">Choose…</option>
-                {inputs.map((d) => (
-                  <option key={d.deviceId} value={d.deviceId}>
-                    {d.label || "Unnamed input"}
-                  </option>
-                ))}
+                <option value="">Nobody else: just this microphone</option>
+                {inputs
+                  .filter((d) => d.deviceId !== mic)
+                  .map((d) => (
+                    <option key={d.deviceId} value={d.deviceId}>
+                      {d.label || "Unnamed input"}
+                    </option>
+                  ))}
               </select>
             </label>
+            {!call && (
+              <p className="muted small">
+                Fine for a meeting in the room: everyone is heard through your microphone. On a video call with headphones on,
+                the others aren't, so pick where the call's sound goes{hasBlackHole ? " (BlackHole 2ch)" : ""}.
+              </p>
+            )}
             {call && !isCallDevice(inputs.find((d) => d.deviceId === call) ?? ({ label: "" } as MediaDeviceInfo)) && (
               <p className="problem">
                 The call is usually <strong>BlackHole 2ch</strong>: that's where your call app's sound arrives. Anything else
@@ -315,24 +332,29 @@ function DeviceDialog({
               {testing && (
                 <>
                   <Meter label="You" value={levels.you} />
-                  <Meter label="Call" value={levels.call} />
+                  {call && <Meter label="Call" value={levels.call} />}
                 </>
               )}
             </div>
-            {testing && loudest.call < 0.05 && (
+            {testing && call && loudest.call < 0.05 && (
               <p className="muted small">
-                The call side is silent. Play something in your call app, with its output on your Multi-Output Device: this
-                meter should move.
+                The call side is silent. Play something in your call app: this meter should move. If it doesn't, the call
+                app's sound isn't going to BlackHole yet (see “Record the other people on calls” in the setup checklist).
               </p>
             )}
-            {!inputs.some(isCallDevice) && (
-              <p className="problem">BlackHole isn't showing up. Restart the browser after installing it.</p>
+            {!hasBlackHole && (
+              <details className="muted small">
+                <summary>Recording video calls with headphones on?</summary>
+                <p>
+                  Ollo hears the other people through a free audio helper, BlackHole. Install it from{" "}
+                  <a href="https://existential.audio/blackhole/" target="_blank" rel="noreferrer">
+                    existential.audio/blackhole
+                  </a>{" "}
+                  (choose BlackHole 2ch), then {inApp() ? "quit and reopen Ollo" : "restart this browser"}. The setup
+                  checklist walks you through the rest.
+                </p>
+              </details>
             )}
-            <p className="muted small">
-              The call is whatever your call app plays into BlackHole: set its output to a Multi-Output Device of your
-              speakers and BlackHole (Audio MIDI Setup). When the browser asks to use a microphone, let it remember the
-              choice so it doesn't ask every time.
-            </p>
           </>
         )}
         <div className="dialog-actions">
@@ -384,7 +406,10 @@ export function UploadList({ recorder }: { recorder: Recorder }) {
   return (
     <ul className="uploads">
       {!recorder.durable && (
-        <li className="upload bad">This browser isn't keeping recordings on disk: closing the tab mid-recording loses it.</li>
+        <li className="upload bad">
+          This window can't keep recordings safe on disk (a private window, or site data is blocked), so closing it
+          mid-recording loses the recording. Open Ollo in a normal window, or use the Ollo app.
+        </li>
       )}
       {shown.map((s) => {
         const ctx = context(s);
@@ -400,7 +425,7 @@ export function UploadList({ recorder }: { recorder: Recorder }) {
                 <button
                   className="danger"
                   onClick={() => {
-                    if (window.confirm("Delete this recording from the browser? It hasn't reached the app.")) void recorder.discard(ctx.id);
+                    if (window.confirm("Delete this recording? It never reached Ollo, so it can't be recovered. Use “Save file” first to keep a copy.")) void recorder.discard(ctx.id);
                   }}
                 >
                   Delete
@@ -443,7 +468,10 @@ function clock(total: number): string {
 
 function startError(e: unknown): string {
   const name = e instanceof DOMException ? e.name : "";
-  if (name === "NotAllowedError") return "The browser wasn't allowed to use the microphone. Allow it from the icon in the address bar.";
+  if (name === "NotAllowedError")
+    return inApp()
+      ? "Ollo isn't allowed to use the microphone. Open System Settings → Privacy & Security → Microphone, turn on Ollo, then try again."
+      : "The browser wasn't allowed to use the microphone. Allow it from the icon in the address bar, then try again.";
   if (name === "NotFoundError" || name === "OverconstrainedError") return "One of the inputs isn't there any more. Choose again.";
   if (name === "NotReadableError") return "Another app is holding that input. Close it and try again.";
   return e instanceof Error ? e.message : String(e);

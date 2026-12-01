@@ -8,14 +8,19 @@ import Foundation
 final class LocalServer {
     struct Failure: LocalizedError {
         let message: String
+        /// The end of server.log, for the troubleshooting details.
+        var log: String = ""
         var errorDescription: String? { message }
     }
+
+    /// How much transcript goes to the model in one call, set from the room the model is loaded with (AIModels).
+    var summaryPartChars: Int?
 
     private var process: Process?
     private var stopping = false
     private var restarts: [Date] = []
     /// Called when the server stopped on its own and couldn't be brought back.
-    var onFailure: ((String) -> Void)?
+    var onFailure: ((String, String) -> Void)?
 
     var url: URL { Config.localURL }
     var isRunning: Bool { process?.isRunning == true }
@@ -35,7 +40,7 @@ final class LocalServer {
         Self.stopLeftover()
         try FileManager.default.createDirectory(at: Paths.data, withIntermediateDirectories: true)
         guard Self.portIsFree(Config.localPort) else {
-            throw Failure(message: "Port \(Config.localPort) on this Mac is already in use. Quit what uses it, or pick another port: defaults write net.ollo.app LocalPort 5411")
+            throw Failure(message: "Another app on this Mac is using the port Ollo needs (\(Config.localPort)). Quit it, or choose another port in Settings → General, then try again.")
         }
 
         let p = Process()
@@ -53,6 +58,9 @@ final class LocalServer {
         ]
         if let modelURL = Config.modelURL { args.append("--Ollo:ModelUrl=\(modelURL)") }
         if let model = Config.model { args.append("--Ollo:Model=\(model)") }
+        if let embed = Config.embeddingModel { args.append("--Ollo:EmbeddingModel=\(embed)") }
+        if let decide = Config.decisionModel { args.append("--Ollo:DecisionModel=\(decide)") }
+        if let chars = summaryPartChars { args.append("--Ollo:SummaryPartChars=\(chars)") }
         p.arguments = args
         // ffmpeg and ffprobe are found on PATH (ConvertToWav, DecodeWords).
         p.environment = [
@@ -85,7 +93,7 @@ final class LocalServer {
         let deadline = Date().addingTimeInterval(120) // the first start creates the database
         while Date() < deadline {
             guard isRunning else {
-                throw Failure(message: "Ollo's server stopped while starting.\n\n" + Paths.tail("server.log"))
+                throw Failure(message: "Ollo's server stopped while starting. Try again; if it keeps happening, the details below say why.", log: Paths.tail("server.log"))
             }
             var request = URLRequest(url: health)
             request.timeoutInterval = 2
@@ -93,7 +101,7 @@ final class LocalServer {
                (response as? HTTPURLResponse)?.statusCode == 200 { return }
             try await Task.sleep(for: .milliseconds(400))
         }
-        throw Failure(message: "Ollo's server didn't answer within two minutes.\n\n" + Paths.tail("server.log"))
+        throw Failure(message: "Ollo's server didn't answer within two minutes. Try again; if it keeps happening, the details below say why.", log: Paths.tail("server.log"))
     }
 
     private func ended(status: Int32, userKey: String, syncKey: String) {
@@ -102,12 +110,12 @@ final class LocalServer {
         guard !stopping else { return }
         restarts = restarts.filter { $0.timeIntervalSinceNow > -300 } + [Date()]
         guard restarts.count <= 3 else {
-            onFailure?("Ollo's server stopped (exit \(status)) and kept stopping, so it wasn't restarted again.\n\n" + Paths.tail("server.log"))
+            onFailure?("Ollo's server stopped (exit \(status)) and kept stopping, so it wasn't restarted again.", Paths.tail("server.log"))
             return
         }
         Task {
             try? await Task.sleep(for: .seconds(2))
-            do { try await start(userKey: userKey, syncKey: syncKey) } catch { onFailure?(error.localizedDescription) }
+            do { try await start(userKey: userKey, syncKey: syncKey) } catch { onFailure?(error.localizedDescription, (error as? Failure)?.log ?? "") }
         }
     }
 

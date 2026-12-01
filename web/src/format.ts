@@ -87,7 +87,7 @@ export function modelLabel(state: string): { text: string; tone: "busy" | "done"
     case "Busy":
       return { text: "Summaries: working", tone: "busy" };
     case "Unavailable":
-      return { text: "Summaries: the model server is off", tone: "bad" };
+      return { text: "Summaries: off (AI app not answering)", tone: "bad" };
     default:
       return { text: "Summaries: checking…", tone: "quiet" };
   }

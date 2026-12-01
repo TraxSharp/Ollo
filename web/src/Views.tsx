@@ -96,7 +96,7 @@ export function NotesView({ meetings, notes, projects, onSelect, onChanged }: Sh
         ))}
       </div>
       {shown.length === 0 && <p className="empty">No summarized meetings here yet.</p>}
-      {waiting > 0 && <p className="muted small">{waiting === 1 ? "1 meeting has" : `${waiting} meetings have`} no summary yet.</p>}
+      {waiting > 0 && <p className="muted small">{waiting === 1 ? "1 meeting has" : `${waiting} meetings have`} no summary yet: summaries come a few minutes after the transcript.</p>}
     </>
   );
 }

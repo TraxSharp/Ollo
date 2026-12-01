@@ -1,3 +1,4 @@
+import { APP_COMMAND } from "./shortcuts";
 import { draggable } from "./drag";
 import { Fragment } from "react";
 import {
@@ -22,15 +23,32 @@ type Props = {
   onSelect: (sha: string) => void;
   /** Meetings whose notes have changes not yet pushed to the vault's GitHub repo (undefined: not set up). */
   unsynced?: ReadonlySet<string>;
+  /** Whether there are meetings at all (only hidden by the filters), and how to show them all. */
+  hasAny?: boolean;
+  onShowAll?: () => void;
 };
 
 /** Newest first, in months and days, each meeting a stop on one vertical line. */
-export function Timeline({ meetings, projects, selected, onSelect, unsynced }: Props) {
+export function Timeline({ meetings, projects, selected, onSelect, unsynced, hasAny, onShowAll }: Props) {
   if (meetings.length === 0)
-    return (
+    return hasAny ? (
       <div className="empty">
-        <p>No meetings here yet.</p>
-        <p className="muted">Recordings dropped into ~/Ollo/inbox show up here within a minute or two.</p>
+        <p>Nothing here with these filters.</p>
+        {onShowAll && (
+          <p>
+            <button onClick={onShowAll}>Show all meetings</button>
+          </p>
+        )}
+      </div>
+    ) : (
+      <div className="empty">
+        <p>No meetings yet.</p>
+        <p className="muted">Press Record when a meeting starts, or drop an audio or video file anywhere on this window.</p>
+        <p>
+          <button className="primary" onClick={() => window.dispatchEvent(new CustomEvent(APP_COMMAND, { detail: "record" }))}>
+            Record
+          </button>
+        </p>
       </div>
     );
 
