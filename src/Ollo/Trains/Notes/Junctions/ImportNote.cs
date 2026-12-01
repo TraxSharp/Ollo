@@ -109,8 +109,11 @@ public class ImportNote(IMachineInstances instances, MeetingCatalog catalog, Mee
         var key = EntryMachine.KeyFor(note.Sha256);
         if (edit.Done.Count > 0)
             await Advance.Fire<EntryMachine>(instances, key, nameof(EntryTrigger.SetDone), Advance.Input(new SetDoneInput { Done = [.. edit.Done.Take(EntryLimits.Done)] }), CancellationToken).ConfigureAwait(false);
-        if (note.Marks.Count > 0)
-            await Advance.Fire<EntryMachine>(instances, key, nameof(EntryTrigger.SetMarks), Advance.Input(new SetMarksInput { Marks = [.. note.Marks.Take(EntryLimits.Marks)] }), CancellationToken).ConfigureAwait(false);
+        // A note past the recording's end (the note's length is rounded, or missing) is kept, at the latest moment saveMarks allows.
+        var latest = Marks.MarkBound.Latest(note.AudioSeconds);
+        var marks = note.Marks.Take(EntryLimits.Marks).Select(m => m.At > latest ? m with { At = latest } : m).ToArray();
+        if (marks.Length > 0)
+            await Advance.Fire<EntryMachine>(instances, key, nameof(EntryTrigger.SetMarks), Advance.Input(new SetMarksInput { Marks = marks }), CancellationToken).ConfigureAwait(false);
         if (note.Archived)
             await Advance.Fire<EntryMachine>(instances, key, nameof(EntryTrigger.Archive), input: null, CancellationToken).ConfigureAwait(false);
     }

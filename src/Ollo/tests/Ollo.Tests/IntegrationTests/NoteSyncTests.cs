@@ -2,7 +2,9 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Ollo.Audio;
+using Ollo.Machines;
 using Ollo.Obsidian;
 using Ollo.Summaries;
 using Ollo.Tests.Fakes;
@@ -12,6 +14,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Trax.StateMachine;
+using Trax.StateMachine.Persistence;
 
 namespace Ollo.Tests.IntegrationTests;
 
@@ -331,6 +335,38 @@ public class NoteSyncTests
     }
 
     [Test]
+    public async Task ANoteStoredPastTheEnd_IsKept_AndOnlyANewOneThereIsRefused()
+    {
+        Start();
+        var sha = await Transcribed("stored late").ConfigureAwait(false);
+        await WithInstances(i => i.Start<EntryMachine>(EntryMachine.KeyFor(sha), EntryMachine.ContextFor(sha, recordedAt: null), CancellationToken.None)).ConfigureAwait(false);
+        var marks = new JsonObject { ["marks"] = new JsonArray(new JsonObject { ["at"] = 90000, ["text"] = "old" }) };
+        Assert.That(await WithInstances(i => i.Advance<EntryMachine>(EntryMachine.KeyFor(sha), nameof(EntryTrigger.SetMarks), marks, CancellationToken.None)).ConfigureAwait(false), Is.InstanceOf<AdvanceOutcome.Advanced>());
+
+        Assert.That((await Do("saveMarks", $"{{ sha256: \"{sha}\", marks: [{{ at: 90000, text: \"old\" }}, {{ at: 2, text: \"new\" }}] }}", UserKey).ConfigureAwait(false)).Problem, Is.Null);
+        Assert.That((await Do("saveMarks", $"{{ sha256: \"{sha}\", marks: [{{ at: 90000, text: \"old\" }}, {{ at: 95000, text: \"later\" }}] }}", UserKey).ConfigureAwait(false)).Problem, Is.EqualTo("BAD_MARK"));
+        Assert.That((await Do("saveMarks", $"{{ sha256: \"{sha}\", marks: [{{ at: 90000, text: \"old, changed\" }}] }}", UserKey).ConfigureAwait(false)).Problem, Is.EqualTo("BAD_MARK"));
+        Assert.That((await Do("saveMarks", $"{{ sha256: \"{sha}\", marks: [{{ at: 2, text: \"new\" }}] }}", UserKey).ConfigureAwait(false)).Problem, Is.Null, "removing it is fine");
+    }
+
+    [Test]
+    public async Task AnImportedNoteAtAMomentPastTheEnd_IsKeptAtTheEnd_AndLaterSavesWork()
+    {
+        Start();
+        var sha = new string('7', 64);
+        var note = SummarizedNote(sha).Replace("> The ticket\n", "> The ticket\n\n> [!note] 75:00\n> Late\n", StringComparison.Ordinal);
+        var hash = await SendBack(sha, note).ConfigureAwait(false);
+        Assert.That((await Do("noteImported", $"{{ sha256: \"{sha}\", hash: \"{hash}\" }}", SyncKey).ConfigureAwait(false)).Problem, Is.Null);
+        Assert.That(await WaitFor(sha, "Summarized").ConfigureAwait(false), Is.EqualTo("Summarized"));
+
+        using var timeline = await Post("query { discover { meetings { timeline { meetings { marks { at text } } } } } }", UserKey).ConfigureAwait(false);
+        var marks = timeline.RootElement.GetProperty("data").GetProperty("discover").GetProperty("meetings").GetProperty("timeline").GetProperty("meetings")[0].GetProperty("marks");
+        Assert.That(marks.EnumerateArray().Select(m => (m.GetProperty("at").GetDouble(), m.GetProperty("text").GetString())), Is.EqualTo(new[] { (30d, (string?)"The ticket"), (43 * 60d, (string?)"Late") }), "42 minutes, and a minute's leeway");
+        var all = string.Join(", ", marks.EnumerateArray().Select(m => $"{{ at: {m.GetProperty("at").GetDouble().ToString(System.Globalization.CultureInfo.InvariantCulture)}, text: {JsonSerializer.Serialize(m.GetProperty("text").GetString())} }}"));
+        Assert.That((await Do("saveMarks", $"{{ sha256: \"{sha}\", marks: [{all}, {{ at: 60, text: \"Another\" }}] }}", UserKey).ConfigureAwait(false)).Problem, Is.Null);
+    }
+
+    [Test]
     public async Task ANoteForADiscardedMeeting_IsNotImported()
     {
         Start();
@@ -431,6 +467,13 @@ public class NoteSyncTests
         using var response = await Post(document, UserKey).ConfigureAwait(false);
 
         Assert.That(ErrorCodes(response), Does.Contain("TRAX_AUTHORIZATION"));
+    }
+
+    private async Task<T> WithInstances<T>(Func<IMachineInstances, Task<T>> use)
+    {
+        var scope = App.Services.CreateAsyncScope();
+        await using var _ = scope.ConfigureAwait(false);
+        return await use(scope.ServiceProvider.GetRequiredService<IMachineInstances>()).ConfigureAwait(false);
     }
 
     private async Task<string?> DeliveredHash(string sha)
