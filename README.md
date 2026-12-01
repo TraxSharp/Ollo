@@ -82,6 +82,29 @@ offers to at the end, and [docs/recording-calls.md](docs/recording-calls.md) has
 | [Contributing](CONTRIBUTING.md) | Issues, pull requests, and how changes are made |
 | [Releasing](docs/releasing.md) | How a release is built and signed, and the repository's settings |
 
+## Models and credits
+
+Ollo stands on these models, downloaded from [sherpa-onnx's releases](https://github.com/k2-fsa/sherpa-onnx/releases)
+at first start (the Mac app) or while the image is built (Docker), never bundled:
+
+| Model | Does | By | License |
+|---|---|---|---|
+| [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) | the words, in 25 European languages | NVIDIA; converted to int8 ONNX by the sherpa-onnx project | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) | who speaks when | pyannote | MIT |
+| [3D-Speaker CAM++](https://github.com/modelscope/3D-Speaker) (VoxCeleb) | telling voices apart | Alibaba's 3D-Speaker project | Apache 2.0 |
+| [Silero VAD](https://github.com/snakers4/silero-vad) | finding speech, for live text | Silero | MIT |
+
+Speech runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) and
+[onnxruntime](https://onnxruntime.ai) (MIT). The app is built on [Trax](https://github.com/TraxSharp/Trax),
+[HotChocolate](https://chillicream.com) and ASP.NET Core; the page on React. Audio is converted with
+[ffmpeg](https://ffmpeg.org), which the Mac app downloads separately (see below).
+
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Ollo's own code is MIT: see [LICENSE](LICENSE). The Mac app, the server image and the page also contain
+third-party components under their own licenses, listed with their full texts in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). One of them isn't open source: the GraphQL console that comes with
+HotChocolate (ChilliCream.Nitro.App) is under the ChilliCream License 1.0, which Ollo's MIT License doesn't cover.
+
+ffmpeg is not part of Ollo. The Mac app downloads a GPL build of ffmpeg and ffprobe at first start and runs them as
+separate programs; the server image installs Ubuntu's. BlackHole (GPL-3.0) is something you install yourself.
