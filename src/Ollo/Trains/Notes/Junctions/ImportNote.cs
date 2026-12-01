@@ -20,8 +20,9 @@ namespace Ollo.Trains.Notes.Junctions;
 /// Checks the copied note's hash and reads it whole (<see cref="NoteImport"/>); writes its transcript and summary as
 /// Transcribe and Summarize would; starts the meeting and moves it straight to Summarized (or Transcribed, when the
 /// note has no summary yet); files it with the note's title, date, project, tags, My notes, ticks, notes at moments
-/// and archived status; and records the note as already in the vault, so the vault's copy isn't written over.
-/// Problems: <c>BAD_HASH</c>, <c>NOT_IN_NOTES_IN</c>, <c>HASH_MISMATCH</c>, <c>KNOWN</c>, <c>NOT_A_MEETING_NOTE</c>.
+/// and archived status, as far as the library allows (<see cref="ImportFiling"/>); and records the note as already in
+/// the vault, so the vault's copy isn't written over. Problems: <c>BAD_HASH</c>, <c>NOT_IN_NOTES_IN</c>,
+/// <c>HASH_MISMATCH</c>, <c>KNOWN</c>, <c>NOT_A_MEETING_NOTE</c>.
 /// </summary>
 public class ImportNote(IMachineInstances instances, MeetingCatalog catalog, MeetingPaths paths, AudioHasher hasher, IOptions<OlloOptions> options, TimeProvider clock)
     : EffectJunction<NoteImportedInput, MeetingAnswer>
@@ -58,9 +59,9 @@ public class ImportNote(IMachineInstances instances, MeetingCatalog catalog, Mee
         var restored = await Restore(note).ConfigureAwait(false);
         if (restored.Problem is not null)
             return restored;
-        var filed = await FileIt(note).ConfigureAwait(false);
-        if (filed.Problem is not null)
-            return filed;
+        // Filed as far as it can be; recorded as delivered whatever filing said, or the export would write a second
+        // copy of the note into the vault.
+        await FileIt(note).ConfigureAwait(false);
         await Delivered(note.Sha256, note.Notes is null ? nameof(MeetingState.Transcribed) : nameof(MeetingState.Summarized), zone).ConfigureAwait(false);
         return restored;
     }
@@ -102,28 +103,12 @@ public class ImportNote(IMachineInstances instances, MeetingCatalog catalog, Mee
     }
 
     /// <summary>Filed as the note says: title, date, project, tags, My notes, ticks, notes at moments, archived.</summary>
-    private async Task<MeetingAnswer> FileIt(ImportedNote note)
+    private async Task FileIt(ImportedNote note)
     {
         var view = await catalog.Timeline(CancellationToken).ConfigureAwait(false);
         var edit = note.Edit;
-        var filed = await Edits
-            .Apply(
-                instances,
-                catalog,
-                new EditMeetingInput
-                {
-                    Sha256 = note.Sha256,
-                    Title = edit.Title,
-                    RecordedAt = edit.RecordedAt,
-                    ProjectKey = await NoteProjects.Find(instances, edit.ProjectName, view, CancellationToken).ConfigureAwait(false),
-                    Tags = edit.Tags,
-                    Notes = edit.MyNotes,
-                },
-                CancellationToken
-            )
-            .ConfigureAwait(false);
-        if (filed.Problem is not null)
-            return filed;
+        var form = await ImportFiling.Of(instances, note.Sha256, edit, view, CancellationToken).ConfigureAwait(false);
+        await Edits.Apply(instances, catalog, form, CancellationToken).ConfigureAwait(false);
         var key = EntryMachine.KeyFor(note.Sha256);
         if (edit.Done.Count > 0)
             await Advance.Fire<EntryMachine>(instances, key, nameof(EntryTrigger.SetDone), Advance.Input(new SetDoneInput { Done = [.. edit.Done.Take(EntryLimits.Done)] }), CancellationToken).ConfigureAwait(false);
@@ -131,7 +116,6 @@ public class ImportNote(IMachineInstances instances, MeetingCatalog catalog, Mee
             await Advance.Fire<EntryMachine>(instances, key, nameof(EntryTrigger.SetMarks), Advance.Input(new SetMarksInput { Marks = [.. note.Marks.Take(EntryLimits.Marks)] }), CancellationToken).ConfigureAwait(false);
         if (note.Archived)
             await Advance.Fire<EntryMachine>(instances, key, nameof(EntryTrigger.Archive), input: null, CancellationToken).ConfigureAwait(false);
-        return filed;
     }
 
     /// <summary>

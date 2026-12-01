@@ -229,6 +229,33 @@ public class NoteSyncTests
             """;
 
     [Test]
+    public async Task ANoteTheLibraryWouldRefuse_StillComesBack_FiledAsFarAsItCanBe()
+    {
+        Start();
+        var key = await CreateProject("Client Project").ConfigureAwait(false);
+        Assert.That((await Do("archiveProject", $"{{ key: \"{key}\", archived: true }}", UserKey).ConfigureAwait(false)).Problem, Is.Null);
+        var sha = new string('b', 64);
+        var tags = string.Join("", Enumerable.Range(1, 25).Select(i => $"  - \"topic-{i.ToString(System.Globalization.CultureInfo.InvariantCulture)}\"\n")) + $"  - \"{new string('x', 40)}\"\n";
+        var note = SummarizedNote(sha)
+            .Replace("title: \"Sprint Planning\"", $"title: \"{new string('t', 200)}\"", StringComparison.Ordinal)
+            .Replace("  - \"sprint-planning\"\n", tags, StringComparison.Ordinal)
+            .Replace("Ask Sam.", new string('n', 25_000), StringComparison.Ordinal);
+        var hash = await SendBack(sha, note).ConfigureAwait(false);
+
+        Assert.That(await Do("noteImported", $"{{ sha256: \"{sha}\", hash: \"{hash}\" }}", SyncKey).ConfigureAwait(false), Is.EqualTo(("Restoring", (string?)null)));
+        Assert.That(await WaitFor(sha, "Summarized").ConfigureAwait(false), Is.EqualTo("Summarized"));
+
+        using var timeline = await Post("query { discover { meetings { timeline { meetings { title notes tags projectKey } } } } }", UserKey).ConfigureAwait(false);
+        var m = timeline.RootElement.GetProperty("data").GetProperty("discover").GetProperty("meetings").GetProperty("timeline").GetProperty("meetings")[0];
+        Assert.That(m.GetProperty("title").GetString(), Is.EqualTo(new string('t', 120)));
+        Assert.That(m.GetProperty("tags").EnumerateArray().Select(t => t.GetString()), Is.EqualTo(Enumerable.Range(1, 20).Select(i => $"topic-{i.ToString(System.Globalization.CultureInfo.InvariantCulture)}")));
+        Assert.That(m.GetProperty("notes").GetString(), Has.Length.EqualTo(20_000));
+        Assert.That(m.GetProperty("projectKey").ValueKind, Is.EqualTo(JsonValueKind.Null), "an archived project is not filed into");
+        Assert.That(await Export().ConfigureAwait(false), Is.Zero, "the vault already has this note: it isn't offered again");
+        Assert.That(await Pending().ConfigureAwait(false), Is.Empty);
+    }
+
+    [Test]
     public async Task ANoteAtAMomentPastTheRecording_IsRefused_AndTheNotesStillExport()
     {
         Start();
@@ -297,6 +324,13 @@ public class NoteSyncTests
         client.DefaultRequestHeaders.Add("X-Api-Key", SyncKey);
         using var response = await client.GetAsync(new Uri($"/notes/{sha}", UriKind.Relative)).ConfigureAwait(false);
         return response.StatusCode;
+    }
+
+    private async Task<string> CreateProject(string name)
+    {
+        using var response = await Post($"mutation {{ dispatch {{ createProject(input: {{ name: \"{name}\" }}) {{ output {{ key problem }} }} }} }}", UserKey).ConfigureAwait(false);
+        Assert.That(ErrorCodes(response), Is.Empty, response.RootElement.ToString());
+        return response.RootElement.GetProperty("data").GetProperty("dispatch").GetProperty("createProject").GetProperty("output").GetProperty("key").GetString() ?? "";
     }
 
     private async Task<int> Export()
