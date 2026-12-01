@@ -36,10 +36,12 @@ export OLLO_INBOX=$T/inbox OLLO_SENT=$T/sent OLLO_REFUSED=$T/refused OLLO_STATE=
 export OLLO_URL=http://127.0.0.1:$PORT/trax/graphql OLLO_SETTLE_SECONDS=0
 export OLLO_SYNC_KEY_REF='op://Private/Ollo sync key/password'
 export OLLO_NOTES=$T/notes OLLO_NOTE_SETTLE_SECONDS=0
-export OLLO_AUTO_SYNC=off # sections 1-10 sync only when asked; section 11 turns it on
+export OLLO_AUTO_SYNC=off # sections 1-10 sync only when asked; section 11 turns it on, then the page's switch off
 mkdir -p "$OLLO_INBOX"
 
 sync() { bash "$ROOT/ops/mac/ollo-sync.sh" 2>&1 | tee -a "$T/sync.log"; }
+# As the Mac app runs it when the keys aren't in 1Password: the sync key on stdin, and op never asked.
+sync_stdin() { printf '%s\n' "$SYNC_KEY" | OLLO_SYNC_KEY_STDIN=1 bash "$ROOT/ops/mac/ollo-sync.sh" 2>&1 | tee -a "$T/sync.log"; }
 pass=0 fail=0
 check() { # $1: description, then a command
     local what=$1; shift
@@ -212,6 +214,19 @@ echo "another" >>"$OLLO_NOTES/scratch.md"
 touch -d '-2 min' "$OLLO_NOTES/scratch.md"
 sync >/dev/null
 check "with the switch off nothing is synced on its own" test "$(git -C "$OLLO_NOTES" status --porcelain | wc -l)" -gt 0
+
+echo "12. a note from another copy of Ollo brings its meeting back, with the key on stdin"
+NEW=$(head -c 32 /dev/urandom | sha256sum | cut -d' ' -f1)
+sed "s/$SHA/$NEW/g; s/^title: .*/title: \"From another copy\"/" "$(note_of "$OLLO_NOTES")" >"$notes/From another copy.md"
+touch -d '-2 min' "$notes/From another copy.md"
+rm -f "$OP_ASKED"
+sync_stdin >/dev/null
+check "the run brought the meeting back" grep -q "From another copy.md: brought the meeting back" "$T/sync.log"
+check "the meeting is on the timeline" test "$(user_gql "query { discover { meetings { timeline { meetings { sha256 } } } } }" | jq -r --arg s "$NEW" '[.data.discover.meetings.timeline.meetings[] | select(.sha256 == $s)] | length')" = 1
+check "it is marked as offered to this app" bash -c "ls '$OLLO_STATE'/imported/*/$NEW >/dev/null"
+sync_stdin >/dev/null
+check "the next run does not offer it again" test "$(grep -c "From another copy.md" "$T/sync.log")" = 1
+check "with the key on stdin, 1Password was never asked" test ! -e "$OP_ASKED"
 
 echo
 echo "$pass passed, $fail failed"
