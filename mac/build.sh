@@ -35,6 +35,7 @@ if [ "$RELEASE" = 1 ]; then
     [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || fail "--version must be like 1.2.3, not $VERSION"
     [[ "$BUILD" =~ ^[0-9]+$ ]] || fail "--build must be a whole number, not $BUILD"
     [ -x "$OUT/server/Ollo" ] || fail "no mac/build/server: a release needs the server. Run mac/build-server.sh first."
+    [ -f "$ROOT/THIRD_PARTY_NOTICES.md" ] || fail "no THIRD_PARTY_NOTICES.md: a release must carry the notices of what it bundles. Run ops/licenses/notices.sh first."
 elif [ -n "$VERSION$BUILD" ]; then
     fail "--version and --build go with --release"
 fi
@@ -54,6 +55,13 @@ fi
 # tools'), the sync script it runs, and the server (mac/build-server.sh, built in Docker).
 cp "$ROOT/ops/docker/models.sha256" "$HERE/Resources/stt-macos.sha256" "$APP/Contents/Resources/"
 cp "$ROOT/ops/mac/ollo-sync.sh" "$APP/Contents/Resources/ollo-sync.sh"
+# Ollo's license and the notices of everything it bundles, which must travel with every copy (Acknowledgements).
+cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
+if [ -f "$ROOT/THIRD_PARTY_NOTICES.md" ]; then
+    cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
+else
+    echo "warning: no THIRD_PARTY_NOTICES.md (ops/licenses/notices.sh makes it), so this app doesn't carry them. Don't give it to anyone." >&2
+fi
 
 # Signs one Mach-O inside the app. Ad hoc as before; with an identity, with the hardened runtime and a timestamp.
 sign() {

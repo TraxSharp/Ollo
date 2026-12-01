@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let server = LocalServer()
     private let sync = SyncJob()
     private let settings = SettingsWindow()
+    private let acknowledgements = Acknowledgements()
     private var statusItem: NSStatusItem!
     private let recordItem = NSMenuItem(title: "Start Recording", action: #selector(menuRecord), keyEquivalent: "")
     private let noteItem = NSMenuItem(title: "Note at This Moment", action: #selector(menuNote), keyEquivalent: "")
@@ -389,6 +390,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func menuSetup() { main.open(.setup) }
     @objc private func menuCorrections() { main.open(.corrections) }
     @objc private func reload() { main.reload() }
+    @objc private func menuAcknowledgements() { acknowledgements.show() }
 
     /// The page in your browser. With keys nobody saw (made fresh, or in the Keychain) the browser is signed in with
     /// a one-time code from the server (BrowserHandoff), never the key itself; without a code the page asks for the
@@ -508,6 +510,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         submenu("Ollo", [
             item("About Ollo", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""),
+            item("Acknowledgements", #selector(menuAcknowledgements), "", target: self),
             .separator(),
             item("Settings…", #selector(menuSettings), ",", target: self),
             .separator(),
