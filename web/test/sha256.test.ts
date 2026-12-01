@@ -8,7 +8,7 @@ const random = (size: number) => {
   for (let i = 0; i < size; i += 65_536) crypto.getRandomValues(data.subarray(i, i + 65_536));
   return data;
 };
-const subtle = async (bytes: Uint8Array) =>
+const subtle = async (bytes: Uint8Array<ArrayBuffer>) =>
   Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex");
 
 test("matches the FIPS 180-4 vectors", () => {
