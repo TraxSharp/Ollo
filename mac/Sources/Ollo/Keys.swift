@@ -76,7 +76,7 @@ enum Keys {
             return try await OnePassword.read(key == .user ? Config.userKeyRef : Config.syncKeyRef)
         case .fresh:
             if let k = session[key] { return k }
-            let k = random()
+            let k = try random()
             session[key] = k
             return k
         case .keychain:
@@ -85,7 +85,7 @@ enum Keys {
             if let k = try Keychain.read(key) { return k }
             // On this Mac any random key does, so it's made and kept; a server's comes from its setup.
             if Config.mode != .remote {
-                let k = random()
+                let k = try random()
                 try Keychain.save(key, k)
                 return k
             }
@@ -145,12 +145,18 @@ enum Keys {
         key.count >= 32 && key.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
     }
 
-    /// 40 random letters and digits.
-    static func random() -> String {
+    /// 40 random letters and digits, each as likely as the others: bytes from 248 up are thrown away, since 248 is
+    /// the largest multiple of 62 a byte holds. If this Mac can't give random bytes, no key is made.
+    static func random(using fill: (inout [UInt8]) -> OSStatus = { SecRandomCopyBytes(kSecRandomDefault, $0.count, &$0) }) throws -> String {
         let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
-        var bytes = [UInt8](repeating: 0, count: 40)
-        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
-        return String(bytes.map { alphabet[Int($0) % alphabet.count] })
+        var key: [Character] = []
+        while key.count < 40 {
+            var bytes = [UInt8](repeating: 0, count: 64)
+            let status = fill(&bytes)
+            guard status == errSecSuccess else { throw Failure(message: "This Mac couldn't make a random key (error \(status)).") }
+            for byte in bytes where byte < 248 && key.count < 40 { key.append(alphabet[Int(byte) % alphabet.count]) }
+        }
+        return String(key)
     }
 }
 
