@@ -108,6 +108,13 @@ export function speechToolsHelp(app: boolean): string {
     : "Download them in the Ollo app: Settings → AI Models → Download…";
 }
 
+/** Why there is no live text, from startLive's problem. Without the speech tools the recording still goes on. */
+export function liveRefusal(problem: string): string {
+  return problem === "NO_SPEECH_TOOLS"
+    ? "No live text: the speech tools aren't downloaded yet. The recording is kept and transcribed once they are."
+    : `The app refused live text (${problem}).`;
+}
+
 /** "just now", "5 min ago", "3 h ago", or the date. */
 export function ago(iso: string | null | undefined, now = Date.now()): string {
   if (!iso) return "never";

@@ -99,6 +99,14 @@ public class SpeechToolsTests
         Assert.That(await Do("retryMeeting", $"{{ sha256: \"{AudioSha}\" }}").ConfigureAwait(false), Is.EqualTo(("WaitingForTools", (string?)null)));
     }
 
+    [Test]
+    public async Task LiveText_WithoutTheTools_IsRefused_AndTheRecordingGoesOn()
+    {
+        Assert.That(await Do("startLive", "{ id: \"0123456789abcdef0123456789abcdef\" }").ConfigureAwait(false), Is.EqualTo(((string?)null, "NO_SPEECH_TOOLS")));
+
+        Assert.That(await Record().ConfigureAwait(false), Is.EqualTo(("WaitingForTools", (string?)null)));
+    }
+
     private WebApplicationFactory<Program> App => _app ?? throw new InvalidOperationException("Not started.");
 
     /// <summary>The page's recorder: start, upload, and say it is uploaded. Answers recordingUploaded's state.</summary>

@@ -10,6 +10,7 @@
 import { SnapshotMachine, type MachineDefinition, type Snapshot } from "@traxsharp/state-machine";
 import { endLive, startLive, TraxOperationError } from "../trax/index.g";
 import { sessionKey } from "../key";
+import { liveRefusal } from "../format";
 import type { LivePiece } from "./capture";
 
 export type LiveState = "Opening" | "Streaming" | "Closing" | "Closed" | "Lost";
@@ -86,7 +87,7 @@ export class LiveLink {
   async open(): Promise<void> {
     try {
       const answer = await startLive({ id: this.id });
-      if (answer?.output?.problem) this.fire("Lost", { reason: `The app refused live text (${answer.output.problem}).` });
+      if (answer?.output?.problem) this.fire("Lost", { reason: liveRefusal(answer.output.problem) });
       else this.fire("Opened");
     } catch (e) {
       this.fire("Lost", { reason: e instanceof TraxOperationError ? `The app refused live text (${e.code}).` : "Couldn't reach the app." });

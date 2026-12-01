@@ -37,6 +37,14 @@ public sealed class SpeechTools(MeetingPaths paths, IOptions<OlloOptions> option
 
     public bool Ready => Missing().Count == 0;
 
+    /// <summary>
+    /// Live transcription's models are here: Parakeet and Silero's voice activity model, loaded in this process, which
+    /// is never asked to open a model file that isn't there.
+    /// </summary>
+    public bool LiveReady =>
+        new[] { "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt" }.All(f => File.Exists(paths.Stt(Parakeet, f)))
+        && File.Exists(paths.Stt("silero_vad.onnx"));
+
     /// <summary>Whether <paramref name="tool"/> is a file in one of the folders of <paramref name="path"/>.</summary>
     internal static bool OnPath(string tool, string? path) =>
         (path ?? "")
