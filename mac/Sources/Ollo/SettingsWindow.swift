@@ -14,6 +14,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     var onModeChange: ((Mode) -> Void)?
     var onRestartServer: (() -> Void)?
     var stopServer: (() async -> Void)?
+    /// AI Models: download the speech tools (asks first, with what comes from where).
+    var onDownloadSpeech: (() -> Void)?
     /// Notes & Sync: Sync now, syncing on its own (the page asks the server), and the vault's state from the page.
     var onSyncNow: (() -> Void)?
     var onAutoSync: ((Bool) -> Void)?
@@ -69,6 +71,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         notes.onAutoSync = { [weak self] in self?.onAutoSync?($0) }
         notes.onImportNotes = { [weak self] in self?.onImportNotes?() }
         models.onApply = { [weak self] in self?.onRestartServer?() }
+        models.onDownloadSpeech = { [weak self] in self?.onDownloadSpeech?() }
         storage.stopServer = { [weak self] in await self?.stopServer?() }
         storage.onRestartServer = { [weak self] in self?.onRestartServer?() }
 
@@ -450,6 +453,7 @@ private final class GeneralPane: NSViewController {
 @MainActor
 private final class ModelsPane: NSViewController {
     var onApply: (() -> Void)?
+    var onDownloadSpeech: (() -> Void)?
 
     private let statusIcon = NSImageView()
     private let statusTitle = NSTextField(labelWithString: "")
@@ -465,6 +469,8 @@ private final class ModelsPane: NSViewController {
     private let onDemandNote = UI.note("", width: UI.width - 140)
     private let apply = NSButton()
     private let spinner = NSProgressIndicator()
+    private let speechNote = UI.note("", width: UI.width - 160)
+    private let speechButton = NSButton()
     private var found: AIStatus?
     private var checking: Task<Void, Never>?
 
@@ -521,13 +527,32 @@ private final class ModelsPane: NSViewController {
             UI.note("Optional: an embedding model lets search and Ask find meetings by what they mean, not only the words used. LM Studio comes with one (nomic embed text).", width: UI.width - 140),
             advanced,
             UI.row([apply]),
+            UI.separator(),
+            UI.heading("Speech tools"),
+            UI.row([speechNote, speechButton]),
         ])
     }
+
+    /// Transcribing on this Mac needs the speech tools: whether they're here, and a way to download them.
+    private func showSpeech(local: Bool) {
+        let ready = SpeechTools.ready()
+        speechButton.title = "Download…"
+        speechButton.bezelStyle = .rounded
+        speechButton.target = self
+        speechButton.action = #selector(downloadSpeech)
+        speechButton.isHidden = !local || ready
+        speechNote.stringValue = !local ? "Your server transcribes, with its own speech tools."
+            : ready ? "Downloaded and checked: Ollo transcribes on this Mac."
+            : "Not downloaded yet, so Ollo can't transcribe on this Mac. \(SpeechTools.plan.size(SpeechTools.plan.total)) from GitHub and ffmpeg.martin-riedl.de, each file checked against a pinned hash; Download… shows the list first."
+    }
+
+    @objc private func downloadSpeech() { onDownloadSpeech?() }
 
     func refresh() {
         _ = view
         let local = Config.mode != .remote
         view.subviews.forEach { setEnabled($0, local) }
+        showSpeech(local: local)
         guard local else {
             show(icon: "info.circle", tint: .secondaryLabelColor, title: "Set on your server",
                  text: "Ollo runs on \(Config.serverURL?.host ?? "a server"), so its AI models are set there (server.env).")
@@ -1265,7 +1290,8 @@ private final class StoragePane: NSViewController {
     }
 
     @objc private func redownload() {
-        guard UI.confirm("Download the speech tools again?", "Ollo stops for a moment, downloads about 700 MB, checks every file, and starts again. Your meetings aren't touched.", button: "Download Again", destructive: false) else { return }
+        guard UI.confirm("Download the speech tools again?", "Ollo stops for a moment, downloads \(SpeechTools.plan.size(SpeechTools.plan.total)) from GitHub and ffmpeg.martin-riedl.de, checks every file against its pinned hash, and starts again. Your meetings aren't touched.", button: "Download Again", destructive: false) else { return }
+        SpeechConsent.granted.store() // asked just now
         Task {
             await stopServer?()
             Storage.remove(Paths.stt)

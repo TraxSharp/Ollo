@@ -146,8 +146,8 @@ enum Config {
         alert.messageText = "Where should Ollo run?"
         let known = serverURL ?? syncJobServer
         alert.informativeText = """
-        This Mac: transcribes and summarizes here, with your model server (LM Studio, Ollama). The first start \
-        downloads the speech models, about 700 MB.
+        This Mac: transcribes and summarizes here, with your model server (LM Studio, Ollama). Ollo asks before \
+        downloading the speech tools and models it needs, about \(SpeechTools.plan.size(SpeechTools.plan.total)).
 
         A server: uses Ollo running on another machine on your tailnet\(known.map { ", such as \($0.host ?? "")" } ?? "").
 

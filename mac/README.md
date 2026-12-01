@@ -69,11 +69,27 @@ What Sparkle does with an app signed ad hoc, as releases are until there is a De
 
 ## What "This Mac" needs, and where it goes
 
-The app is about 190 MB (the server, self-contained). The speech tools and models are not inside it: the first start
-downloads them, about 700 MB, into `~/Library/Application Support/Ollo/stt`, from the same places the server image
-gets them (sherpa-onnx's GitHub releases; ffmpeg 9.1 from ffmpeg.martin-riedl.de). Every file is checked against a hash
-that ships with the app (`ops/docker/models.sha256`, `mac/Resources/stt-macos.sha256`); the folder is put in place only
-once all of them match, and anything that doesn't is thrown away, never run.
+The app is about 190 MB (the server, self-contained). The speech tools and models are not inside it, and nothing is
+downloaded until you say so. The first start on this Mac asks first, listing what it would fetch:
+
+| What | From | Size |
+|---|---|---|
+| Speech tools (sherpa-onnx 2.0.3) | github.com (sherpa-onnx's releases) | 20 MB |
+| Audio converter (ffmpeg 9.1) | ffmpeg.martin-riedl.de | 29 MB |
+| Audio reader (ffprobe 9.1) | ffmpeg.martin-riedl.de | 29 MB |
+| Speech model (Parakeet TDT 0.6B v3) | github.com | 487 MB |
+| Speaker model (pyannote 3.0) | github.com | 7 MB |
+| Voice model (CAM++) | github.com | 30 MB |
+| Voice activity model (Silero) | github.com | 0.6 MB |
+| **In all** | | **about 602 MB** |
+
+They go in `~/Library/Application Support/Ollo/stt`, from the same places the server image gets them. Every file is
+checked against a SHA-256 hash that ships with the app (`ops/docker/models.sha256`, `mac/Resources/stt-macos.sha256`);
+the folder is put in place only once all of them match, and anything that doesn't is thrown away, never run.
+
+*Download* fetches them and remembers the yes. *Not Now* is remembered too: Ollo starts without them, and everything
+works but transcription. Settings → AI Models → *Download…* asks again, and so does starting a recording without them
+(once per launch). Once they're downloaded, Ollo never asks again.
 
 | What | Where |
 |---|---|
@@ -161,6 +177,7 @@ Settings (⌘,) has six tabs:
   loaded with too little context for long meetings (it uses LM Studio's `lms`). The server sends the model as much
   transcript at once as the model has room for (`Ollo:SummaryPartChars`). Search by meaning (an embedding model) is
   optional; double-checks (a decision model) need llama-server.
+  - *Speech tools*: whether they're downloaded, and *Download…* (it lists what it fetches first) if they aren't.
   - *Load the model only while summarizing* (LM Studio): the server loads the model with room for 32K tokens when a
     summary (or Ask) needs it, through LM Studio's own API, and unloads it after ten quiet minutes. Only a model
     Ollo loaded is unloaded; one you loaded shows *Let Ollo Manage It*. Ollama does this by itself.

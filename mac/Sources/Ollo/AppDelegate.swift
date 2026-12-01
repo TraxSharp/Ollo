@@ -25,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var readyToQuit = false
     /// When Ollo last came to the front (nil while it isn't): a link that records asks first unless it was.
     private var activeSince: Date?
+    /// Whether this launch already said that a recording can't be transcribed without the speech tools.
+    private var warnedNoSpeech = false
 
     func applicationDidBecomeActive(_ notification: Notification) { activeSince = Date() }
     func applicationDidResignActive(_ notification: Notification) { activeSince = nil }
@@ -44,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         HotKeys.shared.registerAll()
         main.onReload = { [weak self] in self?.connect(restart: false) }
         main.onRecording = { [weak self] recording, muted in
+            if recording, self?.recording == false { DispatchQueue.main.async { self?.warnNoSpeechTools() } }
             self?.recording = recording
             self?.muted = muted
             self?.updateIcon()
@@ -59,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.updater = updater
         settings.onModeChange = { [weak self] in self?.switchMode(to: $0) }
         settings.onRestartServer = { [weak self] in self?.connect(restart: true) }
+        settings.onDownloadSpeech = { [weak self] in self?.offerSpeechTools() }
         settings.stopServer = { [weak self] in
             self?.connecting?.cancel()
             self?.sync.stop()
@@ -128,11 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 func step(_ at: Int, _ note: String = "") {
                     main.showStatus("Starting Ollo…", steps: MainWindow.steps(steps, at: at, note: note), buttons: wait)
                 }
-                if !SpeechTools.ready() {
-                    try await SpeechTools.install { [main] text, fraction in
-                        main.showStatus("Setting up Ollo on this Mac", detail: "Downloading the speech tools and models, once (about 700 MB). You can close this window: Ollo keeps going in the menu bar.\n\n" + text, progress: fraction)
-                    }
-                }
+                try await prepareSpeechTools()
                 step(1, Self.keyNote)
                 let user = try MainWindow.checkKey(try await Keys.read(.user), name: "user key")
                 if restart || !server.isRunning {
@@ -156,6 +156,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showProblem(error)
             settings.showRun("Ollo couldn't start: its window says why, with what to do.", working: false)
         }
+    }
+
+    /// The speech tools, on this Mac: downloaded only once someone said yes, asked the first time. Not Now starts
+    /// Ollo without them (everything but transcription works).
+    private func prepareSpeechTools() async throws {
+        switch SpeechTools.next(ready: SpeechTools.ready(), consent: SpeechConsent.stored()) {
+        case .ready:
+            // Downloaded already, from before there was a question too: it never asks again.
+            if SpeechConsent.stored() != .granted { SpeechConsent.granted.store() }
+            return
+        case .skip:
+            return
+        case .ask:
+            guard SpeechDownloadQuestion.ask() else { return SpeechConsent.declined.store() }
+            SpeechConsent.granted.store()
+        case .download:
+            break
+        }
+        let size = SpeechTools.plan.size(SpeechTools.plan.total)
+        try await SpeechTools.install { [main] text, fraction in
+            main.showStatus("Setting up Ollo on this Mac", detail: "Downloading the speech tools and models, once (\(size)). You can close this window: Ollo keeps going in the menu bar.\n\n" + text, progress: fraction)
+        }
+    }
+
+    /// Asks about the speech tools again (Settings → AI Models, or a recording without them), and on Download,
+    /// starts Ollo again, which downloads them.
+    private func offerSpeechTools() {
+        guard Config.mode == .local, !SpeechTools.ready(), SpeechDownloadQuestion.ask() else { return }
+        SpeechConsent.granted.store()
+        connect(restart: true)
+    }
+
+    /// A recording started on this Mac without the speech tools: says once per launch that it can't be
+    /// transcribed until they're downloaded.
+    private func warnNoSpeechTools() {
+        guard Config.mode == .local, !SpeechTools.ready(), !warnedNoSpeech else { return }
+        warnedNoSpeech = true
+        let alert = NSAlert()
+        alert.messageText = "Ollo can't transcribe yet"
+        alert.informativeText = "Transcribing on this Mac needs the speech tools, which aren't downloaded. Download them now, or later in Settings → AI Models."
+        alert.addButton(withTitle: "Download…")
+        alert.addButton(withTitle: "Not Now")
+        NSApp.activate()
+        if alert.runModal() == .alertFirstButtonReturn { offerSpeechTools() }
     }
 
     /// What a key step may wait for, by where the keys come from.
@@ -197,7 +241,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                             buttons: [retry, .init(id: "settings", title: "Settings…"), .init(id: "logs", title: "Show the Log")], log: failure.log)
         } else if error is SpeechTools.Failure || (error as NSError).domain == NSURLErrorDomain {
             main.showStatus("Ollo couldn't download its speech tools.",
-                            detail: "Ollo downloads its speech tools once, about 700 MB. Check that this Mac is online, then try again.",
+                            detail: "Ollo downloads its speech tools once, \(SpeechTools.plan.size(SpeechTools.plan.total)). Check that this Mac is online, then try again.",
                             problem: true, buttons: [retry], log: error.localizedDescription)
         } else {
             main.showStatus(title, detail: error.localizedDescription, problem: true, buttons: [retry, .init(id: "settings", title: "Settings…")])

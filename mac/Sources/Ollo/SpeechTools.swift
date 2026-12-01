@@ -4,7 +4,8 @@ import Foundation
 /// The speech tools and models for "This Mac" mode, downloaded once into Paths.stt rather than shipped in the app.
 /// Pinned like the server image's (ops/docker/Dockerfile): every file is checked against a hash that ships with the
 /// app (models.sha256, the same file the image uses, and stt-macos.sha256 for the macOS tools), and the folder is
-/// only put in place once all of it checks out. Anything that doesn't match is thrown away, never run.
+/// only put in place once all of it checks out. Anything that doesn't match is thrown away, never run. Nothing is
+/// downloaded until someone has said yes (SpeechConsent).
 enum SpeechTools {
     struct Failure: LocalizedError {
         let message: String
@@ -12,9 +13,11 @@ enum SpeechTools {
     }
 
     /// One download: unpacked (tar.bz2 or zip) into a folder of stt, or saved as one file; its own hash if pinned.
+    /// `bytes`: its size, shown before the download (a file of another size fails its hash anyway).
     struct Item {
         let title: String
         let url: URL
+        let bytes: Int64
         let sha256: String?
         let unpack: Unpack
         enum Unpack { case tarBz2(rename: (from: String, to: String)?), zip(into: String), file(String) }
@@ -25,25 +28,44 @@ enum SpeechTools {
 
     static let items: [Item] = [
         Item(title: "Speech tools (sherpa-onnx 2.0.3)",
-             url: URL(string: "\(releases)/v2.0.3/sherpa-onnx-v2.0.3-osx-arm64-shared-no-tts.tar.bz2")!,
+             url: URL(string: "\(releases)/v2.0.3/sherpa-onnx-v2.0.3-osx-arm64-shared-no-tts.tar.bz2")!, bytes: 20_241_643,
              sha256: "611aee84500fbc8a1295c05c15afeefa74380602ddc1a212e8a703cfe76981fd",
              unpack: .tarBz2(rename: ("sherpa-onnx-v2.0.3-osx-arm64-shared-no-tts", "sherpa"))),
-        Item(title: "Audio converter (ffmpeg 9.1)", url: URL(string: "\(ffmpeg)/ffmpeg.zip")!,
+        Item(title: "Audio converter (ffmpeg 9.1)", url: URL(string: "\(ffmpeg)/ffmpeg.zip")!, bytes: 28_623_086,
              sha256: "1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1", unpack: .zip(into: "ffmpeg")),
-        Item(title: "Audio reader (ffprobe 9.1)", url: URL(string: "\(ffmpeg)/ffprobe.zip")!,
+        Item(title: "Audio reader (ffprobe 9.1)", url: URL(string: "\(ffmpeg)/ffprobe.zip")!, bytes: 28_541_295,
              sha256: "6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd", unpack: .zip(into: "ffmpeg")),
         Item(title: "Speech model (Parakeet TDT 0.6B v3)",
-             url: URL(string: "\(releases)/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2")!,
+             url: URL(string: "\(releases)/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2")!, bytes: 487_211_443,
              sha256: nil, unpack: .tarBz2(rename: nil)),
         Item(title: "Speaker model (pyannote 3.0)",
-             url: URL(string: "\(releases)/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2")!,
+             url: URL(string: "\(releases)/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2")!, bytes: 6_958_444,
              sha256: nil, unpack: .tarBz2(rename: nil)),
         Item(title: "Voice model (CAM++)",
-             url: URL(string: "\(releases)/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx")!,
+             url: URL(string: "\(releases)/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx")!, bytes: 29_596_979,
              sha256: nil, unpack: .file("3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx")),
-        Item(title: "Voice activity model (Silero)", url: URL(string: "\(releases)/asr-models/silero_vad.onnx")!,
+        Item(title: "Voice activity model (Silero)", url: URL(string: "\(releases)/asr-models/silero_vad.onnx")!, bytes: 643_854,
              sha256: nil, unpack: .file("silero_vad.onnx")),
     ]
+
+    /// What the download fetches, from where, and how much.
+    static var plan: DownloadPlan {
+        DownloadPlan(items: items.map { .init(title: $0.title, host: $0.url.host ?? "", bytes: $0.bytes) }, destination: Paths.stt)
+    }
+
+    /// What starting Ollo on this Mac does about the speech tools.
+    enum Next: Equatable { case ready, download, ask, skip }
+
+    /// Ready tools are used, whatever was answered; otherwise a yes downloads them, a Not Now skips them, and no
+    /// answer yet asks.
+    static func next(ready: Bool, consent: SpeechConsent?) -> Next {
+        if ready { return .ready }
+        switch consent {
+        case .granted: return .download
+        case .declined: return .skip
+        case nil: return .ask
+        }
+    }
 
     /// Every file the server uses, with its hash: relative path → sha256.
     static func pinned() throws -> [String: String] {
