@@ -7,7 +7,7 @@ page on your Mac, see [server.md](server.md).
 
 | | |
 |---|---|
-| Machine | A Mac with Apple Silicon or Intel. Linux works too (the same Docker setup), though recording the call there needs your own loopback device. |
+| Machine | A Mac with Apple Silicon or Intel. Linux works too (the same Docker setup, with Docker Engine or Docker Desktop), though recording the call there needs your own loopback device. |
 | Docker | Docker Desktop with at least **8 GB of memory** for its VM (Settings → Resources). |
 | Disk | About **10 GB** free for the first build; about 3 GB once it's done. |
 | Speed | About 7 minutes of transcription per hour of audio on an Apple Silicon Mac. |
@@ -37,6 +37,11 @@ transcribed and wait for their summary. Start either of these, then run `bash op
 The script looks for a server on port 1234, then 11434, picks a chat model it lists, and writes the choice to `.env`.
 To use another model or server, edit `OLLO_MODEL_URL` and `OLLO_MODEL` there and run the script again. Any
 OpenAI-compatible server works. The sidebar shows whether each model is connected.
+
+On Linux with Docker Engine, `host.docker.internal` is the Docker bridge's address on your machine (`docker0`, usually
+172.17.0.1), not its loopback, so the model server must listen there too: for Ollama, set `OLLAMA_HOST=0.0.0.0:11434`
+in its service; for LM Studio, turn on *Serve on Local Network*. That also opens it to your network, so keep a
+firewall in front of the port that lets only the Docker bridge in.
 
 ### Optional: a decision model and an embedding model
 

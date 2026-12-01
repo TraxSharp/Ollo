@@ -98,6 +98,8 @@ services:
     container_name: ollo-egress
     build:
       context: ops/docker/egress
+    # Docker Desktop defines host.docker.internal (the model server on the Mac); Docker Engine on Linux needs it named.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     networks:
       app:
         ipv4_address: 172.30.10.2
