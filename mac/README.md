@@ -41,7 +41,7 @@ once all of them match, and anything that doesn't is thrown away, never run.
 | Inbox and Obsidian notes | `~/Ollo`, as before |
 
 The notes and inbox sync is the same script as the sync job's (`ops/mac/ollo-sync.sh`), run by the app every 30
-seconds against 127.0.0.1. If the sync job for a server (`net.ollo.sync`) is on, the app offers to turn it off, so
+seconds against 127.0.0.1. If the sync job for a server (`net.traxsharp.ollo.sync`) is on, the app offers to turn it off, so
 recordings and notes don't go to both; switching back to a server turns it on again.
 
 ## Keys: you choose where they're kept
@@ -131,7 +131,7 @@ Keys in 1Password* (on this Mac, where any random keys do: `op item create` make
 The rest is in defaults, and none of it is a secret:
 
 ```bash
-defaults write net.ollo.app UserKeyRef "op://Private/Ollo user key/password"    # default: the sync job's vault
-defaults write net.ollo.app SyncKeyRef "op://Private/Ollo sync key/password"
-defaults write net.ollo.app OpPath /opt/homebrew/bin/op                            # if op is somewhere else
+defaults write net.traxsharp.ollo UserKeyRef "op://Private/Ollo user key/password"    # default: the sync job's vault
+defaults write net.traxsharp.ollo SyncKeyRef "op://Private/Ollo sync key/password"
+defaults write net.traxsharp.ollo OpPath /opt/homebrew/bin/op                            # if op is somewhere else
 ```

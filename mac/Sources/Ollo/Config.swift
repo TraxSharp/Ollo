@@ -5,18 +5,18 @@ enum Mode: String {
     case local, remote
 }
 
-/// The app's settings, in its defaults (net.ollo.app). None of them is a secret: the keys themselves are kept where
+/// The app's settings, in its defaults (net.traxsharp.ollo). None of them is a secret: the keys themselves are kept where
 /// Settings says (Keys: made fresh, the Keychain, or 1Password), and these hold only which place and where in it.
-///   defaults write net.ollo.app Mode local|remote
-///   defaults write net.ollo.app ServerURL https://ollo.<tailnet>.ts.net
-///   defaults write net.ollo.app UserKeyRef "op://Private/Ollo user key/password"
-///   defaults write net.ollo.app SyncKeyRef "op://Private/Ollo sync key/password"
-///   defaults write net.ollo.app LocalPort 5410
-///   defaults write net.ollo.app ModelURL http://localhost:1234/v1     (This Mac: the summaries' model server)
-///   defaults write net.ollo.app Model qwen3.6-35b-a3b
-///   defaults write net.ollo.app EmbeddingModel text-embedding-nomic-embed-text-v1.5   (optional)
-///   defaults write net.ollo.app DecisionModel nimble-9b-v3                            (optional, llama-server)
-///   defaults write net.ollo.app OpPath /opt/homebrew/bin/op
+///   defaults write net.traxsharp.ollo Mode local|remote
+///   defaults write net.traxsharp.ollo ServerURL https://ollo.<tailnet>.ts.net
+///   defaults write net.traxsharp.ollo UserKeyRef "op://Private/Ollo user key/password"
+///   defaults write net.traxsharp.ollo SyncKeyRef "op://Private/Ollo sync key/password"
+///   defaults write net.traxsharp.ollo LocalPort 5410
+///   defaults write net.traxsharp.ollo ModelURL http://localhost:1234/v1     (This Mac: the summaries' model server)
+///   defaults write net.traxsharp.ollo Model qwen3.6-35b-a3b
+///   defaults write net.traxsharp.ollo EmbeddingModel text-embedding-nomic-embed-text-v1.5   (optional)
+///   defaults write net.traxsharp.ollo DecisionModel nimble-9b-v3                            (optional, llama-server)
+///   defaults write net.traxsharp.ollo OpPath /opt/homebrew/bin/op
 enum Config {
     private static var defaults: UserDefaults { .standard }
 
@@ -125,7 +125,7 @@ enum Config {
 
     /// The sync job's settings (ops/mac/install.sh writes them), to start from on first launch.
     static func syncJob() -> [String: String]? {
-        let plist = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/net.ollo.sync.plist")
+        let plist = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/net.traxsharp.ollo.sync.plist")
         guard let dict = NSDictionary(contentsOf: plist) as? [String: Any] else { return nil }
         return dict["EnvironmentVariables"] as? [String: String]
     }

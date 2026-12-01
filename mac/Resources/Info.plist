@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleIdentifier</key><string>net.ollo.app</string>
+  <key>CFBundleIdentifier</key><string>net.traxsharp.ollo</string>
   <key>CFBundleName</key><string>Ollo</string>
   <key>CFBundleDisplayName</key><string>Ollo</string>
   <key>CFBundleExecutable</key><string>Ollo</string>
@@ -16,7 +16,7 @@
   <key>CFBundleURLTypes</key>
   <array>
     <dict>
-      <key>CFBundleURLName</key><string>net.ollo.app.commands</string>
+      <key>CFBundleURLName</key><string>net.traxsharp.ollo.commands</string>
       <key>CFBundleURLSchemes</key><array><string>ollo</string></array>
     </dict>
   </array>

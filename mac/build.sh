@@ -49,7 +49,7 @@ codesign --verify --strict "$APP"
 echo "built $APP"
 
 if [ "${1:-}" = "--install" ]; then
-    osascript -e 'tell application id "net.ollo.app" to quit' >/dev/null 2>&1 || true
+    osascript -e 'tell application id "net.traxsharp.ollo" to quit' >/dev/null 2>&1 || true
     rm -rf /Applications/Ollo.app
     cp -R "$APP" /Applications/Ollo.app
     open /Applications/Ollo.app
