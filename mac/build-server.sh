@@ -11,6 +11,8 @@ OUT=mac/build/server
 
 docker compose build -q egress
 docker compose up -d egress
+# The proxy's address on the build network (OLLO_SUBNET in .env decides it).
+PROXY=http://$(docker inspect -f '{{(index .NetworkSettings.Networks "ollo_build").IPAddress}}' ollo-egress):3128
 docker buildx inspect ollo-mac >/dev/null 2>&1 ||
     docker buildx create --name ollo-mac --driver docker-container --driver-opt network=ollo_build \
         --driver-opt env.http_proxy=http://egress:3128 --driver-opt env.https_proxy=http://egress:3128 >/dev/null
@@ -18,8 +20,8 @@ trap 'docker buildx rm ollo-mac >/dev/null 2>&1 || true' EXIT
 
 rm -rf "$OUT"
 docker buildx build --builder ollo-mac --target mac-server --output "type=local,dest=$OUT" \
-    --build-arg HTTP_PROXY=http://172.30.11.2:3128 --build-arg HTTPS_PROXY=http://172.30.11.2:3128 \
-    --build-arg http_proxy=http://172.30.11.2:3128 --build-arg https_proxy=http://172.30.11.2:3128 \
+    --build-arg HTTP_PROXY="$PROXY" --build-arg HTTPS_PROXY="$PROXY" \
+    --build-arg http_proxy="$PROXY" --build-arg https_proxy="$PROXY" \
     -f ops/docker/Dockerfile .
 [ -x "$OUT/Ollo" ] || { echo "no $OUT/Ollo: the build didn't produce the server" >&2; exit 1; }
 echo "built $OUT ($(du -sh "$OUT" | cut -f1))"
