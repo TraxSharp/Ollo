@@ -1,8 +1,8 @@
 #!/bin/bash
 # ---------------------------------------------------------------------------
 # Tests ops/mac/ollo-sync.sh in the workbench, as `agent`, against a real Release build of the app (real models)
-# on port 5401 with its own data folder, over HTTP as on the tailnet. Only 1Password is stubbed:
-#   op       prints the key in $TEST_KEY, and notes that it was asked
+# on port 5401 with its own data folder, over HTTP as on the tailnet. Only the password manager is stubbed:
+#   ollo-key   the key command (OLLO_SYNC_KEY_COMMAND): prints the key in $TEST_KEY, and notes that it was run
 #   bash ops/test/run.sh 'bash ops/test/sync-test.sh'
 # ---------------------------------------------------------------------------
 set -euo pipefail
@@ -16,13 +16,21 @@ mkdir -p "$DATA/intake" "$T/bin"
 SYNC_KEY=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40)
 USER_KEY=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40)
 
-cat >"$T/bin/op" <<'EOF'
+# Run with its arguments as written, and with nothing on stdin.
+cat >"$T/bin/ollo-key" <<'EOF'
 #!/bin/bash
-[ "$1 $2" = "read --no-newline" ] || exit 2
-echo "$3" >>"$OP_ASKED"
-printf '%s' "$TEST_KEY"
+[ "$*" = "read --item=Ollo sync key" ] || { echo "ollo-key: unexpected arguments: $*" >&2; exit 2; }
+[ -z "$(cat)" ] || { echo "ollo-key: something came on stdin" >&2; exit 2; }
+echo "$*" >>"$KEY_ASKED"
+printf '%s\n' "$TEST_KEY"
 EOF
-chmod +x "$T/bin/op"
+cat >"$T/bin/broken-key" <<'EOF'
+#!/bin/bash
+echo "broken-key: the vault is locked" >&2
+echo "Leaked output"
+exit 3
+EOF
+chmod +x "$T/bin/ollo-key" "$T/bin/broken-key"
 
 echo "building the app"
 dotnet build "$ROOT/src/Ollo" -nologo -v q -c Release >/dev/null
@@ -33,17 +41,17 @@ HOST=$!
 trap 'kill $HOST 2>/dev/null; wait $HOST 2>/dev/null' EXIT
 for _ in $(seq 60); do curl -fs "http://127.0.0.1:$PORT/trax/health" >/dev/null && break; sleep 1; done
 
-export PATH="$T/bin:$PATH" OP_ASKED=$T/op-asked TEST_KEY=$SYNC_KEY
+export PATH="$T/bin:$PATH" KEY_ASKED=$T/key-asked TEST_KEY=$SYNC_KEY
 export OLLO_INBOX=$T/inbox OLLO_SENT=$T/sent OLLO_REFUSED=$T/refused OLLO_STATE=$T/state
 export OLLO_URL=http://127.0.0.1:$PORT/trax/graphql OLLO_SETTLE_SECONDS=0
-export OLLO_SYNC_KEY_REF='op://Private/Ollo sync key/password'
+export OLLO_SYNC_KEY_COMMAND='ollo-key read "--item=Ollo sync key"'
 export OLLO_NOTES=$T/notes OLLO_NOTE_SETTLE_SECONDS=0
 export OLLO_AUTO_SYNC=off # sections 1-10 sync only when asked; section 11 turns it on, then the page's switch off
 mkdir -p "$OLLO_INBOX"
 
 sync() { bash "$ROOT/ops/mac/ollo-sync.sh" 2>&1 | tee -a "$T/sync.log"; }
-# As the Mac app runs it when the keys aren't in 1Password: the sync key on stdin, and op never asked.
-sync_stdin() { printf '%s\n' "$SYNC_KEY" | OLLO_SYNC_KEY_STDIN=1 bash "$ROOT/ops/mac/ollo-sync.sh" 2>&1 | tee -a "$T/sync.log"; }
+# As the Mac app runs it with the keys in its Keychain or made fresh: the sync key on stdin, and no command.
+sync_stdin() { printf '%s\n' "$SYNC_KEY" | OLLO_SYNC_KEY_COMMAND= OLLO_SYNC_KEY_STDIN=1 bash "$ROOT/ops/mac/ollo-sync.sh" 2>&1 | tee -a "$T/sync.log"; }
 pass=0 fail=0
 check() { # $1: description, then a command
     local what=$1; shift
@@ -60,18 +68,19 @@ ffmpeg -v error -y -ss 300 -i "$A" -t 20 "$T/other.wav"
 SHA=$(sha256sum "$T/clip.wav" | cut -d' ' -f1)
 OTHER=$(sha256sum "$T/other.wav" | cut -d' ' -f1)
 
-echo "1. the key comes from 1Password by reference, and only when there is something to send"
+echo "1. the key comes from the key command, once a run, and only when there is something to send"
 sync
-check "the first run asks 1Password once, to report the new vault" grep -qx "$OLLO_SYNC_KEY_REF" "$OP_ASKED"
-rm -f "$OP_ASKED"
+asked=$(cat "$KEY_ASKED" 2>/dev/null | wc -l | tr -d ' ')
+check "the first run runs the command once, to report the new vault (ran $asked times)" test "$asked" = 1
+rm -f "$KEY_ASKED"
 sync; sync
-check "idle runs after that never ask 1Password" test ! -e "$OP_ASKED"
+check "idle runs after that never run it" test ! -e "$KEY_ASKED"
 
 echo "2. a new recording waits one run, then is announced, copied and arrives"
 cp "$T/clip.wav" "$OLLO_INBOX/standup.wav"
 sync
 check "not sent on the run that first sees it" test ! -e "$DATA/intake/$SHA"
-check "op still not asked" test ! -e "$OP_ASKED"
+check "the key command still not run" test ! -e "$KEY_ASKED"
 sync
 check "deleted here once the app had it" test ! -e "$OLLO_SENT/standup.wav"
 check "inbox empty" test -z "$(ls -A "$OLLO_INBOX")"
@@ -221,14 +230,14 @@ echo "12. a note from another copy of Ollo brings its meeting back, with the key
 NEW=$(head -c 32 /dev/urandom | sha256sum | cut -d' ' -f1)
 sed "s/$SHA/$NEW/g; s/^title: .*/title: \"From another copy\"/" "$(note_of "$OLLO_NOTES")" >"$notes/From another copy.md"
 touch -d '-2 min' "$notes/From another copy.md"
-rm -f "$OP_ASKED"
+rm -f "$KEY_ASKED"
 sync_stdin >/dev/null
 check "the run brought the meeting back" grep -q "From another copy.md: brought the meeting back" "$T/sync.log"
 check "the meeting is on the timeline" test "$(user_gql "query { discover { meetings { timeline { meetings { sha256 } } } } }" | jq -r --arg s "$NEW" '[.data.discover.meetings.timeline.meetings[] | select(.sha256 == $s)] | length')" = 1
 check "it is marked as offered to this app" bash -c "ls '$OLLO_STATE'/imported/*/$NEW >/dev/null"
 sync_stdin >/dev/null
 check "the next run does not offer it again" test "$(grep -c "From another copy.md" "$T/sync.log")" = 1
-check "with the key on stdin, 1Password was never asked" test ! -e "$OP_ASKED"
+check "with the key on stdin, the key command was never run" test ! -e "$KEY_ASKED"
 
 echo "13. a discarded meeting's note leaves the vault, and its note is never imported again"
 withdrawn=$(grep -l "^meeting: \"$OTHER\"" "$notes"/*.md | head -1)
@@ -292,6 +301,34 @@ sync >/dev/null; sync >/dev/null
 check "the app refused it as too big" grep -q "announce huge.wav: refused (TOO_BIG)" "$T/sync.log"
 check "it was moved to refused" test -f "$OLLO_REFUSED/huge.wav" -a ! -e "$OLLO_INBOX/huge.wav"
 rm -f "$OLLO_REFUSED/huge.wav" "$OLLO_INBOX/huge.wav"
+
+echo "18. a key command that fails, hangs or prints no key: nothing is sent, and nothing it printed is logged"
+cp "$T/clip.wav" "$OLLO_INBOX/keyless.wav"
+sync >/dev/null # the run that first sees it
+out=$(OLLO_SYNC_KEY_COMMAND=broken-key sync)
+check "a failing command is logged with its exit status" grep -q "the sync key command failed (exit 3" <<<"$out"
+check "and what it said on stderr" grep -q "broken-key: the vault is locked" <<<"$out"
+check "but not what it printed" test "$(grep -c "Leaked output" <<<"$out")" = 0
+check "and only once, not once per step" test "$(grep -c "the sync key command" <<<"$out")" = 1
+check "the recording stays in the inbox" test -f "$OLLO_INBOX/keyless.wav"
+out=$(OLLO_SYNC_KEY_COMMAND='echo "not-a-key $TEST_KEY"' sync)
+check "something that is not a key is refused" grep -q "printed something that is not a key" <<<"$out"
+check "without logging it" test "$(grep -c -- "$SYNC_KEY" <<<"$out")" = 0
+out=$(OLLO_SYNC_KEY_COMMAND=true sync)
+check "a command that prints nothing is refused" grep -q "the sync key command printed nothing" <<<"$out"
+start=$(date +%s)
+out=$(OLLO_SYNC_KEY_TIMEOUT=2 OLLO_SYNC_KEY_COMMAND='sleep 30 | cat' sync)
+took=$(($(date +%s) - start))
+check "a command that hangs is stopped at the timeout (took $took s)" test "$took" -lt 20
+check "and logged as such" grep -q "did not finish within 2 s" <<<"$out"
+check "the recording still stays in the inbox" test -f "$OLLO_INBOX/keyless.wav"
+out=$(OLLO_SYNC_KEY_FILE=/dev/null sync)
+check "two key sources at once are refused" grep -q "set exactly one of" <<<"$out"
+out=$(OLLO_SYNC_KEY_COMMAND= sync)
+check "and so is none" grep -q "set exactly one of" <<<"$out"
+out=$(OLLO_SYNC_KEY_COMMAND='printf "  %s \r\nsecond line\n" "$TEST_KEY"' sync)
+check "the first line, trimmed, is the key: the app knows the recording" grep -q "keyless.wav (.*): the app already has it" <<<"$out"
+check "the key never reached the log" test "$(grep -c -- "$SYNC_KEY" "$T/sync.log")" = 0
 
 echo
 echo "$pass passed, $fail failed"

@@ -18,7 +18,7 @@
 #      and the app brings the meeting back from it;
 #   1. a note you edited (and left alone for NOTE_SETTLE seconds) is copied into the app and sent as noteEdited; the
 #      VM files the meeting with your title, date, project, tags, My notes and ticked action items;
-#   2. when the app's outbox changed (GET /sync/state, which needs no key, so an idle run never asks 1Password), it asks pendingNotes,
+#   2. when the app's outbox changed (GET /sync/state, which needs no key, so an idle run never needs it), it asks pendingNotes,
 #      copies each offered note, checks its hash, writes it into the vault (renaming the file if its title changed),
 #      and says noteFetched. A note you have edited and not yet sent is never overwritten.
 #   3. a meeting discarded on the page (withdrawnNotes): its note is deleted from the vault, and the job says
@@ -27,21 +27,34 @@
 # And the vault's git repo: ~/Ollo/notes is a git repo. Each run reports what is not pushed yet (no network);
 # when you press Sync now on the page, the app leaves a request the job reads from its data, and the job commits, merges
 # what others pushed (two edits to the same lines: yours stays, theirs is kept beside it as a conflict copy), and
-# pushes, with your own git and SSH setup (1Password asks to use the key, as it does for any git push). Each step is a
+# pushes, with your own git and SSH setup (an SSH agent may ask to use the key, as it does for any git push). Each step is a
 # move on the app's Vault machine (reportVault, syncProgress), which the page shows. Nothing happens until the vault
 # has a remote: Settings → Notes & Sync → Connect a Repo… in the Mac app, or by hand:
 #   git -C ~/Ollo/notes remote add origin <your repo's address>
 #
 # The app is at OLLO_URL (required): a server over Tailscale with HTTPS, or the app container in the Docker-only
 # setup. This job only talks HTTP to it.
-# Built only from what macOS ships (bash, curl, jq, shasum, git) plus op. Nothing here is compiled.
-# Docker-only setup: the same script runs in the sync container (compose profile "local"), with the key from a file
-# and git off (OLLO_GIT=none). With a server: the sync key lives in 1Password only. It is read (`op read`) only on a run that has something to send (a recording,
-# a note fetched or edited, a vault change to report, a sync), so an idle run never asks 1Password. The key goes to curl through a config read from a pipe, so it never appears in argv.
+# Built only from what macOS ships (bash, curl, jq, shasum, git). Nothing here is compiled.
+#
+# The sync key comes from exactly one of:
+#   OLLO_SYNC_KEY_STDIN=1      on stdin, once (the Mac app, with the keys in its Keychain or made fresh);
+#   OLLO_SYNC_KEY_FILE=<path>  a file (the Docker-only setup's sync container, from its own volume);
+#   OLLO_SYNC_KEY_COMMAND=<command>  the first line a command prints, e.g. a password manager's:
+#       op read "op://Private/Ollo sync key/password"      1Password
+#       bw get password "Ollo sync key"                    Bitwarden
+#       pass show ollo/sync-key                            pass
+#       security find-generic-password -s ollo-sync -w     the macOS Keychain
+#     It runs with /bin/sh -c, no stdin, and up to OLLO_SYNC_KEY_TIMEOUT seconds (default 60: an unlock prompt may be
+#     waiting), and only on a run that has something to send (a recording, a note fetched or edited, a vault change
+#     to report, a sync), so an idle run never asks. Its stderr goes to the log; what it prints never does.
+# The key goes to curl through a config read from a pipe, so it never appears in argv.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 umask 077
-PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+# launchd's PATH is short: add Homebrew's places, for git and for a key command's tools.
+for dir in /opt/homebrew/bin /usr/local/bin; do
+    case ":$PATH:" in *":$dir:"*) ;; *) PATH="$PATH:$dir" ;; esac
+done
 
 INBOX=${OLLO_INBOX:-$HOME/Ollo/inbox}
 SENT=${OLLO_SENT:-$HOME/Ollo/sent}
@@ -49,7 +62,7 @@ KEEP=${OLLO_KEEP_RECORDINGS:-0} # 1: keep each sent recording in $SENT instead o
 REFUSED=${OLLO_REFUSED:-$HOME/Ollo/refused}
 STATE=${OLLO_STATE:-$HOME/Ollo/.sync}
 URL=${OLLO_URL:?set OLLO_URL to the app, e.g. https://ollo.<tailnet>.ts.net/trax/graphql}
-KEY_REF=${OLLO_SYNC_KEY_REF:-op://Private/Ollo sync key/password}
+KEY_TIMEOUT=${OLLO_SYNC_KEY_TIMEOUT:-60} # seconds OLLO_SYNC_KEY_COMMAND may take
 SETTLE=${OLLO_SETTLE_SECONDS:-60} # a recording must also be this old (by mtime) before it is sent
 NOTES=${OLLO_NOTES:-$HOME/Ollo/notes}
 # The app's files routes (uploads, notes, the sync state) sit beside its GraphQL endpoint.
@@ -72,24 +85,76 @@ if ! mkdir "$STATE/running" 2>/dev/null; then
 fi
 trap 'rmdir "$STATE/running" 2>/dev/null || true' EXIT
 
+# Exactly one source for the sync key (the header lists them).
+sources=0
+[ "${OLLO_SYNC_KEY_STDIN:-0}" != 1 ] || sources=$((sources + 1))
+[ -z "${OLLO_SYNC_KEY_FILE:-}" ] || sources=$((sources + 1))
+[ -z "${OLLO_SYNC_KEY_COMMAND:-}" ] || sources=$((sources + 1))
+if [ "$sources" != 1 ]; then
+    # A LaunchAgent from before key commands names a 1Password reference instead.
+    [ -z "${OLLO_SYNC_KEY_REF:-}" ] || log "OLLO_SYNC_KEY_REF is no longer read: set OLLO_SYNC_KEY_COMMAND to a command that prints the key, e.g. op read \"<that reference>\"" >&2
+    log "set exactly one of OLLO_SYNC_KEY_STDIN=1, OLLO_SYNC_KEY_FILE or OLLO_SYNC_KEY_COMMAND for the sync key" >&2
+    exit 1
+fi
+
 KEY=""
-# The Mac app, when the keys aren't in 1Password (Keychain, or made fresh each launch), hands the sync key over on
-# stdin, once, before anything else reads it: never in the environment, the arguments or a file.
+# The Mac app, with the keys in its Keychain or made fresh each launch, hands the sync key over on stdin, once,
+# before anything else reads it: never in the environment, the arguments or a file.
 if [ "${OLLO_SYNC_KEY_STDIN:-0}" = 1 ]; then
     IFS= read -r KEY || true
     exec </dev/null
 fi
-# The sync key, on first use in a run: from 1Password (`op read`, a Mac using a server), or from a file the sync
-# container gets from its own volume (OLLO_SYNC_KEY_FILE, the Docker-only setup). Only a run that has something to
-# send gets here. Messages go to stderr: callers run inside $(...), which would swallow a line on stdout.
+
+# Runs OLLO_SYNC_KEY_COMMAND in its own process group, with no stdin, and stops the whole group after KEY_TIMEOUT
+# seconds. Prints what the command prints; fails as it does (143 when stopped).
+key_command() {
+    local pid watch status=0
+    set -m
+    /bin/sh -c "$OLLO_SYNC_KEY_COMMAND" </dev/null &
+    pid=$!
+    set +m
+    { sleep "$KEY_TIMEOUT"; kill -TERM -- "-$pid"; } >/dev/null 2>&1 </dev/null &
+    watch=$!
+    wait "$pid" || status=$?
+    kill "$watch" 2>/dev/null || true
+    return "$status"
+}
+
+# The sync key, on first use in a run: from the file or the command, once per run (a failure too). Only a run that
+# has something to send gets here. Each step that needs the key calls this itself before its first $(gql ...), since
+# a key read inside $(...) would be gone again afterwards. Messages go to stderr: callers run inside $(...), which
+# would swallow a line on stdout. Neither the key nor anything else the command printed is ever logged.
+KEY_FAILED=0
 load_key() {
     [ -z "$KEY" ] || return 0
+    [ "$KEY_FAILED" = 0 ] || return 1
+    KEY_FAILED=1
     if [ -n "${OLLO_SYNC_KEY_FILE:-}" ]; then
         KEY=$(tr -d '\r\n' <"$OLLO_SYNC_KEY_FILE") && [ -n "$KEY" ] ||
             { log "could not read the sync key from $OLLO_SYNC_KEY_FILE" >&2; KEY=""; return 1; }
+    elif [ -n "${OLLO_SYNC_KEY_COMMAND:-}" ]; then
+        local out status=0
+        out=$(key_command) || status=$?
+        if [ "$status" = 143 ]; then
+            log "the sync key command did not finish within $KEY_TIMEOUT s (OLLO_SYNC_KEY_COMMAND)" >&2; return 1
+        elif [ "$status" != 0 ]; then
+            log "the sync key command failed (exit $status; OLLO_SYNC_KEY_COMMAND)" >&2; return 1
+        fi
+        out=${out%%$'\n'*}
+        out=${out%$'\r'}
+        out=${out#"${out%%[![:space:]]*}"}
+        out=${out%"${out##*[![:space:]]}"}
+        if [ -z "$out" ]; then
+            log "the sync key command printed nothing (OLLO_SYNC_KEY_COMMAND)" >&2; return 1
+        elif ! [[ $out =~ ^[A-Za-z0-9]{32,128}$ ]]; then
+            log "the sync key command printed something that is not a key: 32 to 128 letters and digits (OLLO_SYNC_KEY_COMMAND)" >&2; return 1
+        fi
+        KEY=$out
     else
-        KEY=$(op read --no-newline "$KEY_REF") || { log "could not read the sync key from 1Password ($KEY_REF)" >&2; return 1; }
+        log "no sync key came on stdin" >&2
+        return 1
     fi
+    KEY_FAILED=0
 }
 gql() { # $1: the GraphQL document. Prints the response body; fails on a transport error.
     load_key || return 1
@@ -153,6 +218,7 @@ send() { # $1: file, $2: its name, $3: its size in bytes
         recorded=", recordedAt: \"$recorded\""
     fi
 
+    load_key || { log "announce $name: no sync key; it stays in the inbox for the next run"; return 1; }
     reply=$(gql "mutation { dispatch { announceMeeting(input: { fileName: $(jq -n --arg s "$name" '$s'), sizeBytes: $size, sha256: \"$sha\"$recorded }) { output { state problem } } } }") ||
         { log "announce $name: the app did not answer ($URL)"; return 1; }
     read -r state problem errors <<<"$(answer announceMeeting <<<"$reply")"
@@ -252,6 +318,7 @@ push_note_edits() {
         [ "$now" = "$known" ] && continue
         [ $(($(date +%s) - $(date -r "$file" +%s))) -ge "$NOTE_SETTLE" ] || continue
 
+        load_key || return 0
         log "note $name: sending your edits"
         code=$(key_curl -o /dev/null -w '%{http_code}' -T "$file" -H 'Content-Type: text/markdown' "$BASE/notes-in/$sha" </dev/null) && [ "$code" = 204 ] ||
             { log "note $name: could not send it to the app"; continue; }
@@ -272,6 +339,7 @@ pull_notes() {
     seen=$(cat "$STATE/notes.outbox" 2>/dev/null || true)
     [ -n "$outbox" ] && [ "$outbox" != "$seen" ] || return 0
 
+    load_key || return 0
     reply=$(gql "query { discover { meetings { pendingNotes { notes { sha256 version hash fileName } } } } }") ||
         { log "notes: the app did not answer"; return 0; }
     if [ "$(jq -r '[.errors[]?] | length' <<<"$reply")" != 0 ]; then
@@ -316,12 +384,13 @@ meeting_of() { sed -n '2,/^---$/{s/^meeting: *"\{0,1\}\([0-9a-f]\{64\}\)"\{0,1\}
 
 # Meetings discarded on the page: their notes leave the vault (and so, at the next sync, the git repo), and the app
 # is told (noteWithdrawn), so each is withdrawn once. Asked on every run when the key costs nothing (on stdin, or
-# from a file); with 1Password, only when the app's outbox changed, so an idle run still never asks for it.
+# from a file); with a key command, only when the app's outbox changed, so an idle run still never runs it.
 withdraw_notes() { # $1: the outbox this run started with
     local reply sha file
     if [ -z "$KEY" ] && [ -z "${OLLO_SYNC_KEY_FILE:-}" ]; then
         [ "$(app_state outbox)" != "$1" ] || return 0
     fi
+    load_key || return 0
     reply=$(gql "query { discover { meetings { withdrawnNotes { notes { sha256 } } } } }") || return 0
     if [ "$(jq -r '[.errors[]?] | length' <<<"$reply")" != 0 ]; then
         log "notes: withdrawn notes refused ($(jq -r '[.errors[] | .extensions.code // .message] | join(",")' <<<"$reply"))"
@@ -354,6 +423,7 @@ import_notes() {
         [[ $sha =~ ^[0-9a-f]{64}$ ]] || continue
         [ -e "$IMPORTED/$sha" ] && continue
         [ $(($(date +%s) - $(date -r "$file" +%s))) -ge "$NOTE_SETTLE" ] || continue
+        load_key || return 0
         sent=$((sent + 1))
         now=$(hash_of "$file")
         code=$(key_curl -o /dev/null -w '%{http_code}' -T "$file" -H 'Content-Type: text/markdown' "$BASE/notes-in/$sha" </dev/null) && [ "$code" = 204 ] ||
@@ -421,8 +491,9 @@ report_vault() {
     changed=$(meetings_in <<<"$files")
     signature=$(printf '%s|%s|%s' "$remote" "$count" "$changed" | shasum -a 256 | cut -c1-32)
     last=$(cat "$STATE/vault.reported" 2>/dev/null || true)
-    # Only a change is reported: each report needs the key, and the key is 1Password's to give.
+    # Only a change is reported: each report needs the key, and a key command may have to ask for it.
     [ "$signature" = "$last" ] && return 0
+    load_key || return 0
     reply=$(gql "mutation { dispatch { reportVault(input: { remote: $(jq -n --arg r "$remote" 'if $r == "" then null else $r end'), changed: $changed, changedFiles: $count }) { output { state problem } } } }") ||
         return 0
     # Refused while a sync is under way (NO_TRANSITION): reported again next run.
@@ -476,6 +547,7 @@ sync_if_requested() {
     [ "$request" = "$(cat "$STATE/sync.done" 2>/dev/null || true)" ] && return 0
     # The app must take the start: a request it gave up on (unanswered for too long) or one already done is not run,
     # since the page would never hear how it went.
+    load_key || return 0
     started=$(progress "$request" started) || { log "notes: the app did not answer; the sync waits for the next run"; return 0; }
     printf '%s\n' "$request" >"$STATE/sync.done" # taken: a failure is reported, not retried every run
     if [ "$started" != "-" ]; then
@@ -523,6 +595,7 @@ auto_sync() {
     [ $((now - newest)) -ge "$AUTO_QUIET" ] || return 0
     last=$(cat "$STATE/autosync.last" 2>/dev/null || echo 0)
     [ $((now - last)) -ge "$AUTO_GAP" ] || return 0
+    load_key || return 0
     printf '%s\n' "$now" >"$STATE/autosync.last"
     reply=$(gql "mutation { dispatch { requestAutoSync(input: {}) { output { state problem } } } }") || return 0
     if [ "$(answer requestAutoSync <<<"$reply" | cut -d' ' -f2)" = "-" ]; then
