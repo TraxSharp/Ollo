@@ -1162,10 +1162,26 @@ label.block > span {
 }
 .popover-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px 10px;
   width: 100%;
+}
+/* The title stays on one line; a long status goes under it rather than squeezing it. */
+.popover-head > strong {
+  white-space: nowrap;
+}
+.popover-head > .chip {
+  white-space: normal;
+  max-width: 100%;
+}
+/* One column as wide as the popover: an unbreakable line (the repo's address) can't widen it past its edge. */
+.popover {
+  grid-template-columns: minmax(0, 1fr);
+}
+.popover > * {
+  min-width: 0;
 }
 .popover .setup ol {
   margin: 6px 0 0;
