@@ -145,7 +145,7 @@ const problems: Record<string, string> = {
   CONFLICT: "Someone else changed this at the same moment. Try again.",
   MODEL_UNAVAILABLE: "The model server isn't answering, or the model isn't loaded. The summary starts once it is.",
   MODEL_BUSY: "Another summary is being made. Try again in a minute.",
-  NOT_SET_UP: "The vault has no GitHub remote yet.",
+  NOT_SET_UP: "The vault isn't connected to a git repo yet. Connect one in the Mac app's Settings → Notes & Sync.",
   SYNCING: "A sync is already under way.",
   BAD_SIZE: "The upload's size didn't match the recording. Retry.",
   HASH_MISMATCH: "The upload arrived damaged. Retry.",

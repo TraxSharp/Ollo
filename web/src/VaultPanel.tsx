@@ -3,15 +3,16 @@ import { requestSync, setAutoSync, type TimelineResult } from "./trax/index.g";
 import { askApp, inApp } from "./key";
 import { ago, problemText } from "./format";
 import { SYNC_EVENT } from "./shortcuts";
+import { shortRemote } from "./vault";
 
 type Vault = NonNullable<TimelineResult>["vault"];
 
-const SETUP = "git -C ~/Ollo/notes remote add origin git@github.com:<you>/<repo>.git";
+const SETUP = "git -C ~/Ollo/notes remote add origin <your repo's URL>";
 
 type Look = { label: string; tone: "syncing" | "done" | "pending" | "bad" | "quiet"; status: string };
 
 /**
- * The Sync button beside Record: one press syncs the Obsidian vault with its GitHub repo (green and turning while it
+ * The Sync button beside Record: one press syncs the Obsidian vault with its git repo (green and turning while it
  * runs); the arrow opens where it stands (repo, last synced, last checked, what moved, conflicts, how to connect).
  */
 export function SyncControl({ vault, onChanged }: { vault: Vault; onChanged: () => Promise<void> }) {
@@ -104,7 +105,7 @@ export function SyncControl({ vault, onChanged }: { vault: Vault; onChanged: () 
       {open && (
         <div className="popover" role="dialog" aria-label="Notes sync" style={at ? { top: at.top, left: at.left } : { visibility: "hidden" }}>
           <div className="popover-head">
-            <strong>Obsidian notes ↔ GitHub</strong>
+            <strong>Obsidian notes ↔ git</strong>
             <span className={`chip ${chipTone(look.tone)}`}>{look.status}</span>
           </div>
           {vault.remote && (
@@ -135,24 +136,28 @@ export function SyncControl({ vault, onChanged }: { vault: Vault; onChanged: () 
           {vault.state === "Failed" && <p className="problem small">{failure(vault)}</p>}
           {vault.state === "NotSetUp" && inApp() && (
             <div className="small setup">
-              <p>Your notes stay on this Mac until you connect a GitHub repo to sync them with.</p>
+              <p>
+                Your notes stay on this Mac until you connect a git repo to sync them with (GitHub, Gitea or any git
+                server, over https or SSH).
+              </p>
               <button className="primary" onClick={() => askApp("settings.notes")}>
-                Connect to GitHub…
+                Connect a repo…
               </button>
             </div>
           )}
           {vault.state === "NotSetUp" && !inApp() && (
             <div className="small setup">
               <p>
-                Syncing is ready; it needs a GitHub repo to sync with. Your notes are already a git repo
+                Syncing is ready; it needs a git repo to sync with. Your notes are already a git repo
                 ({vault.changedFiles} files), and nothing leaves the Mac until you connect one:
               </p>
               <ol>
-                <li>Create an empty private repo on GitHub.</li>
+                <li>Create an empty private repo on any git server (GitHub, Gitea, your own).</li>
                 <li>
-                  On the Mac, run <code>{SETUP}</code>
+                  On the Mac, open Ollo's Settings → Notes & Sync and connect it there (https with an access token,
+                  or SSH). Without the app, run <code>{SETUP}</code>
                 </li>
-                <li>Press Sync. 1Password asks once to use your SSH key.</li>
+                <li>Press Sync.</li>
               </ol>
             </div>
           )}
@@ -199,7 +204,7 @@ function lookOf(v: Vault, busy: boolean): Look {
     case "Syncing":
       return { label: "Syncing…", tone: "syncing", status: "Syncing" };
     case "NotSetUp":
-      return { label: "Sync", tone: "quiet", status: "No GitHub repo yet" };
+      return { label: "Sync", tone: "quiet", status: "No git repo yet" };
     case "Failed":
       return { label: "Sync", tone: "bad", status: "Last sync failed" };
     case "Idle":
@@ -223,10 +228,6 @@ function failure(v: Vault): string {
   // The machine moves to Failed on its own when the Mac never picked the request up.
   if (v.error && v.failedAt && (!v.requestedAt || v.failedAt >= v.requestedAt)) return v.error;
   return "The Mac didn't pick up the sync. Is its sync job running?";
-}
-
-function shortRemote(remote: string): string {
-  return remote.replace(/^git@github\.com:/, "github.com/").replace(/^https:\/\//, "").replace(/\.git$/, "");
 }
 
 function SyncIcon() {
