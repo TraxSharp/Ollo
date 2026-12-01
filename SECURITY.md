@@ -5,9 +5,14 @@ the setup protects against.
 
 ## Reporting a vulnerability
 
-Please report it privately, through GitHub's **Report a vulnerability** button on this repository's Security tab,
-not in a public issue. Include what you found, how to reproduce it, and which setup it affects (Docker-only,
-server, or the Mac app's "This Mac").
+Please report it privately, through GitHub's **Report a vulnerability** button on
+[this repository's Security tab](https://github.com/TraxSharp/Ollo/security), not in a public issue. Include what
+you found, how to reproduce it, and which setup it affects (Docker-only, server, or the Mac app's "This Mac").
+
+If that button isn't there, open an issue that only asks for a private way to reach the maintainer, with no details
+of the problem, and you'll get one.
+
+Only the latest release is supported: fixes go into a new release, not into older ones.
 
 ## What it protects against
 
