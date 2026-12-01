@@ -95,8 +95,8 @@ function KeyGate({ notice, onKey }: { notice: string | null; onKey: (key: string
         </h1>
         {inApp() ? (
           <p>
-            Ollo didn't accept the <strong>Ollo user key</strong> saved in 1Password. If you changed it, update the
-            1Password item, then choose View → Reload (⌘R). Or paste the key below for now.
+            Ollo didn't accept the <strong>Ollo user key</strong> the app keeps for this Mac. Check it in Settings →
+            General, then choose View → Reload (⌘R). Or paste the key below for now.
           </p>
         ) : (
           <p>
