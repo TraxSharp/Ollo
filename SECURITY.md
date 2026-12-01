@@ -71,8 +71,9 @@ logs them.
 - **Docker-only:** `ops/docker/local.sh` makes the keys inside a throwaway container with no network. It writes them
   straight into their volumes, readable only by the user that needs each one, and prints the user key once.
   `--rotate-keys` replaces both.
-- **Server:** the keys live in 1Password on your Mac. `ops/server/keys.sh` reads them with `op read` and sends them
-  over ssh's standard input to a file only the stack user can read. No key is ever a command-line argument.
+- **Server:** you keep the keys, in 1Password or wherever you like. `ops/server/keys.sh` reads them with `op read`, or
+  asks for them at hidden prompts, and sends them over ssh's standard input to a file only the stack user can read.
+  No key is ever a command-line argument.
 
 When the Mac app opens the page in your browser (**Open in Browser**), it never puts the user key in the address.
 It asks the server for a one-time code (`POST /key-handoff`, with the user key) and opens `<server>/#handoff=<code>`.

@@ -25,8 +25,8 @@ should see every meeting on it.
   - an OpenAI-compatible model server listening on its loopback, such as llama-server, Ollama or vLLM, with a model
     loaded.
 - **In your tailnet:** HTTPS certificates turned on (admin console → DNS).
-- **On your Mac:** this checkout, ssh access to the server as your own account, and 1Password with its CLI, with
-  Settings → Developer → "Integrate with 1Password CLI" turned on.
+- **On your Mac:** this checkout, and ssh access to the server as your own account. Optionally 1Password with its CLI
+  (Settings → Developer → "Integrate with 1Password CLI"), to keep the keys there (step 4).
 
 ## Set up the server (once)
 
@@ -91,13 +91,15 @@ name is the model id that goes in these settings.
 
 ### 4. Make the keys, then deploy
 
-These scripts keep the keys in 1Password. The Mac app doesn't need it: in Settings → General, *Keep them in* can be
-the Keychain (it asks for the two keys this step makes) or nothing at all (it asks each time it opens); see
-[mac/README.md](../mac/README.md#keys-you-choose-where-theyre-kept).
+The app has two keys, each 40 random letters and digits: the user key for the page, and the sync key for the sync
+job ([SECURITY.md](../SECURITY.md#keys)). Keep them in one of two places:
 
-The app's two keys live in 1Password. The Mac installer creates them if they're missing, so run it first (see
-[Each Mac](#each-mac) below). Or create two Password items by hand in your Private vault (or the vault `OLLO_VAULT` names), named "Ollo sync key"
-and "Ollo user key".
+- **1Password.** Two Password items in your Private vault (or the vault `OLLO_VAULT` names), "Ollo sync key"
+  and "Ollo user key". The Mac installer creates them if they're missing (see [Each Mac](#each-mac)), so you can
+  run it first, or create them by hand. `keys.sh` reads them with `op read`.
+- **Anywhere else**, such as another password manager. Make each key with
+  `LC_ALL=C tr -dc A-Za-z0-9 </dev/urandom | head -c 40; echo` and keep it. Without the 1Password CLI, `keys.sh` asks
+  for both at hidden prompts (`OLLO_KEYS=prompt` makes it ask even with the CLI installed).
 
 ```bash
 bash ops/server/deploy.sh
@@ -112,7 +114,7 @@ bash ops/server/keys.sh --tailscale
 4. Tries to install the pod. The first time, this stops at "no secrets.yaml yet". That's expected.
 
 **`keys.sh --tailscale`:**
-1. Reads the two keys with `op read`, and asks for the Tailscale auth key at a hidden prompt.
+1. Reads the two keys with `op read`, or asks for them, and asks for the Tailscale auth key at a hidden prompt.
 2. Sends them over ssh's standard input to a file that only podstacks can read. The model server's key is added on
    the server itself.
 3. Installs the pod and starts it. The first time, it pulls the Tailscale image, pinned by its digest in `pod.yaml.in`.
@@ -121,9 +123,18 @@ The node then appears in your tailnet, and the page is at `https://<hostname>.<t
 
 **Later:**
 - After changing the code, run `bash ops/server/deploy.sh`.
-- After rotating the keys in 1Password, run `bash ops/server/keys.sh`.
+- After changing the keys, run `bash ops/server/keys.sh`.
 
 ## Each Mac
+
+**With the Mac app,** choose **A server** at first launch and give it the page's address. In Settings → General,
+*Keep them in* is where it gets the two keys: 1Password, this Mac's Keychain (it asks for them once), or nowhere (it
+asks each time it opens); see [mac/README.md](../mac/README.md#keys-you-choose-where-theyre-kept). With the Keychain
+or nowhere, the app runs the sync job itself, so you only need Tailscale (and Obsidian, for the notes). With
+1Password, run the installer below too.
+
+**Without the Mac app, or with the keys in 1Password,** the sync job runs as a LaunchAgent and reads the sync key from
+1Password:
 
 1. **Install the apps:**
    - Tailscale, signed in to the same tailnet, and allowed to reach the node;

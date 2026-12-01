@@ -27,7 +27,9 @@ LOGS="$HOME/Library/Logs"
 [[ $SERVER =~ ^https://[A-Za-z0-9.-]+$ ]] || {
     echo "Set OLLO_URL to the server's address, e.g. OLLO_URL=https://ollo.example.ts.net" >&2; exit 1; }
 for c in curl jq git shasum op; do
-    command -v "$c" >/dev/null || { echo "missing $c (op: install the 1Password CLI; jq ships with macOS 15+)" >&2; exit 1; }
+    command -v "$c" >/dev/null || {
+        echo "missing $c (op: install the 1Password CLI, or use the Mac app instead, which needs no 1Password;" >&2
+        echo "jq ships with macOS 15+)" >&2; exit 1; }
 done
 if ! curl -fsS --max-time 15 "$SERVER/sync/state" >/dev/null; then
     echo "No answer from $SERVER. Is Tailscale on, and does the tailnet policy let this Mac reach it?" >&2; exit 1
