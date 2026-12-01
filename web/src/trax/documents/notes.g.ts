@@ -3,7 +3,7 @@ import "../format.g";
 import { sendDocument } from "../client.g";
 
 /** The persisted id of the client document 'Notes' (web/src/graphql/notes.graphql), which the host registers from trax.documents.json. */
-export const notesDocumentId = "trax_client_Notes_a224095933812bbe9ea6aacc86a2004511fb01c0807c34d44be5216d73daf5a7d6f7870100de4385";
+export const notesDocumentId = "trax_client_Notes_6d1b68e15675ed44fae6fee7ef2d32ee43b52abe7bee9c3ef2e6efb22da372505929a81559bf842b";
 
 /** What 'Notes' answers: the fields it selects. */
 export type NotesResult = {
@@ -25,6 +25,7 @@ export type NotesResult = {
       maybe: boolean;
     }>;
     questions: Array<string>;
+    toReview: number;
   }>;
 };
 

@@ -38,6 +38,11 @@ query Summary($input: SummaryInput!) {
           earlierDate
         }
         skipped
+        reviewed {
+          kind
+          text
+          keep
+        }
         suggestedTitle
         suggestedProject {
           key

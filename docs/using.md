@@ -24,6 +24,10 @@ You can also drop audio or video files into `~/Ollo/inbox` (anything ffmpeg read
 
 ## After the meeting
 
+- **Review:** once a meeting is summarized, a banner over the timeline offers its open questions, decisions and action
+  items to **Keep** or **Dismiss** (`Y` / `N`, `U` to undo). Dismissed ones leave your notes, the Obsidian note, the
+  brief before the project's next meeting and the follow-ups; the summary keeps them, so **Review** on the meeting
+  brings them back.
 - **Checked notes:** each decision and action item links to where it was said. Ones the transcript doesn't clearly back
   up are listed apart as "maybe".
 - **Since last time:** open action items from the project's earlier meetings that this one talked about. One reported

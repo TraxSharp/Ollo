@@ -1,3 +1,4 @@
+using Ollo.Summaries;
 using System.Globalization;
 using System.Text;
 using Ollo.Catalog;
@@ -24,7 +25,8 @@ public static class NoteWriter
     public static string Render(NoteSource source, TimeZoneInfo zone)
     {
         var m = source.Meeting;
-        var notes = source.Summary?.Notes;
+        // What you dismissed after the meeting isn't in the note.
+        var notes = source.Summary?.Notes is { } n ? Reviewing.WithoutDismissed(n, m.Reviewed) : null;
         var sb = new StringBuilder();
         sb.Append("---\n");
         Property(sb, "meeting", m.Sha256);

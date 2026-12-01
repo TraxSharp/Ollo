@@ -26,6 +26,7 @@ public class ReadSummary(MeetingPaths paths, Catalog.MeetingCatalog catalog) : J
             if (summary is null)
                 return NotReady;
             var n = summary.Notes;
+            var entry = await catalog.EntryOfMeeting(input.Sha256, CancellationToken).ConfigureAwait(false);
             return new SummaryView
             {
                 Ready = true,
@@ -42,6 +43,7 @@ public class ReadSummary(MeetingPaths paths, Catalog.MeetingCatalog catalog) : J
                 Skipped = summary.Skipped ?? [],
                 SuggestedTitle = n.Title,
                 SuggestedProject = summary.SuggestedProject,
+                Reviewed = entry?.Reviewed ?? [],
             };
         }
     }

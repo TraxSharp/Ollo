@@ -44,6 +44,10 @@ public sealed record EntryContext
     [MaxLength(EntryLimits.Marks)]
     public Mark[]? Marks { get; init; }
 
+    /// <summary>The summary's items you kept or dismissed after the meeting. Absent on older entries.</summary>
+    [MaxLength(EntryLimits.Reviewed)]
+    public ReviewedItem[]? Reviewed { get; init; }
+
     /// <summary>Every tag the summarizer ever added, so a tag you removed is not added again.</summary>
     [MaxLength(100)]
     public string[]? AutoTagged { get; init; }

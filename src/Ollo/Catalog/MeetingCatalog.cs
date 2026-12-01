@@ -59,6 +59,7 @@ public sealed class MeetingCatalog(IDataContextProviderFactory trax)
                     Done = e.Done ?? [],
                     SpeakerNames = e.SpeakerNames ?? [],
                     Marks = e.Marks ?? [],
+                    Reviewed = e.Reviewed ?? [],
                     AutoTagged = e.AutoTagged ?? [],
                     Archived = found && string.Equals(entry.State, nameof(EntryState.Archived), StringComparison.Ordinal),
                 };

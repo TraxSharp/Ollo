@@ -1,3 +1,4 @@
+import { reviewEntries, useReviewedVersion, withoutDismissed } from "./Review";
 import { Working, WorkingLine } from "./Working";
 import { Fragment, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
@@ -49,6 +50,8 @@ type Props = {
   /** Opens the previous (-1) or next (1) meeting in the list on the left. */
   onStep: (by: 1 | -1) => void;
   canStep: { prev: boolean; next: boolean };
+  /** Opens the review of its questions, decisions and action items. */
+  onReview: () => void;
 };
 
 type Form = { title: string; at: string; project: string; tags: string[]; notes: string };
@@ -66,7 +69,7 @@ function formOf(m: Meeting): Form {
 const same = (a: Form, b: Form) =>
   a.title === b.title && a.at === b.at && a.project === b.project && a.notes === b.notes && a.tags.join("\n") === b.tags.join("\n");
 
-export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, focusAt, keepAudio, onStep, canStep }: Props) {
+export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, focusAt, keepAudio, onStep, canStep, onReview }: Props) {
   const player = useRef<HTMLAudioElement | null>(null);
   const [playingAt, setPlayingAt] = useState<number | null>(null);
   // A citation in the summary that was clicked: the transcript scrolls there. Nudged by a hair each click, so clicking
@@ -278,6 +281,7 @@ export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, 
 
       <Summary
         meeting={meeting}
+        onReview={onReview}
         onCite={(t) => setCited((c) => (c === t ? t + 1e-6 : t))}
         onFiling={(title, project) => setForm((f) => ({ ...f, title: title ?? f.title, project: project ?? f.project }))}
       />
@@ -692,16 +696,25 @@ function Summary({
   meeting,
   onCite,
   onFiling,
+  onReview,
 }: {
   meeting: Meeting;
+  onReview: () => void;
   onCite: (t: number) => void;
   /** Fills the form above with a suggested title and project; you save it as any other change. */
   onFiling: (title: string | null, project: string | null) => void;
 }) {
-  const [data, setData] = useState<SummaryResult | null>(null);
+  const [all, setData] = useState<SummaryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [showDismissed, setShowDismissed] = useState(false);
   const corrected = useCorrectionsVersion();
+  const reviewed = useReviewedVersion();
+  // What you dismissed after the meeting is left out, unless you ask to see it.
+  const data = all?.ready && !showDismissed ? withoutDismissed(all) : all;
+  const entries = all?.ready ? reviewEntries(all) : [];
+  const toReview = entries.filter((e) => e.keep === null).length;
+  const dismissed = entries.filter((e) => e.keep === false).length;
   const ready = meeting.state === "Summarized";
 
   // Read again whenever the meeting moves (a new summary replaces the old one).
@@ -715,7 +728,7 @@ function Summary({
     return () => {
       live = false;
     };
-  }, [meeting.sha256, meeting.updatedAt, ready, corrected]);
+  }, [meeting.sha256, meeting.updatedAt, ready, corrected, reviewed]);
 
   const copy = async (what: string, text: string) => {
     setCopied((await copyText(text)) ? `Copied ${what}` : "The browser didn't allow copying");
@@ -730,6 +743,11 @@ function Summary({
         {ready && data?.ready && (
           <span className="copy-actions">
             {copied && <span className="muted small">{copied}</span>}
+            {entries.length > 0 && (
+              <button className={toReview > 0 ? "small" : "link small"} onClick={onReview} title="Keep or dismiss its questions, decisions and action items">
+                {toReview > 0 ? `Review ${toReview}` : "Review"}
+              </button>
+            )}
             <button className="link small" onClick={() => void copy("the summary", summaryMarkdown(meeting, data))}>
               Copy summary
             </button>
@@ -761,6 +779,14 @@ function Summary({
           <FollowUps items={data.followUps} />
           <Reversals items={data.reversals} />
           <Maybe meeting={meeting} data={data} onCite={onCite} />
+          {dismissed > 0 && (
+            <p className="muted small">
+              {dismissed} dismissed after the meeting.{" "}
+              <button className="link small" onClick={() => setShowDismissed((v) => !v)}>
+                {showDismissed ? "Hide them" : "Show them"}
+              </button>
+            </p>
+          )}
           {data.skipped.length > 0 && <p className="muted small">Not checked this time, the decision model didn't answer: {data.skipped.join("; ")}.</p>}
           <p className="muted small">
             {data.model}

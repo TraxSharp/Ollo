@@ -17,6 +17,7 @@ export { recordingUploaded, type RecordingUploadedResult } from "./documents/rec
 export { renameProject, type RenameProjectResult } from "./documents/renameProject.g";
 export { requestSync, type RequestSyncResult } from "./documents/requestSync.g";
 export { retryMeeting, type RetryMeetingResult } from "./documents/retryMeeting.g";
+export { reviewItem, type ReviewItemResult } from "./documents/reviewItem.g";
 export { saveCorrections, type SaveCorrectionsResult } from "./documents/saveCorrections.g";
 export { saveMarks, type SaveMarksResult } from "./documents/saveMarks.g";
 export { search, type SearchResult } from "./documents/search.g";

@@ -103,6 +103,13 @@ export interface RetryMeetingInput {
   sha256: string;
 }
 
+export interface ReviewItemInput {
+  sha256: string;
+  kind: string;
+  text: string;
+  keep?: boolean | null;
+}
+
 export interface SaveCorrectionsCommandInput {
   rules: Array<CorrectionRuleInput>;
   dismissed?: Array<string> | null;

@@ -19,7 +19,9 @@ public class ReadNotes(MeetingCatalog catalog, MeetingPaths paths) : Junction<No
             var done = new HashSet<string>(m.Done, StringComparer.OrdinalIgnoreCase);
             // Ticked by its text as shown, which is the corrected text (or the original, if ticked before the rule).
             var rawTasks = raw.Notes.ActionItems.Select(a => a.Task.Trim()).ToList();
-            var n = corrector.Fix(raw)?.Notes ?? raw.Notes;
+            var all = corrector.Fix(raw)?.Notes ?? raw.Notes;
+            // What you dismissed after the meeting is left out; ToReview counts what you haven't looked at yet.
+            var n = Reviewing.WithoutDismissed(all, m.Reviewed);
             list.Add(new MeetingNotesView
             {
                 Sha256 = m.Sha256,
@@ -28,18 +30,26 @@ public class ReadNotes(MeetingCatalog catalog, MeetingPaths paths) : Junction<No
                 Decisions = n.Decisions,
                 DecisionNotes = Views.Decisions(n),
                 ActionItems = n.ActionItems
-                    .Select((a, i) => new ActionView
+                    .Select(a => new ActionView
                     {
                         Owner = a.Owner,
                         Task = a.Task,
-                        Done = done.Contains(a.Task.Trim()) || done.Contains(rawTasks[i]),
+                        Done = done.Contains(a.Task.Trim()) || done.Contains(RawTask(all, rawTasks, a)),
                         At = a.Evidence?.At,
                         Maybe = a.Evidence?.Maybe == true,
                     })
                     .ToList(),
                 Questions = n.Questions,
+                ToReview = Reviewing.ToReview(all, m.Reviewed),
             });
         }
         return new NotesView { Meetings = list };
+    }
+
+    /// <summary>The action item's text before corrections (what an older tick matched).</summary>
+    private static string RawTask(MeetingNotes all, List<string> rawTasks, ActionItem item)
+    {
+        var i = all.ActionItems.ToList().IndexOf(item);
+        return i >= 0 && i < rawTasks.Count ? rawTasks[i] : item.Task.Trim();
     }
 }

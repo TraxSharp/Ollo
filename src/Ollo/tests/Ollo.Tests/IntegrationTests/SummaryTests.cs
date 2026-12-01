@@ -165,6 +165,44 @@ public class SummaryTests
     }
 
     [Test]
+    public async Task ReviewingItems_DismissedOnesLeaveTheNotes_KeptOnesStay()
+    {
+        Start();
+        var sha = await Transcribed("review").ConfigureAwait(false);
+        await Health().ConfigureAwait(false);
+        await WaitFor(sha, "Summarized").ConfigureAwait(false);
+
+        const string NotesQuery = "query { discover { meetings { notes { meetings { decisions actionItems { task } toReview } } } } }";
+        using (var before = await Post(NotesQuery, UserKey).ConfigureAwait(false))
+            Assert.That(Notes(before).GetProperty("toReview").GetInt32(), Is.EqualTo(2), "one decision and one action item to look at");
+
+        Assert.That(await Do("reviewItem", $"{{ sha256: \"{sha}\", kind: \"decision\", text: \"Ship it\", keep: false }}", UserKey).ConfigureAwait(false), Is.EqualTo(("Filed", (string?)null)));
+        Assert.That(await Do("reviewItem", $"{{ sha256: \"{sha}\", kind: \"action\", text: \"send the notes\", keep: true }}", UserKey).ConfigureAwait(false), Is.EqualTo(("Filed", (string?)null)));
+        Assert.That((await Do("reviewItem", $"{{ sha256: \"{sha}\", kind: \"idea\", text: \"x\", keep: true }}", UserKey).ConfigureAwait(false)).Item2, Is.EqualTo("BAD_KIND"));
+
+        using (var after = await Post(NotesQuery, UserKey).ConfigureAwait(false))
+        {
+            var m = Notes(after);
+            Assert.That(m.GetProperty("decisions").GetArrayLength(), Is.EqualTo(0), "the dismissed decision is gone");
+            Assert.That(m.GetProperty("actionItems")[0].GetProperty("task").GetString(), Is.EqualTo("Send the notes"));
+            Assert.That(m.GetProperty("toReview").GetInt32(), Is.EqualTo(0));
+        }
+
+        using var summary = await Post($"query {{ discover {{ meetings {{ summary(input: {{ sha256: \"{sha}\" }}) {{ decisions reviewed {{ kind text keep }} }} }} }} }}", UserKey).ConfigureAwait(false);
+        var s = summary.RootElement.GetProperty("data").GetProperty("discover").GetProperty("meetings").GetProperty("summary");
+        Assert.That(s.GetProperty("decisions")[0].GetString(), Is.EqualTo("Ship it"), "the summary keeps everything, to undo from");
+        Assert.That(s.GetProperty("reviewed").GetArrayLength(), Is.EqualTo(2));
+
+        // Forgetting the choice brings it back to be reviewed.
+        await Do("reviewItem", $"{{ sha256: \"{sha}\", kind: \"decision\", text: \"Ship it\" }}", UserKey).ConfigureAwait(false);
+        using var again = await Post(NotesQuery, UserKey).ConfigureAwait(false);
+        Assert.That(Notes(again).GetProperty("toReview").GetInt32(), Is.EqualTo(1));
+    }
+
+    private static JsonElement Notes(JsonDocument response) =>
+        response.RootElement.GetProperty("data").GetProperty("discover").GetProperty("meetings").GetProperty("notes").GetProperty("meetings")[0];
+
+    [Test]
     public async Task Search_FindsTranscriptLines_AndSummaries()
     {
         Start();

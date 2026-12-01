@@ -41,6 +41,8 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
 
     private static readonly Reduction KeepMarks = Set((EntryContext c) => c.Marks).FromInput((SetMarksInput i) => i.Marks);
 
+    private static readonly Reduction KeepReviewed = Set((EntryContext c) => c.Reviewed).FromInput((SetReviewedInput i) => i.Reviewed);
+
     public static MachineKey KeyFor(string sha256) => MachineKey.Of(sha256);
 
     public static JsonObject ContextFor(string sha256, string? recordedAt) =>
@@ -57,7 +59,12 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
             .Version(1)
             .SystemOwned()
             .StartsAt(EntryState.Filed, () => ContextFor(new string('0', 64), recordedAt: null));
+        Filed(m);
+        Archived(m);
+    }
 
+    private static void Filed(IMachineBuilder<EntryState, EntryTrigger> m)
+    {
         m.In(EntryState.Filed)
             .Context<EntryContext>()
             .On(EntryTrigger.Edit)
@@ -80,9 +87,16 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
             .WithInput<SetMarksInput>()
             .Reduce(KeepMarks)
             .To(EntryState.Filed)
+            .On(EntryTrigger.SetReviewed)
+            .WithInput<SetReviewedInput>()
+            .Reduce(KeepReviewed)
+            .To(EntryState.Filed)
             .On(EntryTrigger.Archive)
             .To(EntryState.Archived);
+    }
 
+    private static void Archived(IMachineBuilder<EntryState, EntryTrigger> m)
+    {
         m.In(EntryState.Archived)
             .Context<EntryContext>()
             .On(EntryTrigger.Edit)
@@ -104,6 +118,10 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
             .On(EntryTrigger.SetMarks)
             .WithInput<SetMarksInput>()
             .Reduce(KeepMarks)
+            .To(EntryState.Archived)
+            .On(EntryTrigger.SetReviewed)
+            .WithInput<SetReviewedInput>()
+            .Reduce(KeepReviewed)
             .To(EntryState.Archived)
             .On(EntryTrigger.Restore)
             .To(EntryState.Filed);

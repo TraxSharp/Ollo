@@ -31,12 +31,13 @@ public class ReadBrief(MeetingCatalog catalog, MeetingPaths paths) : Junction<Br
             var title = m.Title ?? Path.GetFileNameWithoutExtension(m.FileName);
             var date = m.RecordedAt ?? m.AnnouncedAt;
             var done = new HashSet<string>(m.Done, StringComparer.OrdinalIgnoreCase);
-            open.AddRange(summary.Notes.ActionItems
+            var notes = Reviewing.WithoutDismissed(summary.Notes, m.Reviewed);
+            open.AddRange(notes.ActionItems
                 .Where(a => a.Evidence?.Maybe != true && !done.Contains(a.Task.Trim()))
                 .Select(a => new BriefItem { Sha256 = m.Sha256, Title = title, Date = date, Owner = SpeakerName.For(m.SpeakerNames, a.Owner), Text = a.Task }));
             if (i < DecisionMeetings)
-                decisions.AddRange(summary.Notes.Decisions
-                    .Where((_, d) => summary.Notes.EvidenceOfDecision(d)?.Maybe != true)
+                decisions.AddRange(notes.Decisions
+                    .Where((_, d) => notes.EvidenceOfDecision(d)?.Maybe != true)
                     .Select(d => new BriefItem { Sha256 = m.Sha256, Title = title, Date = date, Text = d }));
         }
         return new BriefView { OpenItems = open.Take(MostItems).ToList(), Decisions = decisions };

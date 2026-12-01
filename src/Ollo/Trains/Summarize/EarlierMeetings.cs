@@ -26,7 +26,7 @@ public sealed class EarlierMeetings(MeetingCatalog catalog, MeetingPaths paths)
             if (corrector.Fix(await Stored.Read(paths.Summary(m.Sha256), ct).ConfigureAwait(false)) is not { } summary)
                 continue;
             var title = m.Title ?? Path.GetFileNameWithoutExtension(m.FileName);
-            found.Add(new EarlierMeeting(m.Sha256, title, m.RecordedAt ?? m.AnnouncedAt, summary.Notes, new HashSet<string>(m.Done, StringComparer.OrdinalIgnoreCase)));
+            found.Add(new EarlierMeeting(m.Sha256, title, m.RecordedAt ?? m.AnnouncedAt, Reviewing.WithoutDismissed(summary.Notes, m.Reviewed), new HashSet<string>(m.Done, StringComparer.OrdinalIgnoreCase)));
         }
         return found;
     }

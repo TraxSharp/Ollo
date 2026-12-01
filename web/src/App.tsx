@@ -1,3 +1,4 @@
+import { ReviewDialog, ReviewPrompt, useReviewedVersion } from "./Review";
 import { Working } from "./Working";
 import { Calendar, CalendarModePicker, readCalendarMode, saveCalendarMode, type CalendarMode } from "./Calendar";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from "react";
@@ -51,6 +52,9 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
   const [keepAudio, setKeepAudio] = useState(false);
   const [setupOpen, setSetupOpen] = useState(() => !setupDismissed());
   const [helpOpen, setHelpOpen] = useState(false);
+  /** The meeting whose questions, decisions and action items are being kept or dismissed. */
+  const [reviewing, setReviewing] = useState<string | null>(null);
+  const reviewedVersion = useReviewedVersion();
   const [dropping, setDropping] = useState(false);
   const searchBox = useRef<HTMLInputElement>(null);
   const states = useRef<Map<string, string> | null>(null);
@@ -131,7 +135,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
   const current: Meeting | undefined = meetings.find((m) => m.sha256 === selected);
   const projects = data?.projects ?? [];
 
-  // The summaries' notes, for the views other than the timeline: read again whenever a meeting changes.
+  // The summaries' notes, for the other views and for what's left to review: read again whenever a meeting changes.
   const changes = useMemo(() => meetings.map((m) => m.sha256 + m.updatedAt).join(), [meetings]);
   const loadNotes = useCallback(async () => {
     try {
@@ -142,8 +146,8 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
     }
   }, []);
   useEffect(() => {
-    if (view !== "timeline") void loadNotes();
-  }, [view, changes, loadNotes]);
+    void loadNotes();
+  }, [view, changes, loadNotes, reviewedVersion]);
   const changed = async () => {
     await refresh();
     await loadNotes();
@@ -353,6 +357,9 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
         {setupOpen && data && !searching && view === "timeline" && (
           <SetupChecklist data={data} onClose={() => setSetupOpen(false)} onRefresh={refresh} />
         )}
+        {data && !searching && view === "timeline" && (
+          <ReviewPrompt meetings={meetings} toReview={(sha) => notes.get(sha)?.toReview ?? 0} onReview={(m) => setReviewing(m.sha256)} />
+        )}
         {!(setupOpen && view === "timeline") && data?.model === "Unavailable" && !aside && (
           <SummariesOffBanner
             onOpen={() => {
@@ -443,6 +450,18 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
           keepAudio={keepAudio}
           onStep={(by) => step(by)}
           canStep={{ prev: order.findIndex((m) => m.sha256 === selected) > 0, next: order.findIndex((m) => m.sha256 === selected) < order.length - 1 }}
+          onReview={() => setReviewing(current.sha256)}
+        />
+      )}
+      {reviewing && meetings.some((m) => m.sha256 === reviewing) && (
+        <ReviewDialog
+          meeting={meetings.find((m) => m.sha256 === reviewing)!}
+          onClose={() => setReviewing(null)}
+          onCite={(at) => {
+            select(reviewing, at);
+            setReviewing(null);
+          }}
+          onChanged={() => void refresh()}
         />
       )}
       {helpOpen && (

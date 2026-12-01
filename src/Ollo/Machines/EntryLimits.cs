@@ -17,4 +17,5 @@ public static class EntryLimits
     public const int SpeakerName = 60;
     public const int Marks = 200;
     public const int Mark = 2000;
+    public const int Reviewed = 300;
 }

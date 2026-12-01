@@ -35,6 +35,9 @@ public sealed record SummaryView
     /// <summary>The project the meeting probably belongs in, offered while it is in none.</summary>
     public Summaries.ProjectSuggestion? SuggestedProject { get; init; }
 
+    /// <summary>The items you kept or dismissed after the meeting (all items are listed above, dismissed ones too).</summary>
+    public IReadOnlyList<Machines.ReviewedItem> Reviewed { get; init; } = [];
+
     /// <summary>What the decision model could not check when the summary was made.</summary>
     public IReadOnlyList<string> Skipped { get; init; } = [];
 }

@@ -23,4 +23,7 @@ public enum EntryTrigger
 
     /// <summary>Sets your notes at moments in the meeting.</summary>
     SetMarks,
+
+    /// <summary>Sets which of the summary's items you kept or dismissed after the meeting.</summary>
+    SetReviewed,
 }

@@ -1,0 +1,10 @@
+mutation ReviewItem($input: ReviewItemInput!) {
+  dispatch {
+    reviewItem(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

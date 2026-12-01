@@ -4,7 +4,7 @@ import { sendDocument } from "../client.g";
 import type { SummaryInput } from "../types.g";
 
 /** The persisted id of the client document 'Summary' (web/src/graphql/summary.graphql), which the host registers from trax.documents.json. */
-export const summaryDocumentId = "trax_client_Summary_7ff05828f81a435d6f8e72ab4fa391401d2118cf14543057a6c6f1a3d7064a63109beb9723913da1";
+export const summaryDocumentId = "trax_client_Summary_0fff6c8570175d72da6840676d9e6f8f87346e2965c4492547a09eb85f3cb704eb8310fb08476496";
 
 /** What 'Summary' answers: the fields it selects. */
 export type SummaryResult = {
@@ -44,6 +44,11 @@ export type SummaryResult = {
     earlierDate: string;
   }>;
   skipped: Array<string>;
+  reviewed: Array<{
+    kind: string;
+    text: string;
+    keep: boolean;
+  }>;
   suggestedTitle: string | null;
   suggestedProject: {
     key: string;

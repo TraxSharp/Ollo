@@ -54,7 +54,7 @@
     {
       "name": "Notes",
       "source": "web/src/graphql/notes.graphql",
-      "text": "query Notes {\n  discover {\n    meetings {\n      notes {\n        meetings {\n          sha256\n          gist\n          summary\n          decisions\n          decisionNotes {\n            text\n            at\n            maybe\n          }\n          actionItems {\n            owner\n            task\n            done\n            at\n            maybe\n          }\n          questions\n        }\n      }\n    }\n  }\n}\n"
+      "text": "query Notes {\n  discover {\n    meetings {\n      notes {\n        meetings {\n          sha256\n          gist\n          summary\n          decisions\n          decisionNotes {\n            text\n            at\n            maybe\n          }\n          actionItems {\n            owner\n            task\n            done\n            at\n            maybe\n          }\n          questions\n          toReview\n        }\n      }\n    }\n  }\n}\n"
     },
     {
       "name": "RecordingUploaded",
@@ -75,6 +75,11 @@
       "name": "RetryMeeting",
       "source": "web/src/graphql/retryMeeting.graphql",
       "text": "mutation RetryMeeting($input: RetryMeetingInput!) {\n  dispatch {\n    retryMeeting(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "ReviewItem",
+      "source": "web/src/graphql/reviewItem.graphql",
+      "text": "mutation ReviewItem($input: ReviewItemInput!) {\n  dispatch {\n    reviewItem(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
     },
     {
       "name": "SaveCorrections",
@@ -124,7 +129,7 @@
     {
       "name": "Summary",
       "source": "web/src/graphql/summary.graphql",
-      "text": "query Summary($input: SummaryInput!) {\n  discover {\n    meetings {\n      summary(input: $input) {\n        ready\n        gist\n        summary\n        decisions\n        decisionNotes {\n          text\n          at\n          maybe\n        }\n        actionItems {\n          owner\n          task\n          at\n          maybe\n        }\n        questions\n        model\n        madeAt\n        followUps {\n          fromSha256\n          fromTitle\n          fromDate\n          owner\n          task\n          status\n          at\n          closed\n        }\n        reversals {\n          decision\n          earlier\n          earlierSha256\n          earlierTitle\n          earlierDate\n        }\n        skipped\n        suggestedTitle\n        suggestedProject {\n          key\n          name\n          probability\n        }\n      }\n    }\n  }\n}\n"
+      "text": "query Summary($input: SummaryInput!) {\n  discover {\n    meetings {\n      summary(input: $input) {\n        ready\n        gist\n        summary\n        decisions\n        decisionNotes {\n          text\n          at\n          maybe\n        }\n        actionItems {\n          owner\n          task\n          at\n          maybe\n        }\n        questions\n        model\n        madeAt\n        followUps {\n          fromSha256\n          fromTitle\n          fromDate\n          owner\n          task\n          status\n          at\n          closed\n        }\n        reversals {\n          decision\n          earlier\n          earlierSha256\n          earlierTitle\n          earlierDate\n        }\n        skipped\n        reviewed {\n          kind\n          text\n          keep\n        }\n        suggestedTitle\n        suggestedProject {\n          key\n          name\n          probability\n        }\n      }\n    }\n  }\n}\n"
     },
     {
       "name": "Timeline",

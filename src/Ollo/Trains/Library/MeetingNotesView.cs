@@ -17,4 +17,7 @@ public sealed record MeetingNotesView
     public required IReadOnlyList<ActionView> ActionItems { get; init; }
 
     public required IReadOnlyList<string> Questions { get; init; }
+
+    /// <summary>How many of its questions, decisions and action items you haven't kept or dismissed yet.</summary>
+    public int ToReview { get; init; }
 }

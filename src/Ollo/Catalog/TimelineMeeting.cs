@@ -41,6 +41,9 @@ public sealed record TimelineMeeting
     /// <summary>Your notes at moments in the meeting, in time order.</summary>
     public IReadOnlyList<Mark> Marks { get; init; } = [];
 
+    /// <summary>The summary's items kept or dismissed after the meeting.</summary>
+    public IReadOnlyList<ReviewedItem> Reviewed { get; init; } = [];
+
     /// <summary>The tags the summarizer has ever added (a removed one is not added again).</summary>
     public IReadOnlyList<string> AutoTagged { get; init; } = [];
 

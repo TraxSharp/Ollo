@@ -47,6 +47,7 @@ type TraxMutationDispatch {
   requestAutoSync(input: RequestAutoSyncInput!): RequestAutoSyncResponse
   requestSync(input: RequestSyncInput!): RequestSyncResponse
   retryMeeting(input: RetryMeetingInput!): RetryMeetingResponse
+  reviewItem(input: ReviewItemInput!): ReviewItemResponse
   saveCorrections(input: SaveCorrectionsCommandInput!): SaveCorrectionsResponse
   saveMarks(input: SaveMarksCommandInput!): SaveMarksResponse
   setActionDone(input: SetActionDoneInput!): SetActionDoneResponse
@@ -273,6 +274,7 @@ type MeetingNotesView {
   decisionNotes: [DecisionView!]!
   actionItems: [ActionView!]!
   questions: [String!]!
+  toReview: Int!
 }
 
 type ModelView {
@@ -430,6 +432,26 @@ type Reversal {
   probability: Float!
 }
 
+input ReviewItemInput {
+  sha256: String!
+  kind: String!
+  text: String!
+  keep: Boolean
+}
+
+type ReviewItemResponse {
+  externalId: String!
+  metadataId: Long
+  workQueueId: Long
+  output: MeetingAnswer
+}
+
+type ReviewedItem {
+  kind: String!
+  text: String!
+  keep: Boolean!
+}
+
 input SaveCorrectionsCommandInput {
   rules: [CorrectionRuleInput!]!
   dismissed: [String!]
@@ -584,6 +606,7 @@ type SummaryView {
   reversals: [Reversal!]!
   suggestedTitle: String
   suggestedProject: ProjectSuggestion
+  reviewed: [ReviewedItem!]!
   skipped: [String!]!
 }
 
@@ -623,6 +646,7 @@ type TimelineMeeting {
   done: [String!]!
   speakerNames: [SpeakerName!]!
   marks: [Mark!]!
+  reviewed: [ReviewedItem!]!
   autoTagged: [String!]!
   archived: Boolean!
 }
