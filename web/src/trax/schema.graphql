@@ -57,6 +57,7 @@ type TraxMutationDispatch {
   saveMeetingTypes(input: SaveMeetingTypesCommandInput!): SaveMeetingTypesResponse
   setActionDone(input: SetActionDoneInput!): SetActionDoneResponse
   setAutoSync(input: SetAutoSyncInput!): SetAutoSyncResponse
+  setKeepLocal(input: SetKeepLocalCommandInput!): SetKeepLocalResponse
   setMeetingType(input: SetMeetingTypeCommandInput!): SetMeetingTypeResponse
   setProjectType(input: SetProjectTypeCommandInput!): SetProjectTypeResponse
   startLive(input: StartLiveInput!): StartLiveResponse
@@ -137,6 +138,9 @@ type AskView {
   answer: String
   sources: [AskSourceView!]!
   problem: String
+  leftOut: Int!
+  where: String
+  provider: String
 }
 
 input BriefInput {
@@ -307,6 +311,8 @@ type ModelView {
   name: String!
   connected: Boolean!
   status: String
+  cloud: Boolean!
+  provider: String
   checkedAt: DateTime
 }
 
@@ -406,6 +412,7 @@ type ProjectView {
   name: String!
   meetingType: String
   archived: Boolean!
+  keepLocal: Boolean!
 }
 
 input RecordingUploadedInput {
@@ -583,6 +590,18 @@ type SetAutoSyncResponse {
   output: MeetingAnswer
 }
 
+input SetKeepLocalCommandInput {
+  key: String!
+  keepLocal: Boolean!
+}
+
+type SetKeepLocalResponse {
+  externalId: String!
+  metadataId: Long
+  workQueueId: Long
+  output: ProjectAnswer
+}
+
 input SetMeetingTypeCommandInput {
   sha256: String!
   type: String
@@ -693,6 +712,8 @@ type SummaryView {
   actionItems: [ActionItemView!]!
   questions: [String!]!
   model: String
+  where: String
+  provider: String
   madeAt: DateTime
   followUps: [FollowUp!]!
   reversals: [Reversal!]!

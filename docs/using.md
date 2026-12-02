@@ -21,7 +21,8 @@ You can also drop audio or video files into `~/Ollo/inbox` (anything ffmpeg read
 - **Flagged moments:** when something is decided, someone takes on a task, or a question is left open, the moment is
   noted on the recording. Less certain ones are offered to note.
 - **The live agenda,** beside the transcript, kept by the app as the meeting goes (Settings → This browser turns it
-  off; nothing leaves your machine):
+  off; nothing leaves your machine, unless a [cloud model](#a-cloud-model-optional) is on and the recording's project
+  isn't kept local):
   - **Open questions:** each question raised goes on a list, and moves down once it's answered or set aside, linked to
     the moment.
   - **The Brief as a checklist:** the project's open action items tick off as someone says they're done (or show
@@ -139,6 +140,49 @@ Nothing here sends anything by itself. Each button makes a file or a draft, and 
   - **Apple Reminders**, in the Mac app only. It asks for access the first time.
   - **Things** and **OmniFocus** open with the tasks filled in.
   - **Todoist** opens its Quick Add with one task, so its items are sent one at a time.
+
+## A cloud model (optional)
+
+Ollo summarizes with a model server on your machine or your own network. If you'd rather have a cloud model write the
+summaries (it's faster, and needs no GPU), you can turn one on: **Anthropic** (Claude), **OpenAI**, or another
+OpenAI-compatible API at an `https://` address. It's off by default.
+
+- **In the Mac app:** Settings → AI Models → *Cloud model*. Choose the provider, change the models if you like (the
+  fields show the defaults), paste the API key (or, with your keys kept by a command, the command that prints it),
+  and **Turn On…**. **Turn Off** goes back to local only and forgets the key.
+- **In Docker:** `bash ops/docker/local.sh --cloud` asks for the provider and the key (or runs
+  `OLLO_CLOUD_KEY_COMMAND`), and `--cloud-off` turns it off ([install.md](install.md#a-cloud-model-optional)).
+- **On a server:** not supported yet ([server.md](server.md#a-cloud-model)).
+
+Before anything is sent, Ollo shows this, once, and asks you to agree:
+
+> For every meeting outside a project marked "Keep local", Ollo then sends to *the provider's host*:
+> - the full transcript, your title and notes, and your notes at moments in the meeting, to write the summary;
+> - the summary's points with the lines they cite, to check them;
+> - the project's open action items and decisions from earlier meetings (its memory), for follow-ups;
+> - while you record: the live transcript, a few minutes at a time, every 20 seconds, for the live agenda;
+> - your Ask questions, with the passages of your meetings found for them.
+>
+> Speech recognition stays on this Mac: the audio is never sent.
+>
+> The provider's terms decide how long it keeps what it is sent, and whether it trains on it. Read them first.
+>
+> The people on your calls should know that what they say goes to *the provider's host*.
+
+While it's on:
+
+- **The sidebar says so**, on every view: *Summaries: Claude (cloud)*, and *Summaries (Keep local)* for your own model
+  beside it, if you have one.
+- **Each summary says what wrote it:** *Written by claude-opus-5-5 in the cloud (Claude)*, or *… on your own model
+  server (local)*. So does each Ask answer.
+- **Keep local:** a project's **⋯** menu → *Keep local*. Its meetings never go to the cloud model: their summaries,
+  checks, Ask within the project, and the live agenda while recording one use your own model server only. Without one,
+  they wait, and say *Local only: no local model connected*. The project shows a *local* badge. An Ask across projects
+  leaves Keep-local meetings out, and says how many; ask within the project to include them.
+- **Search by meaning** uses your local embedding model if you have one. Otherwise, with OpenAI, its embedding model
+  indexes meetings outside Keep-local projects; Anthropic has none, so search goes by words.
+- **Cost:** you pay the provider. With the defaults, an hour of meeting costs roughly $0.15 to $0.70, most of it the
+  live agenda while recording ([the estimate](design.md#what-a-cloud-model-costs)).
 
 ## Use your meetings from Claude and other AI apps
 

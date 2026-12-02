@@ -18,6 +18,8 @@ public class WriteSummary(MeetingPaths paths, ModelClient model, TimeProvider cl
         {
             Notes = input.Notes,
             Model = model.Model,
+            Where = model.Where,
+            Provider = model.Provider,
             Parts = input.Parts,
             MadeAt = clock.GetUtcNow(),
             FollowUps = [.. input.FollowUps],

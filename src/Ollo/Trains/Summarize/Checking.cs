@@ -1,3 +1,5 @@
+using Ollo.Cloud;
+
 namespace Ollo.Trains.Summarize;
 
 /// <summary>
@@ -11,6 +13,7 @@ internal static class Checking
     {
         try
         {
+            using var route = RouteScope.Use(review.Route);
             return await check().ConfigureAwait(false);
         }
         catch (Exception e) when (e is not OperationCanceledException)

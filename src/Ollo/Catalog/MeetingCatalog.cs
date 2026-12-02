@@ -92,6 +92,7 @@ public sealed class MeetingCatalog(IDataContextProviderFactory trax)
                     Key = p.Key,
                     Name = p.Name,
                     MeetingType = p.MeetingType,
+                    KeepLocal = p.KeepLocal == true,
                     Archived = string.Equals(r.State, nameof(ProjectState.Archived), StringComparison.Ordinal),
                 };
             })
@@ -238,6 +239,31 @@ public sealed class MeetingCatalog(IDataContextProviderFactory trax)
     /// <summary>The state of the meeting's entry, or null when it has none.</summary>
     public async Task<string?> StateOfEntry(string sha256, CancellationToken ct) =>
         await State(EntryMachine.MachineId, EntryMachine.KeyFor(sha256), ct).ConfigureAwait(false);
+
+    /// <summary>
+    /// Whether the project keeps its meetings off the cloud model (Keep local). No project, or one not found, doesn't.
+    /// </summary>
+    public async Task<bool> KeepsLocal(string? projectKey, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(projectKey))
+            return false;
+        var id = MachineInstanceId.For(ProjectMachine.MachineId, ProjectMachine.KeyFor(projectKey));
+        var db = await trax.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using (db.ConfigureAwait(false))
+        {
+            var context = await db
+                .SnapshotDrafts.AsNoTracking()
+                .Where(d => d.Machine == ProjectMachine.MachineId && d.OwnerKind == SnapshotOwnerKind.System && d.Id == id)
+                .Select(d => d.Context)
+                .FirstOrDefaultAsync(ct)
+                .ConfigureAwait(false);
+            return context is not null && Parse<ProjectContext>(context).KeepLocal == true;
+        }
+    }
+
+    /// <summary>Whether the meeting's project keeps its meetings off the cloud model.</summary>
+    public async Task<bool> MeetingKeepsLocal(string sha256, CancellationToken ct) =>
+        await KeepsLocal((await EntryOfMeeting(sha256, ct).ConfigureAwait(false))?.ProjectKey, ct).ConfigureAwait(false);
 
     /// <summary>The project's state, or null when there is no such project.</summary>
     public async Task<string?> StateOfProject(string key, CancellationToken ct) =>

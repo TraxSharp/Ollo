@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ask, TraxOperationError, type AskResult } from "./trax/index.g";
 import { Markdown } from "./markdown";
 import { problemText, type Project } from "./format";
+import { askNote, leftOutNote, type ModelRow } from "./cloud";
 
 type Asked = { question: string; result: AskResult | null; error: string | null };
 
@@ -13,11 +14,14 @@ const EXAMPLES = ["What did we decide about the budget?", "What do I still owe p
 export function AskView({
   project,
   model,
+  models,
   onSelect,
 }: {
   /** The project picked in the sidebar: only its meetings are asked. */
-  project: Project | null;
+  project: (Project & { keepLocal?: boolean }) | null;
   model: string;
+  /** The models in use: with a cloud model on, the note says where the answer comes from. */
+  models: readonly ModelRow[];
   onSelect: (sha: string) => void;
 }) {
   const [question, setQuestion] = useState("");
@@ -66,10 +70,7 @@ export function AskView({
       {offline && model !== "Unknown" ? (
         <SummariesOffNote />
       ) : (
-        <p className="muted small">
-          Answered by your own AI app from the meetings that match best{project ? ` in ${project.name}` : ""}. Nothing leaves
-          this Mac or your own network.
-        </p>
+        <p className="muted small">{askNote(models, project ? { name: project.name, keepLocal: project.keepLocal === true } : null)}</p>
       )}
       {history.length === 0 && (
         <div className="ask-examples">
@@ -97,6 +98,8 @@ export function AskView({
               ))}
             </p>
           )}
+          {h.result?.where === "cloud" && <p className="muted small">Answered in the cloud ({h.result.provider ?? "cloud model"}).</p>}
+          {h.result && leftOutNote(h.result.leftOut) && <p className="muted small">{leftOutNote(h.result.leftOut)}</p>}
         </article>
       ))}
     </div>

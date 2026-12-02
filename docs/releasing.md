@@ -238,7 +238,7 @@ Settings that live on GitHub, not in the repository. Set them right after the re
       GitHub Actions to create and approve pull requests* off. `dependabot_lockfiles.yml` raises its own commit job to
       `contents: write`, which a Dependabot run allows when the workflow asks for it; nothing needs to approve or open
       pull requests.
-- [ ] **Description**, such as "Private meeting notes: calls transcribed and summarized on your own machine, into Obsidian. No cloud, no account, no telemetry.", and
+- [ ] **Description**, such as "Private meeting notes: calls transcribed and summarized on your own machine, into Obsidian. Local by default, no account, no telemetry.", and
       **topics**: transcription, meeting-notes, sherpa-onnx, obsidian, aspnetcore, swift, macos, self-hosted,
       local-first.
 - [ ] **Automatically delete head branches** after a merge (Settings → General).

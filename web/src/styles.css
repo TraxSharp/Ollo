@@ -2258,6 +2258,22 @@ kbd {
 .model-state.bad {
   color: var(--bad);
 }
+/* A cloud model on: its lines say so in words; the list gets a thin accent so it isn't missed. */
+.models.cloud-on {
+  border-left: 3px solid var(--accent);
+  padding-left: 8px;
+}
+.nav-badge {
+  font-size: 0.7rem;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0 5px;
+  margin-right: 4px;
+}
+.local-only-waiting {
+  color: var(--bad);
+}
 
 /* the transcription line, while the speech tools are missing (Sidebar.tsx, SpeechToolsStatus) */
 .speech-tools-line {

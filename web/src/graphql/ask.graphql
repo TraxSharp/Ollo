@@ -4,6 +4,9 @@ query Ask($input: AskInput!) {
       ask(input: $input) {
         answer
         problem
+        leftOut
+        where
+        provider
         sources {
           sha256
           title

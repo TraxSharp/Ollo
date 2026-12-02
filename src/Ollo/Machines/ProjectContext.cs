@@ -19,4 +19,10 @@ public sealed record ProjectContext
     /// <summary>The meeting type its meetings get unless one says otherwise (its key); null: General. Absent on older projects.</summary>
     [MaxLength(MeetingTypesMachine.LongestKey)]
     public string? MeetingType { get; init; }
+
+    /// <summary>
+    /// Its meetings never go to the cloud model: summaries, checks, Ask and the live agenda use the local model server,
+    /// or wait for it. Absent on older projects (false).
+    /// </summary>
+    public bool? KeepLocal { get; init; }
 }

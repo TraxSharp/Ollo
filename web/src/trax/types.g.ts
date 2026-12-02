@@ -154,6 +154,11 @@ export interface SetAutoSyncInput {
   enabled: boolean;
 }
 
+export interface SetKeepLocalCommandInput {
+  key: string;
+  keepLocal: boolean;
+}
+
 export interface SetMeetingTypeCommandInput {
   sha256: string;
   type?: string | null;

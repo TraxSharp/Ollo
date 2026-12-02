@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Ollo.Audio;
+using Ollo.Cloud;
 using Ollo.Summaries;
 using Ollo.Tests.Fakes;
 
@@ -23,12 +24,16 @@ public sealed class PageHost : IAsyncDisposable
 
     public const string SyncKey = "PageScenarioSyncKey111111111111111111111";
 
+    /// <summary>The cloud model's API key in a @cloud scenario: the page must never show it.</summary>
+    public const string CloudKey = "sk-page-SECRET-7c1e9a3f5b2d4e6a8c0f1b3d5e7a9c1e";
+
     private readonly WebApplicationFactory<Program> _app;
 
-    private PageHost(string root, FakeModel model, FakeTools tools, WebApplicationFactory<Program> app, Uri address)
+    private PageHost(string root, FakeModel model, FakeCloud? cloud, FakeTools tools, WebApplicationFactory<Program> app, Uri address)
     {
         Root = root;
         Model = model;
+        Cloud = cloud;
         Tools = tools;
         _app = app;
         Address = address;
@@ -39,6 +44,9 @@ public sealed class PageHost : IAsyncDisposable
 
     public FakeModel Model { get; }
 
+    /// <summary>The cloud provider (Anthropic's API), in a @cloud scenario: the cloud model is on, agreed to and has its key.</summary>
+    public FakeCloud? Cloud { get; }
+
     public FakeTools Tools { get; }
 
     /// <summary>Where the page is: http://127.0.0.1:&lt;port&gt;/.</summary>
@@ -46,14 +54,18 @@ public sealed class PageHost : IAsyncDisposable
 
     public IServiceProvider Services => _app.Services;
 
-    public static PageHost Start()
+    public static PageHost Start(bool cloud = false)
     {
         var root = Path.Combine(Path.GetTempPath(), "ollo-page-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var model = new FakeModel { SectionsFromPrompt = true };
         var tools = new FakeTools();
+        var provider = cloud ? new FakeCloud(anthropic: true) { Key = CloudKey } : null;
+        if (provider is not null)
+            provider.Model.SectionsFromPrompt = true;
         var app = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
-            host.UseEnvironment("Production")
+            (provider is null ? host : host.UseSetting("Ollo:Cloud:Provider", "anthropic").UseSetting("Ollo:Cloud:Consent", "2026-12-02").UseSetting("Ollo:Cloud:ApiKey", CloudKey))
+                .UseEnvironment("Production")
                 .UseSetting("Ollo:DataRoot", root)
                 .UseSetting("Ollo:Keys:Sync", SyncKey)
                 .UseSetting("Ollo:Keys:User", UserKey)
@@ -66,6 +78,8 @@ public sealed class PageHost : IAsyncDisposable
                     services.Replace(ServiceDescriptor.Singleton<IToolRunner>(tools));
                     services.AddHttpClient<ModelClient>().ConfigurePrimaryHttpMessageHandler(() => model).SetHandlerLifetime(Timeout.InfiniteTimeSpan);
                     services.AddHttpClient(Ollo.Decisions.Deciders.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => model).SetHandlerLifetime(Timeout.InfiniteTimeSpan);
+                    if (provider is not null)
+                        services.AddHttpClient<CloudModel>().ConfigurePrimaryHttpMessageHandler(() => provider).SetHandlerLifetime(Timeout.InfiniteTimeSpan);
                 })
         );
         // A real socket, so a real browser can reach it: Kestrel on a free loopback port.
@@ -73,7 +87,7 @@ public sealed class PageHost : IAsyncDisposable
         app.StartServer();
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses.FirstOrDefault()
             ?? throw new InvalidOperationException("Kestrel didn't say where it listens.");
-        return new PageHost(root, model, tools, app, new Uri(address.Replace("[::]", "127.0.0.1", StringComparison.Ordinal) + "/"));
+        return new PageHost(root, model, provider, tools, app, new Uri(address.Replace("[::]", "127.0.0.1", StringComparison.Ordinal) + "/"));
     }
 
     /// <summary>A client for the host's own routes, with the user key or none.</summary>
@@ -89,6 +103,7 @@ public sealed class PageHost : IAsyncDisposable
     {
         await _app.DisposeAsync().ConfigureAwait(false);
         Model.Dispose();
+        Cloud?.Dispose();
         try
         {
             Directory.Delete(Root, recursive: true);

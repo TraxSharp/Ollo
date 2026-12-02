@@ -25,6 +25,7 @@ export { saveMeetingTypes, type SaveMeetingTypesResult } from "./documents/saveM
 export { search, type SearchResult } from "./documents/search.g";
 export { setActionDone, type SetActionDoneResult } from "./documents/setActionDone.g";
 export { setAutoSync, type SetAutoSyncResult } from "./documents/setAutoSync.g";
+export { setKeepLocal, type SetKeepLocalResult } from "./documents/setKeepLocal.g";
 export { setMeetingType, type SetMeetingTypeResult } from "./documents/setMeetingType.g";
 export { setProjectType, type SetProjectTypeResult } from "./documents/setProjectType.g";
 export { settings, type SettingsResult } from "./documents/settings.g";

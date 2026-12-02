@@ -14,7 +14,9 @@
 //   Ollo:ModelUrl, :Model   the model server for summaries (default http://localhost:1234/v1, qwen3.6-35b-a3b)
 //   Ollo:DecisionModel      optional: a decision model on that server (/systemone), such as nimble-9b-v3
 //   Ollo:EmbeddingModel     optional: an embedding model on that server (/embeddings), such as qwen3-embedding-0.6b
-//   Ollo:TimeZone           the time zone for the Obsidian notes' dates and file names
+//   Ollo:Cloud:*            optional, off by default: a cloud model (anthropic, openai or custom) for meetings outside
+//                           Keep-local projects; needs :Consent and the secret :ApiKey (Cloud/CloudOptions.cs)
+//   Ollo:TimeZone          the time zone for the Obsidian notes' dates and file names
 //   Ollo:AllowedHosts       the Host names it answers to, ;-separated (default localhost;127.0.0.1;[::1]; * for any)
 //   ConnectionStrings:Trax      optional; defaults to SQLite at <DataRoot>/meetings.db
 //
@@ -29,6 +31,7 @@ using System.Security.Cryptography;
 using Ollo.Audio;
 using Ollo.Auth;
 using Ollo.Catalog;
+using Ollo.Cloud;
 using Ollo.Decisions;
 using Ollo.History;
 using Ollo.Intake;
@@ -90,6 +93,24 @@ if (!string.IsNullOrEmpty(syncKey) || !string.IsNullOrEmpty(userKey))
         if (!string.IsNullOrEmpty(userKey))
             keys.Add(userKey, id: "user", OlloRoles.User, OlloRoles.Operator);
     });
+
+// -- The opt-in cloud model (Cloud/) -------------------------------------------------
+// Off unless a provider is set, agreed to (Ollo:Cloud:Consent) and has a key (read above, with the other keys). Then
+// Ollo may reach exactly that provider's HTTPS host as well; every other public address stays refused.
+var cloud = CloudSetup.From(builder.Configuration.GetSection(OlloOptions.Section).Get<OlloOptions>() ?? new OlloOptions());
+if (cloud.Problem is { } cloudProblem)
+    throw new InvalidOperationException(cloudProblem);
+if (cloud.On && !string.IsNullOrEmpty(options.ModelSocket))
+    throw new InvalidOperationException(
+        "The server deployment doesn't support a cloud model yet: its app has no network but the model server's socket (docs/server.md). Unset Ollo:Cloud:Provider."
+    );
+builder.Services.AddSingleton(cloud);
+builder.Services.AddSingleton<CloudStatus>();
+builder.Services.AddScoped<ModelPlace>();
+builder.Services
+    .AddHttpClient<CloudModel>(http => http.Timeout = Timeout.InfiniteTimeSpan)
+    .ConfigurePrimaryHttpMessageHandler(() => CloudConnections.Handler(CloudConnections.For(cloud)));
+
 builder.Services.AddAuthentication();
 builder.Services.AddAuthorization();
 builder.Services.AddHostAndFraming(options.AllowedHosts);

@@ -1,6 +1,5 @@
 using Ollo.Audio;
 using Ollo.Summaries;
-using Microsoft.Extensions.Options;
 
 namespace Ollo.Index;
 
@@ -9,17 +8,24 @@ namespace Ollo.Index;
 /// vectors from the embedding model. Used by the Summarize train and, for meetings summarized before search, by the
 /// health train.
 /// </summary>
-public sealed class MeetingIndexer(ModelClient model, MeetingPaths paths, IOptions<OlloOptions> options)
+public sealed class MeetingIndexer(ModelClient model, MeetingPaths paths)
 {
     private const int StretchChars = 700;
     private const int Batch = 32;
 
-    public string? Model => string.IsNullOrWhiteSpace(options.Value.EmbeddingModel) ? null : options.Value.EmbeddingModel;
+    /// <summary>The embedding model indexes are made with: the local one, else the cloud provider's (ModelClient.EmbeddingModel).</summary>
+    public string? Model => model.EmbeddingModel;
+
+    /// <summary>
+    /// Whether this scope may make vectors now: not for a Keep-local meeting when the only embedding model is the
+    /// cloud's (it is then found by its words).
+    /// </summary>
+    public bool CanIndex => Model is not null && model.CanEmbed;
 
     /// <summary>The index, written to <c>index/&lt;sha256&gt;.json</c>; null without an embedding model.</summary>
     public async Task<MeetingIndex?> Build(string sha256, IReadOnlyList<Turn> turns, MeetingNotes? notes, CancellationToken ct)
     {
-        if (Model is not { } name)
+        if (Model is not { } name || !model.CanEmbed)
             return null;
         var pieces = Stretches(turns).ToList();
         if (notes is not null)
@@ -40,7 +46,7 @@ public sealed class MeetingIndexer(ModelClient model, MeetingPaths paths, IOptio
 
     /// <summary>Vectors for search queries (each with its instruction), or null without an embedding model.</summary>
     public Task<float[][]?> Queries(IReadOnlyList<string> queries, CancellationToken ct) =>
-        Model is null || queries.Count == 0 ? Task.FromResult<float[][]?>(null) : model.Embed(queries, ct);
+        !CanIndex || queries.Count == 0 ? Task.FromResult<float[][]?>(null) : model.Embed(queries, ct);
 
     private static IEnumerable<(string, string, double?)> Stretches(IReadOnlyList<Turn> turns)
     {

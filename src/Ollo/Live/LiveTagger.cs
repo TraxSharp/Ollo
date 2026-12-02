@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Ollo.Audio;
 using Ollo.Catalog;
+using Ollo.Cloud;
 using Ollo.Live.Agenda;
 using Ollo.Machines;
 using Ollo.Trains.Live.CatchUp;
@@ -20,8 +21,19 @@ namespace Ollo.Live;
 /// Waits while a summary holds the model link: with one model server and one card, asking now would swap the summary's
 /// model out from under it. One thing at a time goes to the model from here. A train that fails is logged and tried
 /// again next time; live text never depends on it.
+/// <para>With the opt-in cloud model on, a recording outside a Keep-local project goes to the cloud model instead, and
+/// doesn't wait for the local link. A Keep-local recording's checks wait for the local model, and are never sent to the
+/// cloud (<see cref="RouteScope"/> around each session's requests).</para>
 /// </remarks>
-public sealed class LiveTagger(LiveSessions sessions, LiveChecks checks, IServiceScopeFactory scopes, TimeProvider clock, IOptions<OlloOptions> options, ILogger<LiveTagger> log)
+public sealed class LiveTagger(
+    LiveSessions sessions,
+    LiveChecks checks,
+    IServiceScopeFactory scopes,
+    CloudStatus cloud,
+    TimeProvider clock,
+    IOptions<OlloOptions> options,
+    ILogger<LiveTagger> log
+)
     : BackgroundService
 {
     private const int NewLines = 3;
@@ -64,7 +76,7 @@ public sealed class LiveTagger(LiveSessions sessions, LiveChecks checks, IServic
     private async Task Tick(CancellationToken ct)
     {
         var open = sessions.All.Where(s => s.LineCount >= s.Tagged + NewLines || Due(s)).ToList();
-        if (open.Count == 0 || !await Available(ct).ConfigureAwait(false))
+        if (open.Count == 0)
             return;
         await _model.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -72,8 +84,13 @@ public sealed class LiveTagger(LiveSessions sessions, LiveChecks checks, IServic
             using var scope = scopes.CreateScope();
             var bus = scope.ServiceProvider.GetRequiredService<ITrainBus>();
             var corrector = await scope.ServiceProvider.GetRequiredService<MeetingCatalog>().Corrector(ct).ConfigureAwait(false);
+            var localFree = await Available(ct).ConfigureAwait(false);
             foreach (var session in open)
             {
+                var route = await Route(session, ct).ConfigureAwait(false);
+                if (!(route == ModelRoute.Cloud ? cloud.Connected : localFree))
+                    continue;
+                using var routed = RouteScope.Use(route);
                 var lines = session.Since(0).Select(l => l with { Text = corrector.Fix(l.Text) }).ToList();
                 if (lines.Count >= session.Tagged + NewLines)
                     await checks.Tick(session, lines, ct).ConfigureAwait(false);
@@ -86,6 +103,18 @@ public sealed class LiveTagger(LiveSessions sessions, LiveChecks checks, IServic
             _model.Release();
         }
     }
+
+    /// <summary>Where this recording's requests go: the cloud model only when its project doesn't keep it local.</summary>
+    private async Task<ModelRoute> Route(LiveSession session, CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var catalog = scope.ServiceProvider.GetRequiredService<MeetingCatalog>();
+        return scope.ServiceProvider.GetRequiredService<ModelPlace>().RouteFor(await catalog.KeepsLocal(session.Agenda.ProjectKey, ct).ConfigureAwait(false));
+    }
+
+    /// <summary>Whether this recording's model answers now: the cloud model's last check, or the local link free of a summary.</summary>
+    private async Task<bool> Available(LiveSession session, CancellationToken ct) =>
+        await Route(session, ct).ConfigureAwait(false) == ModelRoute.Cloud ? cloud.Connected : await Available(ct).ConfigureAwait(false);
 
     private async Task<bool> Available(CancellationToken ct)
     {
@@ -124,7 +153,7 @@ public sealed class LiveTagger(LiveSessions sessions, LiveChecks checks, IServic
 
     private async Task Recap(LiveSession session, CancellationToken ct)
     {
-        while (!await Available(ct).ConfigureAwait(false))
+        while (!await Available(session, ct).ConfigureAwait(false))
         {
             if (session.Agenda.CatchUp is { Pending: true } waiting)
                 session.Agenda.CatchUp = waiting with { Problem = "WAITING_FOR_MODEL" };
@@ -137,6 +166,7 @@ public sealed class LiveTagger(LiveSessions sessions, LiveChecks checks, IServic
         await _model.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            using var routed = RouteScope.Use(await Route(session, ct).ConfigureAwait(false));
             var (recap, problem) = await Ask(session, asked, ct).ConfigureAwait(false);
             session.Agenda.CatchUp = asked with { Pending = false, Recap = recap, Problem = problem };
         }

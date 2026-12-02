@@ -1,15 +1,16 @@
 using System.Globalization;
 using System.Reflection;
 using Ollo.Audio;
+using Ollo.Cloud;
 using Microsoft.Extensions.Options;
 using Trax.Core.Junction;
 
 namespace Ollo.Trains.Settings;
 
-/// <summary>Reads every <see cref="OlloOptions"/> property and the keys, and compares each to its default.</summary>
+/// <summary>Reads every <see cref="OlloOptions"/> property (and each <c>Cloud:*</c> one) and the keys, and compares each to its default.</summary>
 public class ReadSettings(IOptions<OlloOptions> options, IConfiguration configuration) : Junction<SettingsInput, SettingsView>
 {
-    private static readonly HashSet<string> Secrets = new(StringComparer.Ordinal) { "ModelApiKey", "Keys:User", "Keys:Sync" };
+    private static readonly HashSet<string> Secrets = new(StringComparer.Ordinal) { "ModelApiKey", "Keys:User", "Keys:Sync", "Cloud:ApiKey" };
 
     public override Task<SettingsView> Run(SettingsInput input)
     {
@@ -17,9 +18,13 @@ public class ReadSettings(IOptions<OlloOptions> options, IConfiguration configur
         var defaults = new OlloOptions();
         var settings = typeof(OlloOptions)
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.CanRead && p.CanWrite)
+            .Where(p => p.CanRead && p.CanWrite && p.PropertyType != typeof(CloudOptions))
             .Select(p => Setting(p.Name, Text(p.GetValue(current)), Text(p.GetValue(defaults))))
             .ToList();
+        settings.AddRange(typeof(CloudOptions)
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => p.CanRead && p.CanWrite)
+            .Select(p => Setting($"Cloud:{p.Name}", Text(p.GetValue(current.Cloud)), Text(p.GetValue(defaults.Cloud)))));
         settings.Add(Setting("KeysDir", configuration[$"{OlloOptions.Section}:KeysDir"], fallback: null));
         settings.Add(Setting("Keys:User", configuration[$"{OlloOptions.Section}:Keys:User"], fallback: null));
         settings.Add(Setting("Keys:Sync", configuration[$"{OlloOptions.Section}:Keys:Sync"], fallback: null));

@@ -1,10 +1,11 @@
 using Ollo.Catalog;
+using Ollo.Cloud;
 using Trax.Effect.Services.EffectJunction;
 
 namespace Ollo.Trains.Summarize.Junctions;
 
 /// <summary>Starts checking the notes: the meeting's project and date, which earlier meetings are compared by.</summary>
-public class StartReview(MeetingCatalog catalog) : EffectJunction<SummaryDraft, Review>
+public class StartReview(MeetingCatalog catalog, ModelPlace place) : EffectJunction<SummaryDraft, Review>
 {
     public override async Task<Review> Run(SummaryDraft input)
     {
@@ -18,6 +19,7 @@ public class StartReview(MeetingCatalog catalog) : EffectJunction<SummaryDraft, 
             Turns = input.Turns,
             ProjectKey = meeting.ProjectKey,
             RecordedAt = meeting.RecordedAt ?? meeting.AnnouncedAt,
+            Route = place.Route,
         };
     }
 }

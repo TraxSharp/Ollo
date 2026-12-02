@@ -24,7 +24,7 @@ public sealed class ChatModelDecider(ModelClient model) : IDecider
         return new DecisionResult(answers);
     }
 
-    private static Answer? Read(Question q, JsonObject a) =>
+    internal static Answer? Read(Question q, JsonObject a) =>
         q switch
         {
             YesNoQuestion => Number(a["probability"]) is { } p ? new YesNoAnswer(Math.Clamp(p, 0, 1)) : null,

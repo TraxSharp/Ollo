@@ -27,6 +27,16 @@ public sealed class LiveAgenda
     private string? _sectionsFor = "";
     private LiveCatchUp? _catchUp;
 
+    /// <summary>The project the recording is filed under (the Brief's), or null: whether it keeps its meetings local decides where the live checks go.</summary>
+    public string? ProjectKey
+    {
+        get
+        {
+            lock (_gate)
+                return _project;
+        }
+    }
+
     public bool On
     {
         get

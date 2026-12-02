@@ -45,6 +45,7 @@ import {
   type Meeting,
   type Project,
 } from "./format";
+import { LOCAL_ONLY_WAITING, waitsForLocal, writtenBy, type ModelRow } from "./cloud";
 
 type Props = {
   meeting: Meeting;
@@ -63,6 +64,8 @@ type Props = {
   canStep: { prev: boolean; next: boolean };
   /** Opens the review of its questions, decisions and action items. */
   onReview: () => void;
+  /** The models in use (timeline.models): whether a cloud model is on, and a local one connected. */
+  models?: readonly ModelRow[];
 };
 
 type Form = { title: string; at: string; project: string; tags: string[]; notes: string };
@@ -80,7 +83,7 @@ function formOf(m: Meeting): Form {
 const same = (a: Form, b: Form) =>
   a.title === b.title && a.at === b.at && a.project === b.project && a.notes === b.notes && a.tags.join("\n") === b.tags.join("\n");
 
-export function MeetingPanel({ meeting, meetings, projects, onClose, onChanged, onResize, focusAt, keepAudio, onStep, canStep, onReview }: Props) {
+export function MeetingPanel({ meeting, meetings, projects, onClose, onChanged, onResize, focusAt, keepAudio, onStep, canStep, onReview, models = [] }: Props) {
   const player = useRef<HTMLAudioElement | null>(null);
   const [playingAt, setPlayingAt] = useState<number | null>(null);
   // A citation in the summary that was clicked: the transcript scrolls there. Nudged by a hair each click, so clicking
@@ -350,6 +353,7 @@ export function MeetingPanel({ meeting, meetings, projects, onClose, onChanged, 
 
       <Summary
         meeting={meeting}
+        waitsForLocal={waitsForLocal(projects.find((p) => p.key === meeting.projectKey)?.keepLocal ?? false, models)}
         onStatus={say}
         types={types}
         effective={effective}
@@ -816,6 +820,7 @@ function SpeakerNames({ meeting, labels, attendees, onDone }: { meeting: Meeting
 
 function Summary({
   meeting,
+  waitsForLocal: localOnly,
   types,
   effective,
   busy,
@@ -826,6 +831,8 @@ function Summary({
   onStatus,
 }: {
   meeting: Meeting;
+  /** Its project keeps it local, a cloud model is on and no local model is connected: it waits, and says so. */
+  waitsForLocal: boolean;
   types: TypeOption[];
   /** The type the meeting's next summary would be made as. */
   effective: string;
@@ -905,10 +912,15 @@ function Summary({
           </span>
         )}
       </div>
-      {meeting.state === "Summarizing" && <WorkingLine>Summarizing with the local model… usually under a minute.</WorkingLine>}
-      {meeting.state === "Transcribed" && (
-        <p className="muted">Waiting for the model. It starts on its own once the model server answers.</p>
-      )}
+      {meeting.state === "Summarizing" && <WorkingLine>Summarizing… usually under a minute.</WorkingLine>}
+      {meeting.state === "Transcribed" &&
+        (localOnly ? (
+          <p className="local-only-waiting" role="status">
+            {LOCAL_ONLY_WAITING}. This project keeps its meetings off the cloud model, so the summary waits for your own model server.
+          </p>
+        ) : (
+          <p className="muted">Waiting for the model. It starts on its own once the model server answers.</p>
+        ))}
       {meeting.state === "SummarizeFailed" && <p className="problem">The summary failed. Try Summarize now above.</p>}
       {error && <p className="problem">{error}</p>}
       {ready && data?.ready && (
@@ -942,8 +954,8 @@ function Summary({
             </p>
           )}
           {data.skipped.length > 0 && <p className="muted small">Not checked this time, the decision model didn't answer: {data.skipped.join("; ")}.</p>}
-          <p className="muted small">
-            {data.model}
+          <p className="muted small summary-made">
+            {writtenBy(data.model, data.where, data.provider)}
             {data.madeAt && ` · ${new Date(data.madeAt).toLocaleString()}`}
           </p>
         </>

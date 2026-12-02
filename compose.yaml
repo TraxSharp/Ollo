@@ -53,6 +53,13 @@ services:
       Ollo__DecisionModel: ${OLLO_DECISION_MODEL:-}
       Ollo__EmbeddingModel: ${OLLO_EMBEDDING_MODEL:-}
       Ollo__KeepAudio: ${OLLO_KEEP_AUDIO:-false}
+      # The opt-in cloud model, off unless ops/docker/local.sh --cloud set these (and put its key in ollo_keys).
+      Ollo__Cloud__Provider: ${OLLO_CLOUD_PROVIDER:-}
+      Ollo__Cloud__Url: ${OLLO_CLOUD_URL:-}
+      Ollo__Cloud__Model: ${OLLO_CLOUD_MODEL:-}
+      Ollo__Cloud__DecisionModel: ${OLLO_CLOUD_DECISION_MODEL:-}
+      Ollo__Cloud__EmbeddingModel: ${OLLO_CLOUD_EMBEDDING_MODEL:-}
+      Ollo__Cloud__Consent: ${OLLO_CLOUD_CONSENT:-}
       HTTP_PROXY: http://egress:3128
       HTTPS_PROXY: http://egress:3128
       NO_PROXY: localhost,127.0.0.1
@@ -108,6 +115,8 @@ services:
     extra_hosts: ["host.docker.internal:${OLLO_HOST_GATEWAY:-host-gateway}"]
     environment:
       OLLO_SUBNET: ${OLLO_SUBNET:-172.30}
+      # The cloud model's one host, when it is on: start.sh adds it to the app's allowlist (HTTPS on 443 only).
+      OLLO_CLOUD_HOST: ${OLLO_CLOUD_HOST:-}
     networks:
       app:
         ipv4_address: ${OLLO_SUBNET:-172.30}.10.2

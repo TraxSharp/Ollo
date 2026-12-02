@@ -4,7 +4,7 @@ import { sendDocument } from "../client.g";
 import type { SummaryInput } from "../types.g";
 
 /** The persisted id of the client document 'Summary' (web/src/graphql/summary.graphql), which the host registers from trax.documents.json. */
-export const summaryDocumentId = "trax_client_Summary_715f96ed1493be226bea5f3457b36f89c0c0f107a6caa6bad0f170aeb2ab37f66c0045e48117ee77";
+export const summaryDocumentId = "trax_client_Summary_9ff74556fb4ac69c8d09751d610c17792dcd3f2f4104c87c2ea585f73a88111b13d4e31118a13cc8";
 
 /** What 'Summary' answers: the fields it selects. */
 export type SummaryResult = {
@@ -31,6 +31,8 @@ export type SummaryResult = {
   }>;
   questions: Array<string>;
   model: string | null;
+  where: string | null;
+  provider: string | null;
   madeAt: string | null;
   followUps: Array<{
     fromSha256: string;

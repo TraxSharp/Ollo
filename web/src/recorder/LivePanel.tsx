@@ -10,6 +10,7 @@ import { TypeSelect, useMeetingTypes } from "../MeetingTypes";
 import { GENERAL, typeName } from "../meetingTypes";
 import { AgendaView } from "./AgendaView";
 import { setAgenda } from "./agendaApi";
+import { LOCAL_ONLY_WAITING, waitsForLocal, type ModelRow } from "../cloud";
 import type { AgendaSettings } from "./agenda";
 
 const flagLabel: Record<LiveFlag["kind"], string> = { decision: "Decision", action: "Action item", question: "Open question" };
@@ -25,6 +26,8 @@ interface Props {
   meetings: Meeting[];
   /** The project being looked at when Record was pressed, for the brief. */
   project: string | null;
+  /** The models in use: with a cloud model on, a Keep-local recording's live checks wait for a local one. */
+  models?: readonly ModelRow[];
 }
 
 /**
@@ -32,7 +35,7 @@ interface Props {
  * items and recent decisions, a short "so far" every few minutes, and the moments the decision model flagged: the ones
  * it is sure of are noted on the recording at once, the rest are offered.
  */
-export function LivePanel({ link, recording, onDismiss, recorder, projects, meetings, project }: Props) {
+export function LivePanel({ link, recording, onDismiss, recorder, projects, meetings, project, models = [] }: Props) {
   const list = useRef<HTMLOListElement>(null);
   const pinned = useRef(true);
   const noted = useRef(new Set<number>());
@@ -85,6 +88,7 @@ export function LivePanel({ link, recording, onDismiss, recorder, projects, meet
       <Brief
         projects={projects}
         meetings={meetings}
+        models={models}
         initial={project}
         recording={recording}
         onType={recording ? recorder.setType : null}
@@ -165,6 +169,7 @@ export function LivePanel({ link, recording, onDismiss, recorder, projects, meet
 function Brief({
   projects,
   meetings,
+  models,
   initial,
   recording,
   onType,
@@ -172,6 +177,7 @@ function Brief({
 }: {
   projects: TimelineResult["projects"];
   meetings: Meeting[];
+  models: readonly ModelRow[];
   initial: string | null;
   recording: boolean;
   /** Sets the recording's meeting type; null once it has stopped. */
@@ -263,6 +269,11 @@ function Brief({
           </>
         )}
       </summary>
+      {waitsForLocal(projects.find((p) => p.key === key)?.keepLocal ?? false, models) && (
+        <p className="local-only-waiting small" role="status">
+          {LOCAL_ONLY_WAITING}: this project keeps its meetings off the cloud model, so the live agenda waits for your own model server.
+        </p>
+      )}
       {key && data && data.openItems.length === 0 && data.decisions.length === 0 && <p className="muted small">Nothing open from its last meetings.</p>}
       {data && data.openItems.length > 0 && (
         <>

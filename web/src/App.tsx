@@ -396,6 +396,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
             projects={projects.filter((p) => !p.archived)}
             meetings={meetings}
             project={filter.project !== "all" && filter.project !== "unfiled" ? filter.project : null}
+            models={data?.models ?? []}
           />
         )}
         {data === null ? (
@@ -421,6 +422,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
           <AskView
             project={filter.project !== "all" && filter.project !== "unfiled" ? (projects.find((p) => p.key === filter.project) ?? null) : null}
             model={data.model}
+            models={data.models}
             onSelect={select}
           />
         ) : view === "settings" ? (
@@ -472,6 +474,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
           onStep={(by) => step(by)}
           canStep={{ prev: order.findIndex((m) => m.sha256 === selected) > 0, next: order.findIndex((m) => m.sha256 === selected) < order.length - 1 }}
           onReview={() => setReviewing(current.sha256)}
+          models={data?.models ?? []}
         />
       )}
       {reviewing && meetings.some((m) => m.sha256 === reviewing) && (

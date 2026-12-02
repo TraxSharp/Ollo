@@ -169,6 +169,7 @@ const problems: Record<string, string> = {
   CONFLICT: "Someone else changed this at the same moment. Try again.",
   MODEL_UNAVAILABLE: "The model server isn't answering, or the model isn't loaded. The summary starts once it is.",
   MODEL_BUSY: "Another summary is being made. Try again in a minute.",
+  LOCAL_ONLY_UNAVAILABLE: "Local only: no local model connected. This project keeps its meetings off the cloud model, so it waits for your own model server.",
   NOT_SET_UP: "The vault isn't connected to a git repo yet. Connect one in the Mac app's Settings → Notes & Sync.",
   SYNCING: "A sync is already under way.",
   BAD_SIZE: "The upload's size didn't match the recording. Retry.",

@@ -25,6 +25,8 @@ query Summary($input: SummaryInput!) {
         }
         questions
         model
+        where
+        provider
         madeAt
         followUps {
           fromSha256

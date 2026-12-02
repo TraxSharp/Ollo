@@ -11,11 +11,13 @@ In the Docker-only setup:
 | Notes | `~/Ollo/notes`, and `ollo_data` | Yours |
 | A recording the app refused (too big, say) | `~/Ollo/refused` | Until you delete it: nothing clears that folder |
 | The two keys | The `ollo_keys` and `ollo_synckey` volumes; the user key also in your browser's session storage for the page | Until you rotate them (the browser's copy until you close the tab) |
+| A cloud model's API key, if you turn one on | The `ollo_keys` volume (`Ollo__Cloud__ApiKey`) | Until `ops/docker/local.sh --cloud-off` |
 
 `ops/docker/local.sh` makes `~/Ollo`, its inbox and its notes folder readable by your user only, and the sync job
 writes each note that way.
 
-The app's only network route is to the model server on your Mac, which reads whole transcripts (below). The sync
+The app's only network route is to the model server on your Mac, which reads whole transcripts (below), and, if you
+turn one on, to the cloud model's host ([below](#the-cloud-model-if-you-turn-one-on)). The sync
 container has git off, so nothing is pushed anywhere from Docker; if you make `~/Ollo/notes` a git repository with a
 remote yourself and push it, read [Your notes repo](#your-notes-repo) first. [SECURITY.md](../SECURITY.md) has the full
 picture.
@@ -76,7 +78,9 @@ Then clear the site data for `127.0.0.1` in any browser you opened Ollo in. [SEC
 
 ## What the model server sees
 
-Everything Ollo asks a model goes to the one model server you set, on this Mac or your own network. What it's sent:
+Everything Ollo asks a model goes to the one model server you set, on this Mac or your own network, unless you turn
+on a cloud model: then the same requests for meetings outside Keep-local projects go to the cloud model instead
+([below](#the-cloud-model-if-you-turn-one-on)). What it's sent:
 
 | When | What |
 |---|---|
@@ -109,6 +113,28 @@ The model server may keep its own copy of all of the above.
   was sent, so leave it unset. `ollama run` keeps what you type in it in `~/.ollama/history`; Ollo's requests don't
   go there.
 - **Any other server** (llama-server, vLLM, …): check what it logs. Request logging is often a flag.
+
+## The cloud model, if you turn one on
+
+Off by default. Turned on (the Mac app's Settings → AI Models, or `ops/docker/local.sh --cloud`), the requests in
+[the table above](#what-the-model-server-sees) go to the provider you chose instead of your model server, for every
+meeting outside a project marked **Keep local**, with two differences: a summary is sent whole, not in parts, and the
+project names Ollo suggests filing a meeting under leave out the Keep-local ones. With OpenAI's embedding model and no
+local one, meetings outside Keep-local projects are indexed by OpenAI too (Keep-local ones are then found by their
+words only), and so are Ask's questions; a search from an AI app (`search_meetings`) stays words-only, as it never
+goes to the cloud. The audio is never sent: speech recognition stays on your machine.
+
+What the provider keeps, for how long, and whether it trains on it is up to its terms and your account's settings, not
+Ollo. Read them before turning it on. Anthropic and OpenAI both keep API requests for a while for abuse monitoring,
+and offer zero-data-retention agreements to some customers. Discarding a meeting in Ollo can't delete what a provider
+already has.
+
+Ollo keeps on your side only which model wrote a summary, and where (`cloud` or `local`, with the provider's name), in
+the summary's file, so the page can say so. The API key never goes in a log or a file Ollo writes, apart from the key
+file in Docker's `ollo_keys` volume.
+
+A meeting of a Keep-local project never goes to the cloud model, and an Ask across projects leaves such meetings out.
+Turning Keep local on for a project affects what is sent from then on, not what was sent before.
 
 ## AI apps you connect
 

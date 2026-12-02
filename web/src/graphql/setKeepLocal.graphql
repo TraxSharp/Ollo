@@ -1,0 +1,11 @@
+mutation SetKeepLocal($input: SetKeepLocalCommandInput!) {
+  dispatch {
+    setKeepLocal(input: $input) {
+      output {
+        key
+        state
+        problem
+      }
+    }
+  }
+}

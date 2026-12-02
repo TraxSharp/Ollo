@@ -16,6 +16,10 @@ final class LocalServer {
     /// How much transcript goes to the model in one call, set from the room the model is loaded with (AIModels).
     var summaryPartChars: Int?
 
+    /// The opt-in cloud model's API key (CloudKey.forServer), handed over on stdin with the others; nil: the server runs
+    /// with the AI app on this Mac only, whatever CloudSettings says.
+    var cloudKey: String?
+
     private var process: Process?
     private var stopping = false
     /// The running server's pid, for stopping one an earlier copy of the app left behind.
@@ -96,6 +100,7 @@ final class LocalServer {
         if let embed = Config.embeddingModel { args.append("--Ollo:EmbeddingModel=\(embed)") }
         if let decide = Config.decisionModel { args.append("--Ollo:DecisionModel=\(decide)") }
         if let chars = summaryPartChars { args.append("--Ollo:SummaryPartChars=\(chars)") }
+        if cloudKey != nil { args += CloudSettings.arguments }
         p.arguments = args
         // ffmpeg and ffprobe are found on PATH (ConvertToWav, DecodeWords).
         p.environment = [
@@ -123,8 +128,13 @@ final class LocalServer {
         try p.run()
         process = p
         try? "\(p.processIdentifier)".write(to: pidFile, atomically: true, encoding: .utf8)
-        let handover = "Sync=\(syncKey)\nUser=\(userKey)\n\n"
+        let handover = Self.handover(userKey: userKey, syncKey: syncKey, cloudKey: CloudSettings.isOn ? cloudKey : nil)
         ChildInput.send(handover, to: input)
+    }
+
+    /// What the server reads on its stdin: its keys, one per line, then a blank line (Auth/KeysFromStdin.cs).
+    nonisolated static func handover(userKey: String, syncKey: String, cloudKey: String?) -> String {
+        "Sync=\(syncKey)\nUser=\(userKey)\n" + (cloudKey.map { "Cloud=\($0)\n" } ?? "") + "\n"
     }
 
     private func waitUntilHealthy() async throws {

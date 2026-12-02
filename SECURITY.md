@@ -17,9 +17,11 @@ Only the latest release is supported: fixes go into a new release, not into olde
 ## What it protects against
 
 This section is about the Docker-only and server setups. The Mac app's "This Mac" mode protects less, and
-[its own section](#this-mac-the-mac-app) says how.
+[its own section](#this-mac-the-mac-app) says how. Everything here assumes the cloud model is off, as it is by default;
+[The opt-in cloud model](#the-opt-in-cloud-model) says what changes when you turn one on.
 
-- **Your recordings leaving your machine.** The app has no route to the internet. In the Docker-only setup its
+- **Your recordings leaving your machine.** The app has no route to the internet (with a cloud model on, one HTTPS
+  host, and only for meetings outside Keep-local projects). In the Docker-only setup its
   network is internal, and its one way out is a proxy that lets it reach a model server on your Mac (ports 1234 and
   11434) and nothing else. On a server, the app's container has no network at all: a firewall in its pod refuses
   everything but loopback, and it reaches the model server through a Unix socket.
@@ -37,7 +39,8 @@ This section is about the Docker-only and server setups. The Mac app's "This Mac
 - **Transcripts going to a model server on the internet.** The model server must be on the same machine or a private
   network: 127.0.0.0/8 and ::1, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7, fe80::/10, Tailscale
   (100.64.0.0/10 and fd7a:115c:a1e0::/48), or the names `localhost`, `host.docker.internal`, `*.ts.net` and
-  `*.local`. 169.254.0.0/16 (where cloud metadata services live) is refused, and so is every other address. The
+  `*.local`. 169.254.0.0/16 (where cloud metadata services live) is refused, and so is every other address, except
+  the one host of a cloud model you turned on ([below](#the-opt-in-cloud-model)). The
   server refuses anything else at startup, and checks the resolved address of every connection it makes, so a DNS
   answer can't swap in a public one later. The Mac app's Settings applies the same table, and refuses other host
   names (such as `gpu-box.lan`): use the machine's IP address, or its `.local` or `.ts.net` name.
@@ -56,10 +59,11 @@ out through the host (CVE-2024-29018).
 
 - **The Mac app, running everything on this Mac:** the speech tools and models, once you agree (GitHub, and
   ffmpeg.martin-riedl.de, a third-party build host for ffmpeg); the update check against this repository's GitHub
-  releases, without cookies; your model server, on this Mac or your own network; your notes repo, if you connect one.
+  releases, without cookies; your model server, on this Mac or your own network; the cloud model's host, if you turn
+  one on; your notes repo, if you connect one.
 - **The Mac app with a server:** the update check, your notes repo, and the server over Tailscale (HTTPS).
-- **Docker only:** the app reaches the model server on your Mac and nothing else. The image build downloads through
-  the allowlist proxy.
+- **Docker only:** the app reaches the model server on your Mac and nothing else, apart from the cloud model's host
+  if you turn one on. The image build downloads through the allowlist proxy.
 - **A server:** the app reaches only the model server, through a Unix socket. The Tailscale node talks to Tailscale's
   coordination and relay servers, with its log upload turned off (`--no-logs-no-support`); the pod's DNS goes to
   1.1.1.1 and 9.9.9.9; and the pod's firewall asks 1.1.1.1 for the router's public address every 5 minutes. The node's
@@ -108,6 +112,8 @@ There are two keys, each 40 random letters and digits.
   its summary, decisions, action items, your notes and the transcript. The app deletes its copy of a note once the
   sync job has fetched it, so a stolen sync key reads only the notes still in flight, and a meeting changed later
   becomes readable again until its new note is fetched.
+
+A cloud model's API key, if you turn one on, is kept the same way ([The opt-in cloud model](#the-opt-in-cloud-model)).
 
 In the Docker-only and server setups the app reads both from files mounted read-only, never from environment
 variables (the Mac app hands them to its server on its stdin instead). It checks them on every request, and never
@@ -164,6 +170,53 @@ the key without revealing it, and a fresh nonce means an old answer can't be rep
 Every GraphQL operation needs a key, and the server checks what that key's role may do. Operations aren't limited to
 a fixed, registered list, so anyone holding the user key can send any query their role allows.
 
+## The opt-in cloud model
+
+Off by default. When it is off, nothing on this page changes: the model server must be on your machine or your own
+network, and every other address is refused. You can turn on one cloud model for the summaries, the checks, Ask and
+the live agenda: **Anthropic** (Claude, `https://api.anthropic.com/v1`), **OpenAI** (`https://api.openai.com/v1`), or
+**another OpenAI-compatible API** at an `https://` address you give. Speech recognition never uses it.
+
+- **You agree first, once.** The Mac app (Settings → AI Models → Turn On…) and `ops/docker/local.sh --cloud` show
+  the same warning before anything is sent. It lists what is sent, says the provider's terms decide how long it keeps
+  it and whether it trains on it, and says that the people on your calls should be told. The day you agree is kept
+  as a setting (`Ollo:Cloud:Consent`), and without it the server refuses to start with a cloud provider set. Turning it
+  off (Settings → Turn Off, or `local.sh --cloud-off`) forgets the agreement and the key.
+- **What is sent, for each meeting outside a Keep-local project:** the transcript, your title and notes (and your
+  notes at moments in the meeting); the project's open action items and decisions from earlier meetings, for
+  follow-ups; the names of your projects (except Keep-local ones), to suggest where a meeting belongs; the summary's
+  points with the lines they cite, to check them; while recording, the newest lines every 20 seconds and the whole
+  live transcript every 5 minutes; your Ask questions, with the passages found for them; and, with OpenAI's
+  embedding model (when you have no local one), the text of meetings and questions to index them. The audio is never
+  sent.
+- **Exactly one more address.** The server allows the cloud model's one host and port, and only over HTTPS with the
+  certificate checked against the system's roots: no plain HTTP, no other host, no redirect followed (a 3xx is an
+  error), no cookies. The check happens on every connection, before the host name is even looked up
+  (`Cloud/CloudConnections.cs`). Every address other than that host stays as before: on your machine or your own
+  network, or refused. In Docker the app still has no route out: the allowlist proxy gets one more rule, generated
+  from `OLLO_CLOUD_HOST` when the cloud model is on (`acl cloud_host dstdomain -n <host>` and
+  `http_access allow app_net CONNECT cloud_host SSL_ports`), and none when it is off.
+- **The key.** It is a secret like Ollo's own keys: in the Mac app, kept where you keep those (nowhere, the Keychain,
+  or a command such as your password manager's) and handed to the server on its stdin (`Cloud=` beside `Sync=` and
+  `User=`); in Docker, a file in the `ollo_keys` volume (`Ollo__Cloud__ApiKey`, readable by the app's user only),
+  written by `local.sh --cloud` over stdin from `OLLO_CLOUD_KEY_COMMAND` or a hidden prompt. It is never a command-line
+  argument or an environment variable, never in a URL (it goes in the `x-api-key` or `Authorization` header), never
+  logged, and the page's Settings shows only "set".
+- **Keep local.** A project marked Keep local (its ⋯ menu) never reaches the cloud model: its summaries and checks,
+  Ask within it, and its recordings' live agenda go to your own model server only. With no local model, they wait,
+  and the page says "Local only: no local model connected". Ask across projects leaves Keep-local meetings out and
+  says how many. The cloud model isn't told that Keep-local projects exist: their names are left out of what it sees.
+  A meeting with no project isn't kept local.
+- **You can see it.** While a cloud model is on, the sidebar says so on every view (*Summaries: Claude (cloud)*),
+  and each summary and Ask answer says which model wrote it, and whether in the cloud.
+- **What it can't protect.** What you send is then under the provider's terms and control: its retention, its
+  training, its staff and its security. Whoever holds the API key can spend on your account. And Ollo can't tell what
+  a custom endpoint does with what it gets.
+- **Not on a server yet.** The server deployment refuses to start with a cloud model (`Ollo:Cloud:Provider` set
+  while `Ollo:ModelSocket` is): its app container has no network at all, and reaches the model server through a Unix
+  socket. Admitting one host there would mean a proxy inside the pod, since the providers' addresses change behind
+  their CDNs and can't be pinned in the firewall. Until that is built, a server's meetings stay on the server.
+
 ## AI apps (MCP)
 
 `/mcp` serves your meetings to AI apps (Claude Code, Claude Desktop, Cursor…) over the Model Context Protocol's
@@ -195,7 +248,8 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   and shipped inside the app), ffmpeg and the sherpa-onnx speech tools, and the sync job (`ops/mac/ollo-sync.sh`)
   all run as your own user. There is no seccomp profile, no egress proxy and no firewall: they can reach anything
   your user can, the network included. The server listens on `127.0.0.1` only, and every request still needs a key.
-  The model server it talks to must be on this Mac or your own network; Settings refuses any other address. Your
+  The model server it talks to must be on this Mac or your own network; Settings refuses any other address. A cloud
+  model you turn on is the one exception, enforced by the server ([above](#the-opt-in-cloud-model)). Your
   files are made readable by you only (the app runs with umask 077, and `~/Ollo` and its folders are 0700).
   The app you download from the releases is built from a tagged commit by this repository's release workflow
   (`.github/workflows/release.yml`) on GitHub's runners; you can also build it yourself (`mac/build.sh`). Releases are

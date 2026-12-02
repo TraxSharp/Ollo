@@ -280,6 +280,16 @@ Settings (⌘,) has seven tabs:
   (fc00::/7) and link-local (fe80::/10), Tailscale (100.64.0.0/10, fd7a:115c:a1e0::/48, `*.ts.net`), `.local` names,
   or `host.docker.internal`. Settings refuses any other address, and so does starting the server (for one set with
   `defaults write`); the server checks the same table on every connection.
+  - *Cloud model* (off by default): Anthropic (Claude), OpenAI, or another OpenAI-compatible API at an `https://`
+    address, for the summaries, their checks, Ask and the live agenda of meetings outside *Keep local* projects.
+    Choose the provider; the model fields show the defaults (for Anthropic `claude-opus-5-5`, and
+    `claude-haiku-5-5` for the checks and the live agenda, asked every 20 s). The API key is kept where your keys are
+    (General): in the Keychain (account *cloud API key*), for this session only, or printed by a command you give
+    (`CloudKeyCommand`). *Turn On…* shows what is sent, once, and keeps the day you agree (`CloudConsent`); the server
+    then starts again with `--Ollo:Cloud:*` and the key on its stdin (`Cloud=`), never on its command line. *Turn
+    Off* forgets the agreement and the key. With no key at start, the server runs with the local model only, and
+    the log says why. The server then also reaches that one host, over HTTPS only ([SECURITY.md](../SECURITY.md#the-opt-in-cloud-model)).
+    With *A server*, a note says the server deployment doesn't support it yet.
   - *Speech tools*: whether they're downloaded, and *Download…* (it lists what it fetches first) if they aren't.
   - *Load the model only while summarizing* (LM Studio): the server loads the model with room for 32K tokens when a
     summary (or Ask) needs it, through LM Studio's own API, and unloads it after ten quiet minutes. Only a model

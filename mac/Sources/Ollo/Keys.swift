@@ -223,6 +223,7 @@ enum Keychain {
 
     static func delete() {
         for key in [KeyName.user, .sync] { SecItemDelete(query(key) as CFDictionary) }
+        deleteCloud()
     }
 
     static var has: Bool { (try? read(.user)) != nil }

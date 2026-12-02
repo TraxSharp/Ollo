@@ -1,5 +1,6 @@
 using Ollo.Audio;
 using Ollo.Catalog;
+using Ollo.Cloud;
 using Ollo.Machines;
 using Ollo.Summaries;
 using Ollo.Trains.Checks.Filing;
@@ -25,7 +26,9 @@ public class SuggestFiling(ITrainBus bus, MeetingCatalog catalog, ILogger<Sugges
         var view = await catalog.Timeline(CancellationToken).ConfigureAwait(false);
         var meeting = $"{input.Notes.Title}\n{input.Notes.Gist}\n{Cut(input.Notes.Summary, 1500)}";
         ProjectSuggestion? best = null;
-        foreach (var project in view.Projects.Where(p => !p.Archived).Take(Projects))
+        // Asked of the cloud model, a Keep-local project's meetings aren't part of the question.
+        var candidates = view.Projects.Where(p => !p.Archived && (input.Route == ModelRoute.Local || !p.KeepLocal));
+        foreach (var project in candidates.Take(Projects))
         {
             var theirs = view.Meetings
                 .Where(m => string.Equals(m.ProjectKey, project.Key, StringComparison.Ordinal) && string.Equals(m.State, nameof(MeetingState.Summarized), StringComparison.Ordinal))

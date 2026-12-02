@@ -1,3 +1,4 @@
+using Ollo.Cloud;
 using Ollo.Index;
 using Ollo.Summaries;
 
@@ -21,6 +22,12 @@ public sealed class Review
     public string? ProjectKey { get; init; }
 
     public required DateTimeOffset RecordedAt { get; init; }
+
+    /// <summary>
+    /// Where the checks' questions go: the cloud model only when the meeting's project doesn't keep it local. Each
+    /// check's train runs in a scope of its own, so <see cref="Checking.Try{T}"/> carries this route into it.
+    /// </summary>
+    public ModelRoute Route { get; init; }
 
     /// <summary>The meeting's search index, once built (null without an embedding model).</summary>
     public MeetingIndex? Index { get; set; }

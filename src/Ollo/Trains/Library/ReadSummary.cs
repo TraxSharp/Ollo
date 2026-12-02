@@ -34,6 +34,8 @@ public class ReadSummary(MeetingPaths paths, Catalog.MeetingCatalog catalog) : J
             ActionItems = n.ActionItems.Select(a => new ActionItemView { Owner = a.Owner, Task = a.Task, At = a.Evidence?.At, Maybe = a.Evidence?.Maybe == true }).ToList(),
             Questions = n.Questions,
             Model = summary.Model,
+            Where = summary.Where ?? "local",
+            Provider = summary.Provider,
             MadeAt = summary.MadeAt,
             FollowUps = summary.FollowUps ?? [],
             Reversals = summary.Reversals ?? [],

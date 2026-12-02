@@ -91,6 +91,16 @@ name is the model id that goes in these settings.
 
 `server.env` is gitignored.
 
+#### A cloud model
+
+The server deployment doesn't support the opt-in cloud model yet: the app refuses to start if `Ollo:Cloud:Provider`
+is set while it reaches its model server through the socket. That keeps the guarantee below exact (the app reaches
+nothing but the socket). Admitting a provider would take more than a setting: the app's container has no network, the
+pod's firewall allows its user loopback only, and the providers' addresses change behind their CDNs, so they can't be
+pinned in nftables. It needs an allowlist proxy inside the pod, like Docker's, that admits the one host by name. Until
+that is built, use the Mac app on This Mac or the Docker setup if you want a cloud model
+([SECURITY.md](../SECURITY.md#the-opt-in-cloud-model)).
+
 ### 4. Make the keys, then deploy
 
 The app has two keys, each 40 random letters and digits: the user key for the page, and the sync key for the sync
@@ -270,7 +280,8 @@ It starts at boot: linger is on, and the Quadlet unit is wanted by `default.targ
 
 ## What the server sends out
 
-- **The app:** nothing. Its container's only way out is the Unix socket to your model server.
+- **The app:** nothing. Its container's only way out is the Unix socket to your model server. (The opt-in cloud model
+  isn't supported here: [A cloud model](#a-cloud-model).)
 - **The Tailscale node** (the `ts` container) talks to Tailscale's coordination server and, when two devices can't
   reach each other directly, its relay (DERP) servers. tailscaled would also upload its own logs to Tailscale; the
   pod turns that off (`--no-logs-no-support` in `pod.yaml.in`), which also opts the node out of Tailscale's support.

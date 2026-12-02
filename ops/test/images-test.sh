@@ -29,6 +29,18 @@ trap cleanup EXIT
 echo "1. the egress proxy"
 docker build -q -t "$IMG" ops/docker/egress >/dev/null
 check "squid.conf parses" bash -c "docker run --rm --entrypoint squid '$IMG' -k parse -f /etc/squid/squid.conf >/dev/null 2>&1"
+# The opt-in cloud model's host, as start.sh writes it in: the conf it makes, parsed instead of run.
+made() { # $1: OLLO_CLOUD_HOST → the rules start.sh made, or its refusal
+    docker run --rm -e OLLO_CLOUD_HOST="$1" --entrypoint sh "$IMG" -c \
+        'sed "s/^exec squid -N -f/squid -k parse -f/" /usr/local/bin/start-proxy >/tmp/s.sh && sh /tmp/s.sh >/dev/null 2>&1 && grep "cloud_host" /tmp/squid.conf' 2>&1
+}
+cloud=$(made api.anthropic.com)
+check "with a cloud model on, its one host is allowed for the app, HTTPS only, and the conf parses" \
+    bash -c "grep -qx 'acl cloud_host dstdomain -n api.anthropic.com' <<<'$cloud' && grep -qx 'http_access allow app_net CONNECT cloud_host SSL_ports' <<<'$cloud'"
+check "with none, no cloud rule is made" test -z "$(made '')"
+for bad in .anthropic.com 203.0.113.9 'api.anthropic.com all' localhost; do
+    check "a cloud host like '$bad' is refused" bash -c "! docker run --rm -e OLLO_CLOUD_HOST='$bad' --entrypoint sh '$IMG' /usr/local/bin/start-proxy >/dev/null 2>&1"
+done
 # The build network's server range, on a network of the test's own with no way out. The proxy's hosts file says
 # 198.51.100.7 is registry.npmjs.org, as a PTR record on someone's own address could.
 docker network create --internal --subnet 10.89.250.0/24 "$NAME" >/dev/null

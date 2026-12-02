@@ -105,4 +105,7 @@ public sealed class OlloOptions
 
     /// <summary>How often live transcription asks the chat model for a short "so far". Zero turns it off.</summary>
     public TimeSpan LiveGistEvery { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>The opt-in cloud model (<c>Ollo:Cloud:*</c>, Cloud/CloudOptions.cs): off unless set and agreed to.</summary>
+    public Cloud.CloudOptions Cloud { get; set; } = new();
 }

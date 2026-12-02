@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { archiveProject, createProject, renameProject, setProjectType, type TimelineResult } from "./trax/index.g";
+import { archiveProject, createProject, renameProject, setKeepLocal, setProjectType, type TimelineResult } from "./trax/index.g";
+import { cloudOn, modelKey, modelRowLabel } from "./cloud";
 import { TypeSelect, useMeetingTypes } from "./MeetingTypes";
 import { typeName } from "./meetingTypes";
 import { dropTarget } from "./drag";
@@ -135,7 +136,8 @@ export function Sidebar({ meetings, projects, filter, model, models, speechTools
             <NavItem
               key={p.key}
               label={p.name}
-              title={p.meetingType ? `Its meetings are ${typeName(p.meetingType, types)} unless one says otherwise` : undefined}
+              title={projectTitle(p, typeName(p.meetingType, types))}
+              badge={p.keepLocal ? "local" : undefined}
               dot={hue(p.key)}
               n={count((m) => m.projectKey === p.key)}
               on={filter.project === p.key}
@@ -144,6 +146,10 @@ export function Sidebar({ meetings, projects, filter, model, models, speechTools
               menu={[
                 ["Rename", () => setRenaming(p.key)],
                 [`Meeting type: ${typeName(p.meetingType, types)}…`, () => setTyping(p.key)],
+                [
+                  p.keepLocal ? "Keep local: on (turn off)" : "Keep local: off (turn on)",
+                  () => void act(() => setKeepLocal({ key: p.key, keepLocal: !p.keepLocal })),
+                ],
                 ["Archive", () => void act(() => archiveProject({ key: p.key, archived: true }))],
               ]}
             />
@@ -243,6 +249,7 @@ export function Sidebar({ meetings, projects, filter, model, models, speechTools
 function NavItem({
   label,
   title,
+  badge,
   n,
   on,
   dot,
@@ -252,6 +259,8 @@ function NavItem({
 }: {
   label: string;
   title?: string;
+  /** A short word beside the name, such as "local" for a Keep-local project. */
+  badge?: string;
   n: number;
   on: boolean;
   dot?: number;
@@ -269,6 +278,7 @@ function NavItem({
       <button className="nav-main" onClick={onClick} title={title} aria-current={on ? "true" : undefined}>
         {dot !== undefined && <span className="dot" style={{ background: `hsl(${dot} 65% 52%)` }} />}
         <span className="nav-label">{label}</span>
+        {badge && <span className="nav-badge">{badge}</span>}
         <span className="n">{n}</span>
       </button>
       {menu && (
@@ -317,7 +327,12 @@ function NameInput({ initial, placeholder, onDone }: { initial: string; placehol
   );
 }
 
-const roleLabel: Record<string, string> = { summaries: "Summaries", decisions: "Double-checks", search: "Search by meaning" };
+/** A project's tooltip: its default meeting type, and whether it keeps its meetings off the cloud model. */
+function projectTitle(p: Project, type: string): string | undefined {
+  const lines = [p.meetingType ? `Its meetings are ${type} unless one says otherwise` : null, p.keepLocal ? "Keep local: its meetings never go to the cloud model" : null];
+  const text = lines.filter(Boolean).join(". ");
+  return text || undefined;
+}
 
 /**
  * Whether the app can reach each model it uses, as the health check saw it (every 30 s): connected means the model
@@ -330,13 +345,13 @@ function ModelsStatus({ link, models }: { link: string; models: TimelineResult["
     return <div className="models">{<span className={`chip ${l.tone}`}>{l.text}</span>}</div>;
   }
   return (
-    <ul className="models" title={checked ? `Checked ${new Date(checked).toLocaleTimeString()}` : "Not checked yet"}>
+    <ul className={cloudOn(models) ? "models cloud-on" : "models"} title={checked ? `Checked ${new Date(checked).toLocaleTimeString()}` : "Not checked yet"}>
       {models.map((m) => {
         const state = !checked
           ? "checking…"
           : !m.connected
             ? "off"
-            : m.role === "summaries" && link === "Busy"
+            : m.role === "summaries" && !m.cloud && link === "Busy"
               ? "working"
               : m.status === "loaded"
                 ? "ready"
@@ -345,9 +360,9 @@ function ModelsStatus({ link, models }: { link: string; models: TimelineResult["
                   : "ready";
         const tone = !checked ? "quiet" : m.connected ? "ok" : "bad";
         return (
-          <li key={m.role} title={m.name}>
+          <li key={modelKey(m)} title={m.cloud ? `${m.name}: your meetings outside Keep-local projects go to ${m.provider ?? "the cloud model"}` : m.name}>
             <span className={`model-dot ${tone}`} aria-hidden />
-            <span className="model-role">{roleLabel[m.role] ?? m.role}</span>
+            <span className="model-role">{modelRowLabel(m, models)}</span>
             <span className={`model-state ${tone}`}>{state}</span>
           </li>
         );

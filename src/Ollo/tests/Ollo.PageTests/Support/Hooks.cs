@@ -38,7 +38,8 @@ public sealed partial class Hooks(PageWorld world, ScenarioContext scenario)
     [BeforeScenario]
     public async Task Start()
     {
-        world.Host = PageHost.Start();
+        // A scenario tagged @cloud runs with the opt-in cloud model on (a fake provider); every other one without.
+        world.Host = PageHost.Start(cloud: scenario.ScenarioInfo.CombinedTags.Contains("cloud", StringComparer.Ordinal));
         var origin = world.Host.Address.GetLeftPart(UriPartial.Authority);
         world.Context = await Browser.NewContextAsync(new() { BaseURL = origin, AcceptDownloads = true, ViewportSize = new() { Width = 1400, Height = 900 } }).ConfigureAwait(false);
         await world.Context.GrantPermissionsAsync(["clipboard-read", "clipboard-write", "microphone"], new() { Origin = origin }).ConfigureAwait(false);

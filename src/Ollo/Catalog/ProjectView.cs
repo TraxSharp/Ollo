@@ -10,4 +10,7 @@ public sealed record ProjectView
     public string? MeetingType { get; init; }
 
     public required bool Archived { get; init; }
+
+    /// <summary>Its meetings never go to the cloud model (Keep local).</summary>
+    public bool KeepLocal { get; init; }
 }

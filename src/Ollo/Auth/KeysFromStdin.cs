@@ -2,12 +2,17 @@ namespace Ollo.Auth;
 
 /// <summary>
 /// The keys the Mac app hands its child host over stdin (Ollo:KeysFromStdin): one <c>Sync=&lt;key&gt;</c> or
-/// <c>User=&lt;key&gt;</c> per line, ended by a blank line or the end of input. Other names are ignored, so nothing but
-/// the two keys can be set this way.
+/// <c>User=&lt;key&gt;</c> per line, and <c>Cloud=&lt;key&gt;</c> for the opt-in cloud model's API key, ended by a blank
+/// line or the end of input. Other names are ignored, so nothing but those keys can be set this way.
 /// </summary>
 public static class KeysFromStdin
 {
-    private static readonly string[] Names = ["Sync", "User"];
+    private static readonly Dictionary<string, string> Names = new(StringComparer.Ordinal)
+    {
+        ["Sync"] = "Ollo:Keys:Sync",
+        ["User"] = "Ollo:Keys:User",
+        ["Cloud"] = "Ollo:Cloud:ApiKey",
+    };
 
     /// <summary>Reads the host's own stdin. Opened as a file (macOS and Linux), since only input is read here.</summary>
     public static IReadOnlyDictionary<string, string?> ReadStdin()
@@ -26,8 +31,8 @@ public static class KeysFromStdin
                 continue;
             var name = line[..eq];
             var value = line[(eq + 1)..].Trim();
-            if (Names.Contains(name, StringComparer.Ordinal) && value.Length > 0)
-                keys[$"Ollo:Keys:{name}"] = value;
+            if (Names.TryGetValue(name, out var setting) && value.Length > 0)
+                keys[setting] = value;
         }
         return keys;
     }

@@ -62,6 +62,10 @@ public sealed class Library(PageHost host)
         return output.GetProperty("key").GetString() ?? throw new InvalidOperationException($"No project {name}: {output}");
     }
 
+    /// <summary>Marks the project Keep local (its ⋯ menu), or not: its meetings then never go to the cloud model.</summary>
+    public Task KeepLocal(string project, bool keepLocal) =>
+        Do("setKeepLocal", $"{{ key: {Q(project)}, keepLocal: {(keepLocal ? "true" : "false")} }}");
+
     public Task Type(string sha, string type) => Do("setMeetingType", $"{{ sha256: {Q(sha)}, type: {Q(type)} }}");
 
     public Task NameSpeaker(string sha, string label, string name) =>

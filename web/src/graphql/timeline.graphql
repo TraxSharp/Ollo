@@ -36,6 +36,8 @@ query Timeline {
           connected
           status
           checkedAt
+          cloud
+          provider
         }
         vault {
           state
@@ -58,6 +60,7 @@ query Timeline {
           name
           archived
           meetingType
+          keepLocal
         }
       }
     }

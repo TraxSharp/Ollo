@@ -32,8 +32,11 @@
 ## Private by design
 
 - **Speech is recognized on your machine**, with open models.
-- **Summaries come from a model server you run**, such as LM Studio or Ollama, on this Mac or your own network. Ollo
-  refuses any other address. That server reads whole transcripts ([what it sees](docs/data.md#what-the-model-server-sees)).
+- **Summaries come from a model server you run**, such as LM Studio or Ollama, on this Mac or your own network. That
+  server reads whole transcripts ([what it sees](docs/data.md#what-the-model-server-sees)).
+- **A cloud model is your choice, never the default.** You can turn on Anthropic, OpenAI or another provider instead;
+  transcripts then go to it, the sidebar says so while it's on, and a project set to *Keep local* never leaves your
+  machines ([the cloud model](SECURITY.md#the-opt-in-cloud-model)).
 - **No Ollo service, no account, no telemetry.** Your data is a database and Markdown files on your disk.
 - **What you connect gets what you send it:** a notes repo gets every transcript, and an AI app with a cloud model
   sends what it fetches to that provider.

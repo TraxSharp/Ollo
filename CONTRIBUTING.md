@@ -8,7 +8,9 @@ Thanks for looking. Ollo is early (0.x) and built by one person, so the way in i
   or a server), the version, and what the logs say.
 - **Ideas and bigger changes:** open an issue first, before writing code, so we can agree the change fits. Ollo's
   scope is recording, transcribing and summarizing conversations on your own machine, with nothing leaving it that
-  you didn't send. Features that need an account, a cloud service or analytics won't be taken.
+  you didn't send. Features that need an account, a cloud service or analytics won't be taken. The one cloud service
+  Ollo can use is a model provider you opt into (SECURITY.md, "The opt-in cloud model"): everything must keep working
+  without it, it stays off by default, and nothing else may reach the internet because it is on.
 - **Security problems:** never in an issue. See [SECURITY.md](SECURITY.md).
 
 **Never paste a transcript, a recording, a note or a key** into an issue or a pull request, not even a short one.

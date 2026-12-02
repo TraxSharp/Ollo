@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ollo.Audio;
+using Ollo.Cloud;
 using Microsoft.Extensions.Options;
 
 namespace Ollo.Summaries;
@@ -15,8 +16,18 @@ namespace Ollo.Summaries;
 /// <remarks>
 /// LM Studio returns a grammar-constrained answer from this Qwen model in <c>reasoning_content</c>, with <c>content</c>
 /// empty (seen 2026-11-29, with and without <c>/no_think</c>), so the answer is whichever of the two is filled.
+/// <para>With the opt-in cloud model on, a request whose scope routes to the cloud (<see cref="ModelPlace"/>: a meeting outside
+/// a Keep-local project) goes to <see cref="CloudModel"/> instead; any other goes to the local model server, as before.</para>
 /// </remarks>
-public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options, ModelLoading loading, TimeProvider clock, ILogger<ModelClient> log)
+public sealed class ModelClient(
+    HttpClient http,
+    IOptions<OlloOptions> options,
+    ModelLoading loading,
+    TimeProvider clock,
+    ILogger<ModelClient> log,
+    CloudModel? cloud = null,
+    ModelPlace? place = null
+)
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web)
     {
@@ -24,7 +35,39 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options, 
         RespectRequiredConstructorParameters = false,
     };
 
-    public string Model => options.Value.Model;
+    /// <summary>The chat model this scope's requests go to: the cloud's when it routes there, else the local server's.</summary>
+    public string Model => Routed?.ModelFor(CloudRole.Chat) ?? options.Value.Model;
+
+    /// <summary>The local model server's chat model, whatever the route (the health train's link is about it).</summary>
+    public string LocalModel => options.Value.Model;
+
+    /// <summary>This scope's requests go to the cloud model.</summary>
+    public bool UsesCloud => Routed is not null;
+
+    /// <summary>The cloud model when this scope routes to it, else null.</summary>
+    private CloudModel? Routed => place?.UsesCloud == true ? cloud : null;
+
+    /// <summary><c>cloud</c> or <c>local</c>: where this scope's requests go, as a summary records it.</summary>
+    public string Where => UsesCloud ? "cloud" : "local";
+
+    /// <summary>The cloud provider's name (Claude, OpenAI, a host) when this scope uses it, else null.</summary>
+    public string? Provider => Routed?.Setup.Name;
+
+    /// <summary>
+    /// The embedding model the search index is made with: the local one when it is set (for every meeting, so all
+    /// indexes compare), else the cloud provider's, else none.
+    /// </summary>
+    public string? EmbeddingModel =>
+        !string.IsNullOrWhiteSpace(options.Value.EmbeddingModel) ? options.Value.EmbeddingModel : cloud?.Setup.EmbeddingModel;
+
+    /// <summary>The cloud provider's embedding model, when it is the one indexes are made with (no local one is set).</summary>
+    public string? CloudEmbeddingModel => string.IsNullOrWhiteSpace(options.Value.EmbeddingModel) ? cloud?.Setup.EmbeddingModel : null;
+
+    /// <summary>
+    /// Whether this scope may make vectors: with a local embedding model always; with only the cloud's, only for a
+    /// scope that routes to the cloud (a Keep-local meeting is then found by its words).
+    /// </summary>
+    public bool CanEmbed => !string.IsNullOrWhiteSpace(options.Value.EmbeddingModel) || Routed?.Setup.EmbeddingModel is not null;
 
     /// <summary>
     /// The handler every model call goes through: to an address on this Mac or your own network only
@@ -111,6 +154,13 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options, 
     /// </remarks>
     public async Task<T> Ask<T>(string system, string user, JsonObject schema, int maxTokens, CancellationToken ct)
     {
+        if (Routed is { } routed)
+            return await routed.Ask<T>(CloudRole.Chat, system, user, schema, maxTokens, ct).ConfigureAwait(false);
+        return await AskLocal<T>(system, user, schema, maxTokens, ct).ConfigureAwait(false);
+    }
+
+    private async Task<T> AskLocal<T>(string system, string user, JsonObject schema, int maxTokens, CancellationToken ct)
+    {
         loading.Began();
         loading.LastUsed = clock.GetUtcNow();
         try
@@ -165,7 +215,9 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options, 
     /// </summary>
     public async Task<float[][]?> Embed(IReadOnlyList<string> texts, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(options.Value.EmbeddingModel) || texts.Count == 0)
+        if (string.IsNullOrWhiteSpace(options.Value.EmbeddingModel))
+            return Routed is { } routed ? await routed.Embed(texts, ct).ConfigureAwait(false) : null;
+        if (texts.Count == 0)
             return string.IsNullOrWhiteSpace(options.Value.EmbeddingModel) ? null : [];
         var body = new JsonObject
         {

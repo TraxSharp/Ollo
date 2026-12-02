@@ -14,4 +14,7 @@ public enum ProjectTrigger
 
     /// <summary>Sets the meeting type its meetings get by default.</summary>
     SetType,
+
+    /// <summary>Keeps its meetings off the cloud model, or lets them go to it (Keep local).</summary>
+    SetKeepLocal,
 }

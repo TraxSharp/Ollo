@@ -7,6 +7,12 @@ public sealed record MeetingSummary
 
     public required string Model { get; init; }
 
+    /// <summary><c>cloud</c> when the opt-in cloud model wrote it, <c>local</c> when the model server here did; null before either was recorded (local).</summary>
+    public string? Where { get; init; }
+
+    /// <summary>The cloud provider that wrote it (Claude, OpenAI, a host), when <see cref="Where"/> is cloud.</summary>
+    public string? Provider { get; init; }
+
     /// <summary>How many parts the transcript was summarized in (1 unless it was too long for one call).</summary>
     public required int Parts { get; init; }
 

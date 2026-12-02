@@ -4,12 +4,15 @@ import { sendDocument } from "../client.g";
 import type { AskInput } from "../types.g";
 
 /** The persisted id of the client document 'Ask' (web/src/graphql/ask.graphql), which the host registers from trax.documents.json. */
-export const askDocumentId = "trax_client_Ask_cf61cc115b4737e6c8d8c5255befae3b76fa82536bad3f963060e3513accf8310aeea8d703078135";
+export const askDocumentId = "trax_client_Ask_6c62ca57b90b32e5885024a17c3618f8e2285951a31f3e0237935926b6e22d8f1c43dde7f06186c5";
 
 /** What 'Ask' answers: the fields it selects. */
 export type AskResult = {
   answer: string | null;
   problem: string | null;
+  leftOut: number;
+  where: string | null;
+  provider: string | null;
   sources: Array<{
     sha256: string;
     title: string;

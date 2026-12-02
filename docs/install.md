@@ -60,6 +60,32 @@ Both go to the same model server as the chat model. llama-server can serve all t
 the server setup provides. Check the license of the model you pick: Bespoke-Nimble-9B-v3 is CC BY-NC 4.0
 (non-commercial), while Bespoke-Nimble-9B and -v2 are Apache 2.0.
 
+### Optional: a cloud model
+
+Off by default. Instead of (or beside) the model server on your Mac, a cloud model can write the summaries, check them,
+answer Ask and run the live agenda, for meetings outside projects you mark *Keep local*:
+
+```bash
+bash ops/docker/local.sh --cloud        # asks for the provider, shows what is sent, asks you to type yes, then the key
+bash ops/docker/local.sh --cloud-off    # back to local only: forgets the cloud settings and the key
+```
+
+`--cloud` needs a terminal, since you agree to the warning there ([what it says](using.md#a-cloud-model-optional)). It
+takes the API key from `OLLO_CLOUD_KEY_COMMAND` if you set it (a command that prints the key, such as
+`op read op://Private/Anthropic/credential`), or asks for it at a hidden prompt, and writes it into the `ollo_keys`
+volume as a file only the app's user can read; never into `.env`. It writes the rest to `.env` (the table below),
+restarts the allowlist proxy with the provider's one host allowed (HTTPS only), and restarts the app. With
+`OLLO_CLOUD_PROVIDER=custom`, set `OLLO_CLOUD_URL` and `OLLO_CLOUD_MODEL` first, or answer its questions.
+
+| Provider | Address | Summaries, Ask | Checks, live agenda | Search by meaning |
+|---|---|---|---|---|
+| `anthropic` | `https://api.anthropic.com/v1` | `claude-opus-5-5` | `claude-haiku-5-5` | none (your local one, or words) |
+| `openai` | `https://api.openai.com/v1` | `gpt-6.2-sol` | `gpt-6-luna` | `text-embedding-3-small` |
+| `custom` | yours, `https://` only | yours | the same, unless set | none, unless set |
+
+A meeting in a *Keep local* project still needs the model server on your Mac. [SECURITY.md](../SECURITY.md#the-opt-in-cloud-model)
+says exactly what changes, and [design.md](design.md#what-a-cloud-model-costs) what it costs.
+
 ## 3. BlackHole, to record the other side of the call
 
 Without it only your microphone is recorded. `local.sh` checks for it at the end, and when it's missing prints the
@@ -80,6 +106,13 @@ the app is running with.
 | `OLLO_TIMEZONE` | `UTC` | Your time zone, for the notes' dates and file names. |
 | `OLLO_HOME` | `~/Ollo` | The inbox and the notes folder. |
 | `OLLO_KEEP_AUDIO` | `false` | Keep recordings after transcription, so the page can play them. |
+| `OLLO_CLOUD_PROVIDER` | none (off) | `anthropic`, `openai` or `custom`: written by `--cloud`, removed by `--cloud-off`. |
+| `OLLO_CLOUD_CONSENT` | none | The day you agreed to the warning. Without it the app refuses to start with a provider set. |
+| `OLLO_CLOUD_HOST` | none | The one host the proxy lets the app reach. Written by `--cloud` from the provider or the URL. |
+| `OLLO_CLOUD_URL` | the provider's | A custom provider's `https://` address, such as `https://llm.example.com/v1`. |
+| `OLLO_CLOUD_MODEL` | the provider's | For summaries and Ask. |
+| `OLLO_CLOUD_DECISION_MODEL` | the provider's | For the checks and the live agenda, asked every 20 s while recording: keep it a cheap one. |
+| `OLLO_CLOUD_EMBEDDING_MODEL` | the provider's | Used only when `OLLO_EMBEDDING_MODEL` is unset. |
 
 ## Day to day
 
@@ -90,6 +123,7 @@ the app is running with.
 | Update | `git pull && bash ops/docker/local.sh` |
 | Logs | Docker Desktop, or `docker logs ollo-app` and `docker logs ollo-sync` |
 | New keys | `bash ops/docker/local.sh --rotate-keys` |
+| A cloud model | `bash ops/docker/local.sh --cloud`, and `--cloud-off` to turn it off |
 
 ## Troubleshooting
 

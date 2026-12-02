@@ -14,7 +14,8 @@ doesn't make the updates independent of one person's GitHub account: the private
 GitHub account could run a release and sign an update. What stands in the way is that each release waits for the
 maintainer's approval in that environment, and the account's own protection; if that isn't enough for you, turn the
 check off and update by hand. The update check is one of the app's few calls out, with the first start's downloads,
-your model server (on this Mac or your own network: Ollo refuses any other address), and your notes repo if you
+your model server (on this Mac or your own network: Ollo refuses any other address, apart from a cloud model you
+opt into, [below](#a-cloud-model-opt-in)), and your notes repo if you
 connect one.
 
 In the two setups below, no project code runs on your Mac itself; it all runs in containers. The Mac app's "This Mac"
@@ -190,6 +191,74 @@ is kept simple, and the answer is read loosely: a heading in another case, a sin
 left out is fine; an empty section is dropped. The sections aren't checked against the transcript like decisions and
 action items: each check is a call to the decision model, and a list of points is a summary, not a claim. They are
 kept apart, as the model's summary. Changing a type doesn't touch a summary already made; summarizing again does.
+
+### A cloud model (opt-in)
+
+Off by default (`Ollo:Cloud:*`, `src/Ollo/Cloud`). When it is on, every request above for a meeting outside a
+Keep-local project goes to the provider instead of the model server: the summary, its checks, follow-ups, Ask, the
+live agenda and the "so far". Where a request goes is decided once per train run (`ModelPlace`, from the meeting's
+project) and carried into the trains it starts (`RouteScope`, an async-local); a scope that is local can't be widened
+to the cloud, so a Keep-local meeting's child trains stay local too. `ModelClient`, the deciders and the indexer ask
+`ModelPlace` before each call, so no caller can reach the cloud by forgetting to check.
+
+**Where the setting lives.** One source of truth: the server's configuration, `Ollo:Cloud:Provider`, `Url`, `Model`,
+`DecisionModel`, `EmbeddingModel`, `Consent` and the secret `ApiKey`. The Mac app keeps your choices in its defaults and
+hands them to the server it runs as `--Ollo:Cloud:*` arguments, with the key on stdin; Docker maps `.env`'s
+`OLLO_CLOUD_*` to the same names and mounts the key as a file. The server checks the whole set at startup
+(`CloudSetup`): an unknown provider, no consent, no key, a URL that isn't plain `https://` with a host, or a custom
+provider without a model each stop it with a message, rather than running half on.
+
+**The presets.**
+
+| | Anthropic | OpenAI |
+|---|---|---|
+| Address | `https://api.anthropic.com/v1` | `https://api.openai.com/v1` |
+| API | Messages (`/v1/messages`) | Chat Completions (`/v1/chat/completions`), Embeddings |
+| Summaries, Ask, "so far" | `claude-opus-5-5` (effort medium) | `gpt-6.2-sol` (reasoning effort medium) |
+| Checks, live agenda | `claude-haiku-5-5` (effort low) | `gpt-6-luna` (reasoning effort low) |
+| Search by meaning | none | `text-embedding-3-small` |
+
+A custom provider uses Chat Completions at its address, with your models, `max_tokens` and temperature 0.2.
+
+**Why Anthropic's own API, not its OpenAI-compatible endpoint.** Anthropic also answers Chat Completions requests, which
+would have meant one client for every provider. But Ollo's answers are JSON in a fixed schema, and that endpoint
+doesn't enforce `response_format`'s schema; the Messages API does (`output_config.format` with a JSON schema, decoded
+to fit it), so a summary can't come back malformed. The Messages API also takes `effort` (a cheap, quick answer for
+the checks, a careful one for summaries) and `fallbacks` (if the model is overloaded, Anthropic retries on its
+default model rather than failing), and reports `stop_reason` `refusal` and `max_tokens` plainly. The schemas are made
+strict for both providers (`CloudSchema.Strict`: every object closed, every property required, the length and range
+bounds structured outputs don't take removed); Ollo's own reading still checks what comes back.
+
+**Requests in parallel.** The local model server is one GPU, so Ollo sends it one thing at a time. A cloud model isn't:
+up to `Ollo:Cloud:MaxConcurrent` requests (4) go at once, so the live agenda doesn't wait for a summary and a cloud
+summary doesn't claim the local model. Summaries still run one at a time. A 408, 409, 429 or 5xx (529 is Anthropic's
+"overloaded") is tried again, four tries in all, after the `Retry-After` the provider gives (seconds or a date), else after
+2, 4 and 8 seconds; a wait over two minutes isn't, and the request fails with the provider's reason. Each request has
+a time limit (`Ollo:Cloud:TimeoutMinutes`, 10). The health check asks the provider's `/models` every 5 minutes while it
+answers (every 30 seconds while it doesn't), and the sidebar shows the result.
+
+#### What a cloud model costs
+
+Rough figures, per hour of meeting, at the list prices of December 2026 ($ per million tokens, input / output: Claude
+Opus 5.5 4 / 20, Haiku 5.5 0.10 / 0.50, GPT-6.2 Sol 2 / 10, GPT-6 Luna 0.10 / 0.50, text-embedding-3-small 0.02).
+An hour of talk is about 9,000 words, some 12,000 tokens. Reasoning counts as output, so the output figures allow for
+it.
+
+| Per meeting-hour | Tokens in / out | Anthropic (defaults) | OpenAI (defaults) |
+|---|---|---|---|
+| The summary: transcript, notes, memory and instructions | ~15K / ~3K | $0.12 (Opus) | $0.06 (Sol) |
+| Its checks: ~25 points, each with the lines it cites | ~30K / ~10K | $0.01 (Haiku) | $0.01 (Luna) |
+| Recording, the live agenda: 180 checks, every 20 s | ~360K / ~90K | $0.08 (Haiku) | $0.08 (Luna) |
+| Recording, "so far" every 5 minutes, over the session so far | ~85K / ~6K | $0.46 (Opus) | $0.23 (Sol) |
+| Search by meaning | ~15K | none | under $0.001 |
+| **A recorded meeting, all of the above** | | **about $0.67** | **about $0.38** |
+| **A meeting dropped in (no live agenda)** | | **about $0.13** | **about $0.07** |
+| An Ask question: up to 8 meetings' passages | ~8K / ~1K | $0.05 | $0.03 |
+
+The live agenda is why the checks have their own, cheaper model: on the summary model, its 180 checks an hour would
+cost about $3.20 with Opus. The "so far" is the largest part with the defaults; turn it off (`Ollo:LiveGistEvery=0`)
+or set the summary model to a cheaper one to save most of it. Prompt caching would cut the repeated live context
+further; Ollo doesn't ask for it yet.
 
 ## Decisions
 

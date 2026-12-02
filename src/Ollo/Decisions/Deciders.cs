@@ -42,20 +42,28 @@ public static class Deciders
             });
         services.AddSingleton(sp => Nimble(sp.GetRequiredService<IOptions<OlloOptions>>().Value, sp));
         services.AddScoped<ChatModelDecider>();
+        services.AddScoped<CloudDecider>();
         // Wrapped, so a live tick's checks, run together, go to the model together (DecisionBatch).
         services.AddScoped<IDecider>(sp => new BatchingDecider(Model(sp)));
         return services;
     }
 
-    /// <summary>The model the questions go to: the decision model when there is one, else the chat model.</summary>
+    /// <summary>
+    /// The model the questions go to: the decision model when there is one, else the chat model; and for a scope that
+    /// routes to the opt-in cloud model (Cloud/ModelPlace.cs), the cloud's decision model instead.
+    /// </summary>
     public static IDecider Model(IServiceProvider services) =>
+        new RoutedDecider(LocalModel(services), services.GetRequiredService<Cloud.ModelPlace>(), services.GetRequiredService<CloudDecider>);
+
+    private static IDecider LocalModel(IServiceProvider services) =>
         services.GetRequiredService<NimbleSlot>().Decider is { } nimble ? nimble : services.GetRequiredService<ChatModelDecider>();
 
     /// <summary>
     /// Whether questions about different states may share a request: yes for the chat model, which reads them as one
     /// prompt; no for a decision model, which is trained on one state at a time.
     /// </summary>
-    public static bool MergesStates(IServiceProvider services) => services.GetRequiredService<NimbleSlot>().Decider is null;
+    public static bool MergesStates(IServiceProvider services) =>
+        services.GetRequiredService<NimbleSlot>().Decider is null || services.GetRequiredService<Cloud.ModelPlace>().UsesCloud;
 
     private static NimbleSlot Nimble(OlloOptions o, IServiceProvider services)
     {

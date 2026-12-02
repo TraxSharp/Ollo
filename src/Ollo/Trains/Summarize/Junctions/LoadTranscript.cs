@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Ollo.Audio;
 using Ollo.Catalog;
+using Ollo.Cloud;
 using Ollo.Summaries;
 using Ollo.Trains.Transcribe;
 using Microsoft.Extensions.Options;
@@ -11,7 +12,7 @@ using Trax.Effect.Services.EffectJunction;
 namespace Ollo.Trains.Summarize.Junctions;
 
 /// <summary>Reads the transcript and the meeting's entry (your title and notes help the model), and cuts it into parts.</summary>
-public class LoadTranscript(MeetingPaths paths, MeetingCatalog catalog, IOptions<OlloOptions> options)
+public class LoadTranscript(MeetingPaths paths, MeetingCatalog catalog, ModelPlace place, IOptions<OlloOptions> options)
     : EffectJunction<SummarizeInput, TranscriptForModel>
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true };
@@ -25,6 +26,8 @@ public class LoadTranscript(MeetingPaths paths, MeetingCatalog catalog, IOptions
             lines = await JsonSerializer.DeserializeAsync<List<TranscriptLine>>(stream, Json, CancellationToken).ConfigureAwait(false) ?? [];
 
         var entry = await catalog.EntryOfMeeting(input.Sha256, CancellationToken).ConfigureAwait(false);
+        // From here on, this run's requests go to the cloud model only if the meeting's project doesn't keep it local.
+        var route = await place.For(catalog, entry?.ProjectKey, CancellationToken).ConfigureAwait(false);
         var about = new StringBuilder();
         about.Append("Meeting: ").Append(entry?.Title ?? Path.GetFileNameWithoutExtension(input.FileName));
         if (DateTimeOffset.TryParse(entry?.RecordedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at))
@@ -57,7 +60,8 @@ public class LoadTranscript(MeetingPaths paths, MeetingCatalog catalog, IOptions
         var corrector = await catalog.Corrector(CancellationToken).ConfigureAwait(false);
         lines = [.. corrector.Fix(lines)];
         var terms = corrector.Rules.Select(r => r.To).Where(t => t.Length > 0).Distinct(StringComparer.Ordinal).Take(60).ToList();
-        var projects = timeline.Projects.Select(p => p.Name);
+        // A Keep-local project's name isn't sent to the cloud model with another meeting.
+        var projects = timeline.Projects.Where(p => route == ModelRoute.Local || !p.KeepLocal).Select(p => p.Name);
         terms = [.. terms.Concat(projects).Distinct(StringComparer.OrdinalIgnoreCase).Take(80)];
         if (terms.Count > 0)
             about.Append("\nNames and terms spelled this way: ").AppendJoin(", ", terms);

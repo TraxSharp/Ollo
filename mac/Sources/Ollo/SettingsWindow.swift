@@ -296,7 +296,7 @@ private final class GeneralPane: NSViewController {
         let local = Config.mode != .remote
         modePopup.selectItem(at: local ? 0 : 1)
         modeNote.stringValue = local
-            ? "Recordings are transcribed on this Mac and summarized by your AI app, on this Mac or your own network. They go nowhere else, apart from your notes if you connect them to a git repo."
+            ? "Recordings are transcribed on this Mac and summarized by your AI app, on this Mac or your own network. They go nowhere else, apart from your notes if you connect them to a git repo, and a cloud model if you turn one on (Settings → AI Models)."
             : "Ollo shows the meetings on \(Config.serverURL?.host ?? "your server"). Choose “A server…” again to change which one."
         port.stringValue = "\(Config.localPort)"
         port.isEnabled = local
@@ -461,8 +461,11 @@ private final class GeneralPane: NSViewController {
 /// Finds the AI app (LM Studio or Ollama), says in plain words what's missing, and offers the button that fixes it.
 @MainActor
 private final class ModelsPane: NSViewController {
-    var onApply: (() -> Void)?
+    var onApply: (() -> Void)? {
+        didSet { cloud.onApply = onApply }
+    }
     var onDownloadSpeech: (() -> Void)?
+    private let cloud = CloudSection()
 
     private let statusIcon = NSImageView()
     private let statusTitle = NSTextField(labelWithString: "")
@@ -524,7 +527,7 @@ private final class ModelsPane: NSViewController {
         advanced.alignment = .leading
 
         view = UI.page([
-            UI.note("Ollo transcribes meetings itself. To summarize them and answer questions about them, it uses a free AI app on this Mac, or on a computer of your own network. Ollo refuses any other address, so your meetings go nowhere else."),
+            UI.note("Ollo transcribes meetings itself. To summarize them and answer questions about them, it uses a free AI app on this Mac, or on a computer of your own network. Ollo refuses any other address, unless you turn on a cloud model below: then that provider's one address too, for meetings outside Keep-local projects."),
             statusBox,
             UI.separator(),
             UI.labeled("AI app", UI.row([appPopup, UI.button("Check Again", self, #selector(check)), spinner])),
@@ -536,6 +539,8 @@ private final class ModelsPane: NSViewController {
             UI.note("Optional: an embedding model lets search and Ask find meetings by what they mean, not only the words used. LM Studio comes with one (nomic embed text).", width: UI.width - 140),
             advanced,
             UI.row([apply]),
+            UI.separator(),
+            cloud.view,
             UI.separator(),
             UI.heading("Speech tools"),
             UI.row([speechNote, speechButton]),
@@ -562,6 +567,7 @@ private final class ModelsPane: NSViewController {
         let local = Config.mode != .remote
         view.subviews.forEach { setEnabled($0, local) }
         showSpeech(local: local)
+        cloud.refresh(remote: !local)
         guard local else {
             show(icon: "info.circle", tint: .secondaryLabelColor, title: "Set on your server",
                  text: "Ollo runs on \(Config.serverURL?.host ?? "a server"), so its AI models are set there (server.env).")
@@ -802,6 +808,177 @@ private final class ModelsPane: NSViewController {
         Config.decisionModel = decision.stringValue.trimmingCharacters(in: .whitespaces)
         onApply?()
         check()
+    }
+}
+
+/// Settings → AI Models: the opt-in cloud model. Off by default; turning it on shows what is sent, once, and the day
+/// you agree is kept (CloudSettings.consent), so it never asks again. The server starts again with it, or without it.
+@MainActor
+private final class CloudSection: NSObject {
+    var onApply: (() -> Void)?
+
+    private let statusIcon = NSImageView()
+    private let status = UI.wrapping("", width: UI.width - 40)
+    private let providerPopup = NSPopUpButton()
+    private let url = NSTextField()
+    private let urlRow = NSStackView()
+    private let model = NSTextField()
+    private let decisionModel = NSTextField()
+    private let embeddingModel = NSTextField()
+    private let key = NSSecureTextField()
+    private let keyCommand = NSTextField()
+    private let keyNote = UI.note("", width: UI.width - 140)
+    private let searchNote = UI.note("", width: UI.width - 140)
+    private let turnOn = NSButton()
+    private let turnOff = NSButton()
+    private(set) lazy var view: NSStackView = build()
+
+    private var chosen: CloudProvider? {
+        let i = providerPopup.indexOfSelectedItem
+        return i >= 1 && i <= CloudProvider.allCases.count ? CloudProvider.allCases[i - 1] : nil
+    }
+
+    private func build() -> NSStackView {
+        statusIcon.symbolConfiguration = .init(pointSize: 18, weight: .regular)
+        providerPopup.addItems(withTitles: ["Off: only the AI app on this Mac"] + CloudProvider.allCases.map(\.name))
+        providerPopup.target = self
+        providerPopup.action = #selector(providerChanged)
+        url.placeholderString = "https://llm.example.com/v1"
+        for field in [url, model, decisionModel, embeddingModel, key, keyCommand] {
+            field.widthAnchor.constraint(equalToConstant: 300).isActive = true
+        }
+        key.placeholderString = "API key"
+        keyCommand.placeholderString = "op read op://Private/Anthropic/credential"
+        turnOn.title = "Turn On…"
+        turnOff.title = "Turn Off"
+        for (b, action) in [(turnOn, #selector(askToTurnOn)), (turnOff, #selector(turnOffCloud))] {
+            b.bezelStyle = .rounded
+            b.target = self
+            b.action = action
+        }
+        urlRow.addArrangedSubview(UI.labeled("Address", url))
+        let statusRow = NSStackView(views: [statusIcon, status])
+        statusRow.orientation = .horizontal
+        statusRow.alignment = .top
+        return UI.stack([
+            UI.heading("Cloud model (optional, off by default)"),
+            UI.note("Instead of the AI app on this Mac, a provider's model can write the summaries, check them and answer Ask, for meetings outside projects you mark “Keep local” (the project's ⋯ menu). Speech recognition always stays on this Mac."),
+            statusRow,
+            UI.labeled("Provider", providerPopup),
+            urlRow,
+            UI.labeled("Summaries & Ask", model),
+            UI.labeled("Checks & live", decisionModel),
+            UI.labeled("Search by meaning", embeddingModel),
+            UI.labeled("", searchNote),
+            UI.labeled("API key", key),
+            UI.labeled("Key command", keyCommand),
+            UI.labeled("", keyNote),
+            UI.row([turnOn, turnOff]),
+        ])
+    }
+
+    func refresh(remote: Bool) {
+        _ = view
+        if remote {
+            show("info.circle", .secondaryLabelColor, "Ollo runs on \(Config.serverURL?.host ?? "a server"). Its server deployment doesn't support a cloud model yet (docs/server.md): your meetings stay on your server and its model server.")
+            return
+        }
+        let provider = CloudSettings.provider
+        providerPopup.selectItem(at: provider.flatMap { CloudProvider.allCases.firstIndex(of: $0) }.map { $0 + 1 } ?? 0)
+        url.stringValue = CloudSettings.url ?? ""
+        model.stringValue = CloudSettings.model ?? ""
+        decisionModel.stringValue = CloudSettings.decisionModel ?? ""
+        embeddingModel.stringValue = CloudSettings.embeddingModel ?? ""
+        keyCommand.stringValue = CloudSettings.keyCommand ?? ""
+        key.stringValue = ""
+        providerChanged()
+        if CloudSettings.isOn, let provider, let host = CloudSettings.host(provider, url: CloudSettings.url) {
+            show("cloud.fill", .systemOrange, "On: \(provider.short) at \(host) writes the summaries of meetings outside Keep-local projects (agreed on \(CloudSettings.consent ?? "?")). The page's sidebar says so on every view.")
+        } else {
+            show("lock.fill", .systemGreen, "Off: your meetings stay on this Mac and your AI app.")
+        }
+    }
+
+    @objc private func providerChanged() {
+        let provider = chosen
+        urlRow.isHidden = provider != .custom
+        model.placeholderString = provider?.model ?? (provider == .custom ? "the model's name, as the API lists it" : "")
+        decisionModel.placeholderString = provider?.decisionModel ?? (provider == .custom ? "the same model, or a smaller one" : "")
+        embeddingModel.placeholderString = provider?.embeddingModel ?? (provider == .anthropic ? "none: Anthropic has no embedding model" : "")
+        embeddingModel.isEnabled = provider != .anthropic && provider != nil
+        searchNote.stringValue = provider.map { CloudSettings.searchNote($0, localEmbedding: Config.embeddingModel) } ?? ""
+        let source = Keys.source
+        key.isHidden = source == .command
+        keyCommand.superview?.isHidden = source != .command
+        key.superview?.isHidden = source == .command
+        keyNote.stringValue = switch source {
+        case .keychain: "Kept in this Mac's Keychain, with Ollo's other keys. \(KeySource.keychainNote)"
+        case .command: "Ollo runs this command for the key each time it starts, as it does for its other keys (Settings → General)."
+        case .nothing: "Kept until Ollo quits, as your keys are set to be (Settings → General): you type it again after each start."
+        }
+        turnOn.isEnabled = provider != nil
+        turnOff.isEnabled = CloudSettings.isOn
+    }
+
+    private func show(_ icon: String, _ tint: NSColor, _ text: String) {
+        statusIcon.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
+        statusIcon.contentTintColor = tint
+        status.stringValue = text
+    }
+
+    private func trimmed(_ field: NSTextField) -> String? {
+        let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
+    /// The warning, once; then the settings, the key and the day, and the server starts again with the cloud model.
+    @objc private func askToTurnOn() {
+        guard let provider = chosen else { return }
+        let address = provider == .custom ? trimmed(url) : nil
+        guard let host = CloudSettings.host(provider, url: address) else {
+            return UI.tell("That address can't be used", "A cloud model's address must be https://, with a host name, such as https://llm.example.com/v1.")
+        }
+        if provider == .custom, trimmed(model) == nil {
+            return UI.tell("Which model?", "Type the model's name as the API lists it.")
+        }
+        let typedKey = trimmed(key)
+        let command = trimmed(keyCommand)
+        switch Keys.source {
+        case .command where command == nil:
+            return UI.tell("No key command", "Type the command that prints the API key, such as your password manager's.")
+        case .keychain where typedKey == nil && (try? Keychain.readCloud()) == nil, .nothing where typedKey == nil:
+            return UI.tell("No API key", "Paste the provider's API key first.")
+        default:
+            break
+        }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Send your meetings to \(provider.short)?"
+        alert.informativeText = CloudSettings.warning(host: host)
+        alert.addButton(withTitle: "I Agree, Turn It On")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            if let typedKey { try CloudKey.save(typedKey) }
+        } catch {
+            return UI.tell("The key wasn't kept", error.localizedDescription)
+        }
+        CloudSettings.keyCommand = command
+        CloudSettings.url = address
+        CloudSettings.model = trimmed(model)
+        CloudSettings.decisionModel = trimmed(decisionModel)
+        CloudSettings.embeddingModel = provider == .anthropic ? nil : trimmed(embeddingModel)
+        CloudSettings.provider = provider
+        CloudSettings.consent = CloudSettings.today()
+        refresh(remote: false)
+        onApply?()
+    }
+
+    @objc private func turnOffCloud() {
+        CloudSettings.turnOff()
+        CloudKey.forget()
+        refresh(remote: false)
+        onApply?()
     }
 }
 

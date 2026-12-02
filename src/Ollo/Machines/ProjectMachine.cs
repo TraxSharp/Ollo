@@ -9,7 +9,7 @@ namespace Ollo.Machines;
 /// <summary>
 /// A project meetings can be filed under.
 /// <code>
-/// Active ⇄ Archived    (Rename and SetType while Active)
+/// Active ⇄ Archived    (Rename and SetType while Active; SetKeepLocal in either)
 /// </code>
 /// An archived project keeps its meetings but takes no new ones (<c>editMeeting</c> refuses it).
 /// </summary>
@@ -38,11 +38,20 @@ public sealed class ProjectMachine : Machine<ProjectState, ProjectTrigger>
             .WithInput<SetTypeInput>()
             .Reduce(SetAll(Set((ProjectContext c) => c.MeetingType).FromInput((SetTypeInput i) => i.Type)))
             .To(ProjectState.Active)
+            .On(ProjectTrigger.SetKeepLocal)
+            .WithInput<KeepLocalInput>()
+            .Reduce(SetAll(Set((ProjectContext c) => c.KeepLocal).FromInput((KeepLocalInput i) => i.KeepLocal)))
+            .To(ProjectState.Active)
             .On(ProjectTrigger.Archive)
             .To(ProjectState.Archived);
 
+        // An archived project's meetings can still be summarized again, so whether they stay local can change too.
         m.In(ProjectState.Archived)
             .Context<ProjectContext>()
+            .On(ProjectTrigger.SetKeepLocal)
+            .WithInput<KeepLocalInput>()
+            .Reduce(SetAll(Set((ProjectContext c) => c.KeepLocal).FromInput((KeepLocalInput i) => i.KeepLocal)))
+            .To(ProjectState.Archived)
             .On(ProjectTrigger.Restore)
             .To(ProjectState.Active);
     }

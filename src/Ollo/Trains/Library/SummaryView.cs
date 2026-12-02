@@ -30,6 +30,12 @@ public sealed record SummaryView
 
     public string? Model { get; init; }
 
+    /// <summary><c>cloud</c> when the opt-in cloud model wrote the notes, else <c>local</c> (or null for notes not written by a model).</summary>
+    public string? Where { get; init; }
+
+    /// <summary>The cloud provider that wrote them (Claude, OpenAI, a host), when <see cref="Where"/> is cloud.</summary>
+    public string? Provider { get; init; }
+
     public DateTimeOffset? MadeAt { get; init; }
 
     /// <summary>Open action items from the project's earlier meetings that this one talked about.</summary>
