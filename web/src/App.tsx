@@ -30,7 +30,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
   const [offline, setOffline] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>({ project: "all", tag: null, archived: false });
   const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(takeMeetingLink);
   const [view, setView] = useState<View>(() => {
     try {
       const v = window.localStorage.getItem("ollo.view") as View | null;
@@ -496,6 +496,24 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
     </div>
   );
 }
+
+/**
+ * The meeting a link opens (?meeting=<sha256>, as a task sent to a task app carries): taken once, and dropped from the
+ * address so a reload doesn't open it again.
+ */
+function takeMeetingLink(): string | null {
+  const params = new URLSearchParams(window.location.search);
+  const sha = params.get("meeting");
+  if (sha !== null) {
+    params.delete("meeting");
+    const rest = params.toString();
+    window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
+    linked = /^[0-9a-fA-F]{64}$/.test(sha) ? sha : null;
+  }
+  // Kept, since React may build the first state twice.
+  return linked;
+}
+let linked: string | null = null;
 
 function heading(filter: Filter, projects: TimelineResult["projects"]): string {
   const base =

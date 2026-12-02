@@ -3,6 +3,8 @@ import { search as runSearch, setActionDone, type NotesResult, type SearchResult
 import { Markdown } from "./markdown";
 import { draggable } from "./drag";
 import { clock, hue, problemText, speakerName, title, when, type Meeting, type Project } from "./format";
+import { SendTasks, TaskAppPicker, taskOf } from "./Export";
+import { inApp } from "./key";
 
 export type View = "timeline" | "notes" | "actions" | "tags" | "decisions" | "ask" | "settings" | "corrections";
 
@@ -184,29 +186,43 @@ export function ActionsView({ meetings, notes, onSelect, onChanged }: Shared) {
   const [mine, setMine] = useRemembered("ollo.actions.mine");
   const groups = useMemo(() => {
     // Grouped by the name you gave the speaker, so one person's items across meetings land together.
-    const by = new Map<string, { m: Meeting; task: string; done: boolean; maybe: boolean }[]>();
+    const by = new Map<string, { m: Meeting; owner: string; task: string; done: boolean; maybe: boolean }[]>();
     for (const m of meetings)
       for (const a of notes.get(m.sha256)?.actionItems ?? []) {
         if (mine && a.owner !== "You") continue;
         const owner = a.owner === "You" ? "You" : speakerName(m, a.owner);
         const list = by.get(owner) ?? [];
-        list.push({ m, task: a.task, done: a.done, maybe: a.maybe });
+        list.push({ m, owner: a.owner, task: a.task, done: a.done, maybe: a.maybe });
         by.set(owner, list);
       }
     return [...by.entries()].sort(([a], [b]) => (a === "You" ? -1 : b === "You" ? 1 : a.localeCompare(b)));
   }, [meetings, notes, mine]);
   const open = groups.reduce((n, [, items]) => n + items.filter((i) => !i.done).length, 0);
+  const [said, setSaid] = useState<string | null>(null);
+  const say = (text: string) => {
+    setSaid(text);
+    window.setTimeout(() => setSaid((s) => (s === text ? null : s)), 6000);
+  };
+  const openTasks = () => groups.flatMap(([, items]) => items.filter((i) => !i.done).map((i) => taskOf(i.m, i.owner, i.task)));
   return (
     <>
       <div className="view-bar">
         <span className="muted">{open === 1 ? "1 open" : `${open} open`}</span>
+        {open > 0 && <SendTasks tasks={openTasks} label={(app) => `Send all open to ${app}`} onStatus={say} />}
         <label className="toggle">
           <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Only mine
         </label>
         <label className="toggle">
           <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show done
         </label>
+        {/* The Mac app's Settings is a window of its own, so the task app is chosen here. */}
+        {inApp() && <TaskAppPicker />}
       </div>
+      {said && (
+        <p className="muted small" role="status">
+          {said}
+        </p>
+      )}
       {problem && <p className="problem">{problem}</p>}
       {groups.length === 0 && <p className="empty">No action items yet. They come with each meeting's summary.</p>}
       <div className="action-groups">
@@ -229,6 +245,7 @@ export function ActionsView({ meetings, notes, onSelect, onChanged }: Shared) {
                       </span>
                     </label>
                     <MeetingLink m={i.m} onSelect={onSelect} />
+                    {!i.done && <SendTasks tasks={() => [taskOf(i.m, i.owner, i.task)]} onStatus={say} className="link small send-task" />}
                   </li>
                 ))}
               </ul>

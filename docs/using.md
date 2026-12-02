@@ -41,7 +41,9 @@ You can also drop audio or video files into `~/Ollo/inbox` (anything ffmpeg read
 - **Fix words:** select words in a transcript and **Fix a word**, or add rules in **Settings → Corrections**
   ("K 8 S" → "Kubernetes"). Summaries also suggest corrections there, to add or dismiss. Rules apply everywhere you
   read, past meetings included; the original transcript is kept.
-- **Copy summary** and **Copy action items** put Markdown on the clipboard.
+- **Copy summary** and **Copy action items** put the notes on the clipboard twice over: as rich text, so a paste into
+  Google Docs, Word, Notion, Apple Notes or Slack keeps the headings, lists and boxes, and as Markdown, for anything
+  that takes plain text.
 - **Ask** answers questions across your meetings ("What did we decide about pricing?") and links the meetings it used.
 - **Action items** shows everything open across meetings, by owner; **Only mine** narrows it to yours.
 - **Settings** has notifications for when a transcript or summary is ready, every setting the app runs with, and the
@@ -62,6 +64,28 @@ previous meeting, `1`–`5` the views, `Esc` close.
 </table>
 
 The screenshots show made-up meetings: the voices are macOS's text-to-speech, and the summaries come from a local model.
+
+## Sharing a meeting
+
+Nothing here sends anything by itself. Each button makes a file or a draft, and you decide where it goes.
+
+- **Export** (on the meeting) saves a file to Downloads:
+  - **Markdown** (`.md`): the summary, decisions, action items, open questions, your notes and the transcript.
+  - **Word** (`.docx`): the same, for Word, Pages or Google Docs.
+  - **Transcript** (`.txt`), and **subtitles** (`.srt`, `.vtt`) timed from the transcript. Speaker names and word
+    corrections are applied.
+  - **PDF**: opens the print dialog with the meeting alone on the page. Choose **Save as PDF** there.
+- **Draft email** writes a follow-up from the summary: the subject "Notes: " and the title, then the gist,
+  decisions, action items with their owners, and open questions. It never includes the transcript. In a browser it
+  opens in your mail app; if the notes are too long for a mail link, the body goes on the clipboard and you paste it
+  in. In the Mac app it opens the share menu instead (Mail, Messages, Notes, AirDrop). Read it over, then send it
+  yourself.
+- **Task apps:** pick one in **Settings → Task app** (in the Mac app, at the top of **Action items**). Each open action
+  item then gets a button that sends it there. **Send open items** on the meeting, and **Send all open** in Action
+  items, send them all at once. Each task's notes say who owns it, and link back to the meeting.
+  - **Apple Reminders**, in the Mac app only. It asks for access the first time.
+  - **Things** and **OmniFocus** open with the tasks filled in.
+  - **Todoist** opens its Quick Add with one task, so its items are sent one at a time.
 
 ## Use your meetings from Claude and other AI apps
 

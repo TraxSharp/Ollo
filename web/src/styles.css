@@ -2739,3 +2739,116 @@ details.setup-alt summary {
 .reconnecting p {
   margin: 0;
 }
+
+/* ---- export, follow-up email, task apps ---- */
+.panel-actions-out {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.panel-said {
+  flex-basis: 100%;
+  margin: 0;
+}
+.menu-anchor {
+  position: relative;
+  display: inline-block;
+}
+.menu-anchor .menu {
+  min-width: 170px;
+  margin-top: 4px;
+}
+.menu button:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+.send-task {
+  margin-left: 6px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.task-app-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.print-head {
+  display: none;
+}
+
+/* ---- printing a meeting (Export → PDF): the open meeting alone, in black on white ---- */
+@media print {
+  @page {
+    margin: 16mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .shell,
+  .shell.has-panel {
+    display: block !important;
+  }
+  .shell > :not(.panel),
+  .panel-resizer,
+  .panel-head,
+  .panel-form,
+  .panel-actions,
+  .player,
+  .filing,
+  .copy-actions,
+  .add-mark,
+  .mark-note .icon,
+  .send-task,
+  .speaker-names,
+  .toast {
+    display: none !important;
+  }
+  .panel,
+  .shell.has-panel .panel {
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+  .panel * {
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .print-head {
+    display: block;
+    margin-bottom: 12px;
+  }
+  .print-head h1 {
+    font-size: 20pt;
+    margin: 0 0 4px;
+  }
+  .print-notes {
+    white-space: pre-wrap;
+  }
+  .summary,
+  .transcript {
+    border: none !important;
+    padding-top: 0 !important;
+    margin-top: 14px;
+  }
+  .line,
+  .mark-note,
+  li {
+    break-inside: avoid;
+  }
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+  .at,
+  .cite {
+    padding: 0 !important;
+    border: none !important;
+  }
+}

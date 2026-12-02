@@ -7,6 +7,7 @@ import { notifyOn, notifySupported, setNotify } from "./notify";
 import { Cheatsheet } from "./Cheatsheet";
 import { CorrectionsEditor } from "./Corrections";
 import { copyText } from "./copy";
+import { TaskAppPicker } from "./Export";
 
 /**
  * Settings in a browser: this browser's preferences, the word corrections, and every setting Ollo runs with (read-only).
@@ -86,6 +87,15 @@ export function SettingsView({ onSetup }: { onSetup: () => void }) {
           )}
         </section>
       )}
+
+      <section>
+        <h2>Task app</h2>
+        <p className="muted small">
+          Action items get a button that opens this app with the task filled in, its owner and a link back to the meeting
+          in its notes. Apple Reminders is in the Ollo Mac app.
+        </p>
+        <TaskAppPicker />
+      </section>
 
       <section>
         <h2>Corrections</h2>

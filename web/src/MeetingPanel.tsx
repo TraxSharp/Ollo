@@ -21,7 +21,8 @@ import { useMeetingAudio } from "./audio";
 import { FixWordForm, useCorrectionsVersion } from "./Corrections";
 import { keyHint } from "./shortcuts";
 import { askApp, inApp } from "./key";
-import { actionsMarkdown, copyText, summaryMarkdown } from "./copy";
+import { actionsHtml, actionsMarkdown, copyRich, meetingWhen, summaryHtml, summaryMarkdown } from "./copy";
+import { ExportMenu, FollowUpButton, SendTasks, taskOf } from "./Export";
 import {
   clock,
   duration,
@@ -90,6 +91,12 @@ export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  /** What an export, email draft or task app did, shown beside the buttons for a few seconds. */
+  const [said, setSaid] = useState<string | null>(null);
+  const say = (text: string) => {
+    setSaid(text);
+    window.setTimeout(() => setSaid((s) => (s === text ? null : s)), 6000);
+  };
   const dirty = !same(form, base);
 
   // The timeline refreshes every few seconds. Take the server's values when nothing here is being edited.
@@ -145,6 +152,20 @@ export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, 
   return (
     <aside className="panel" aria-label={title(meeting)}>
       <PanelResizer onResize={onResize} />
+      {/* Printed instead of the form above the summary (styles.css, @media print). */}
+      <header className="print-head">
+        <h1>{title(meeting)}</h1>
+        <p>
+          {[meetingWhen(meeting), projects.find((p) => p.key === meeting.projectKey)?.name, duration(meeting.audioSeconds)].filter(Boolean).join(" · ")}
+        </p>
+        {meeting.tags.length > 0 && <p>{meeting.tags.map((t) => `#${t}`).join(" ")}</p>}
+        {meeting.notes?.trim() && (
+          <>
+            <h2>My notes</h2>
+            <p className="print-notes">{meeting.notes.trim()}</p>
+          </>
+        )}
+      </header>
       <div className="panel-head">
         <span className={`chip ${state.tone}`}>
                     {state.tone === "busy" && <Working size={11} />}
@@ -279,10 +300,20 @@ export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, 
             Discard
           </button>
         )}
+        <span className="panel-actions-out">
+          <FollowUpButton meeting={meeting} onStatus={say} />
+          <ExportMenu meeting={meeting} onStatus={say} />
+        </span>
+        {said && (
+          <p className="muted small panel-said" role="status">
+            {said}
+          </p>
+        )}
       </div>
 
       <Summary
         meeting={meeting}
+        onStatus={say}
         onReview={onReview}
         onCite={(t) => setCited((c) => (c === t ? t + 1e-6 : t))}
         onFiling={(title, project) => setForm((f) => ({ ...f, title: title ?? f.title, project: project ?? f.project }))}
@@ -701,9 +732,12 @@ function Summary({
   onCite,
   onFiling,
   onReview,
+  onStatus,
 }: {
   meeting: Meeting;
   onReview: () => void;
+  /** Says what sending action items to a task app did. */
+  onStatus: (text: string) => void;
   onCite: (t: number) => void;
   /** Fills the form above with a suggested title and project; you save it as any other change. */
   onFiling: (title: string | null, project: string | null) => void;
@@ -734,10 +768,12 @@ function Summary({
     };
   }, [meeting.sha256, meeting.updatedAt, ready, corrected, reviewed]);
 
-  const copy = async (what: string, text: string) => {
-    setCopied((await copyText(text)) ? `Copied ${what}` : "The browser didn't allow copying");
+  // Rich text for documents and chat apps, with the Markdown as its plain text.
+  const copy = async (what: string, html: string, text: string) => {
+    setCopied((await copyRich(html, text)) ? `Copied ${what}` : "The browser didn't allow copying");
     window.setTimeout(() => setCopied(null), 2500);
   };
+  const done = new Set(meeting.done.map((d) => d.toLowerCase()));
 
   if (!hasTranscript(meeting.state)) return null;
   return (
@@ -752,16 +788,23 @@ function Summary({
                 {toReview > 0 ? `Review ${toReview}` : "Review"}
               </button>
             )}
-            <button className="link small" onClick={() => void copy("the summary", summaryMarkdown(meeting, data))}>
+            <button className="link small" onClick={() => void copy("the summary", summaryHtml(meeting, data), summaryMarkdown(meeting, data))}>
               Copy summary
             </button>
             {data.actionItems.length > 0 && (
               <button
                 className="link small"
-                onClick={() => void copy("the action items", actionsMarkdown(meeting, data, new Set(meeting.done.map((d) => d.toLowerCase()))))}
+                onClick={() => void copy("the action items", actionsHtml(meeting, data, done), actionsMarkdown(meeting, data, done))}
               >
                 Copy action items
               </button>
+            )}
+            {data.actionItems.some((a) => !done.has(a.task.toLowerCase())) && (
+              <SendTasks
+                tasks={() => data.actionItems.filter((a) => !done.has(a.task.toLowerCase())).map((a) => taskOf(meeting, a.owner, a.task))}
+                label={(app) => `Send open items to ${app}`}
+                onStatus={onStatus}
+              />
             )}
           </span>
         )}
@@ -778,7 +821,7 @@ function Summary({
           {data.gist && <p className="gist">{data.gist}</p>}
           {data.summary && <Markdown text={data.summary} />}
           <Decisions items={decisionsOf(data).filter((d) => !d.maybe)} onCite={onCite} />
-          <Actions meeting={meeting} items={data.actionItems.filter((a) => !a.maybe)} onCite={onCite} />
+          <Actions meeting={meeting} items={data.actionItems.filter((a) => !a.maybe)} onCite={onCite} onStatus={onStatus} />
           <List title="Open questions" items={data.questions} />
           <FollowUps items={data.followUps} />
           <Reversals items={data.reversals} />
@@ -858,7 +901,20 @@ function Decisions({ items, onCite, title = "Decisions" }: { items: Decision[]; 
 
 type Action = SummaryResult["actionItems"][number];
 
-function Actions({ meeting, items, onCite, title = "Action items" }: { meeting: Meeting; items: readonly Action[]; onCite: (t: number) => void; title?: string }) {
+function Actions({
+  meeting,
+  items,
+  onCite,
+  onStatus,
+  title = "Action items",
+}: {
+  meeting: Meeting;
+  items: readonly Action[];
+  onCite: (t: number) => void;
+  /** With it, each item can be sent to the chosen task app. */
+  onStatus?: (text: string) => void;
+  title?: string;
+}) {
   if (items.length === 0) return null;
   return (
     <>
@@ -870,6 +926,7 @@ function Actions({ meeting, items, onCite, title = "Action items" }: { meeting: 
               {speakerName(meeting, a.owner)}
             </span>{" "}
             {a.task} <Cite at={a.at} onCite={onCite} />
+            {onStatus && <SendTasks tasks={() => [taskOf(meeting, a.owner, a.task)]} onStatus={onStatus} className="link small send-task" />}
           </li>
         ))}
       </ul>

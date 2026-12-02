@@ -119,7 +119,7 @@ the few minutes of setup.
 | [The Mac app](mac/README.md) | This Mac or a server, Settings, the keys, building it |
 | [Installing with Docker](docs/install.md) | Requirements, model servers, settings, updating, troubleshooting |
 | [Recording calls](docs/recording-calls.md) | Telling people, BlackHole and your call app |
-| [Using Ollo](docs/using.md) | Recording, the checked notes, follow-ups, corrections, Ask, shortcuts, AI apps (MCP) |
+| [Using Ollo](docs/using.md) | Recording, the checked notes, follow-ups, corrections, Ask, sharing a meeting, shortcuts, AI apps (MCP) |
 | [Your data](docs/data.md) | What is kept where, for how long, and how to delete it |
 | [Running it on a server](docs/server.md) | The app on a Linux machine over Tailscale; your Mac keeps the page |
 | [How it works](docs/design.md) | The state machines, speech, summaries and the decision model |
