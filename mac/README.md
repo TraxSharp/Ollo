@@ -159,8 +159,8 @@ with a line in `~/Library/Logs/Ollo/app.log`.
   macOS. A shortcut another app already holds is reported in Settings rather than taken. They need no Accessibility
   permission.
 - **Links** do the same from anything that opens a URL: a Raycast Quicklink (then give it a hotkey in Raycast), a
-  Shortcut, or `open ollo://record` in a script. Since any web page or app can open a link, `ollo://record`
-  and `ollo://mute` ask first unless Ollo is already in front; shortcuts and the menus never ask.
+  Shortcut, or `open ollo://record` in a script. Since any web page or app can open a link, `ollo://record`,
+  `ollo://mute` and `ollo://sync` always ask first, whatever app is in front; shortcuts and the menus never ask.
 - The menu bar icon turns red while recording, and orange while you're muted, even with the window closed.
 
 ## Settings
