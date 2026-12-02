@@ -102,6 +102,125 @@ describe('release job', () => {
   });
 });
 
+describe('the release notes in the appcast', () => {
+  it('the release job reads the notes of the draft and hands them on, whatever they contain', () => {
+    const read = step(release, 'Read the release notes');
+    assert.equal(read.if, "steps.version.outputs.released == 'true'");
+    assert.equal(release.outputs.notes, '${{ steps.notes.outputs.notes }}');
+    const root = mkdtempSync(join(tmpdir(), 'ollo-notes-'));
+    mkdirSync(join(root, 'bin'));
+    // A body with a line that would end a fixed delimiter early.
+    const body = '## Features\n\n* the update dialog shows these\nEOF\nnotes<<EOF\n';
+    writeFileSync(join(root, 'body'), body);
+    writeFileSync(
+      join(root, 'bin', 'gh'),
+      `#!/bin/bash\n[ "$*" = "release view v0.1.0 --json body --jq .body" ] || exit 2\ncat '${join(root, 'body')}'\n`,
+    );
+    chmodSync(join(root, 'bin', 'gh'), 0o755);
+    const output = join(root, 'output');
+    const result = runStep(read.run, root, {
+      PATH: `${join(root, 'bin')}:${process.env.PATH}`,
+      VERSION: '0.1.0',
+      GITHUB_OUTPUT: output,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const written = readFileSync(output, 'utf8');
+    const [, end] = /^notes<<(\S+)\n/.exec(written);
+    assert.match(end, /^NOTES_[0-9a-f]{32}$/);
+    assert.equal(written, `notes<<${end}\n${body}${end}\n`);
+  });
+
+  // The Sparkle step, run as written against fake downloads and a fake sign_update that checks the key comes on stdin.
+  const sparkle = (notes, { verify = 0 } = {}) => {
+    const root = mkdtempSync(join(tmpdir(), 'ollo-sparkle-'));
+    const bin = join(root, 'bin');
+    const fake = join(root, 'fake');
+    mkdirSync(bin);
+    mkdirSync(fake);
+    mkdirSync(join(root, 'mac', 'build'), { recursive: true });
+    mkdirSync(join(root, 'tmp'));
+    writeFileSync(join(root, 'mac', 'build', 'Ollo-0.1.0.dmg'), 'a disk image');
+    const script = (name, body) => {
+      writeFileSync(join(name.startsWith('/') ? name : join(bin, name)), `#!/bin/bash\n${body}\n`);
+      chmodSync(name.startsWith('/') ? name : join(bin, name), 0o755);
+    };
+    script('curl', 'for ((i = 1; i <= $#; i++)); do [ "${!i}" = -o ] && { j=$((i + 1)); echo tarball >"${!j}"; }; done; exit 0');
+    script('shasum', 'cat >/dev/null; exit 0');
+    script('tar', `for a; do case "$a" in -C) next=1 ;; *) [ "\${next:-}" = 1 ] && dir=$a; next= ;; esac; done
+mkdir -p "$dir/bin" && cp '${join(fake, 'sign_update')}' "$dir/bin/sign_update"`);
+    script('stat', '[ "$1 $2" = "-f %z" ] && wc -c <"$3" | tr -d " "');
+    script('xmllint', 'exit 0');
+    script(
+      join(fake, 'sign_update'),
+      `key=$(cat)
+printf '%s\\n' "$*" >>'${join(root, 'calls')}'
+[ "$key" = "the-private-key" ] || { echo "sign_update: the key did not come on stdin" >&2; exit 1; }
+case "$*" in
+  *--verify*) grep -q '^<!-- sparkle-signatures:$' "\${@: -1}" || exit 1; exit ${verify} ;;
+  *.xml) printf '<!-- sparkle-signatures:\\nedSignature: c2lnbmVk\\nlength: %s\\n-->\\n' "$(wc -c <"\${@: -1}" | tr -d ' ')" >>"\${@: -1}" ;;
+  *) echo 'ZmFrZXNpZ25hdHVyZQ==' ;;
+esac`,
+    );
+    const result = runStep(step(app, 'Sign for Sparkle and write the appcast').run, root, {
+      PATH: `${bin}:${process.env.PATH}`,
+      SPARKLE: '2.10.1',
+      SPARKLE_SHA256: '0'.repeat(64),
+      REPO_URL: 'https://github.com/TraxSharp/Ollo',
+      VERSION: '0.1.0',
+      TAG: 'v0.1.0',
+      BUILD: '7',
+      RUNNER_TEMP: join(root, 'tmp'),
+      SPARKLE_PRIVATE_KEY: 'the-private-key',
+      RELEASE_NOTES: notes,
+    });
+    const appcast = join(root, 'mac', 'build', 'appcast.xml');
+    return {
+      result,
+      appcast: existsSync(appcast) ? readFileSync(appcast, 'utf8') : '',
+      calls: existsSync(join(root, 'calls')) ? readFileSync(join(root, 'calls'), 'utf8') : '',
+    };
+  };
+  const unescape = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+  it('the app job gets the notes from the release job', () => {
+    assert.equal(step(app, 'Sign for Sparkle and write the appcast').env.RELEASE_NOTES, '${{ needs.release.outputs.notes }}');
+  });
+
+  it('puts the notes in the appcast as Markdown, and links to no page', () => {
+    const notes = '## Fixes\n\n* <b>bold</b> & ]]> stay text\n* [#12](https://github.com/TraxSharp/Ollo/pull/12)';
+    const { result, appcast } = sparkle(notes);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const description = /<description sparkle:format="markdown">([\s\S]*?)<\/description>/.exec(appcast);
+    assert.ok(description, appcast);
+    assert.equal(unescape(description[1]), notes);
+    assert.doesNotMatch(description[1], /<b>/);
+    assert.doesNotMatch(appcast, /releaseNotesLink|fullReleaseNotesLink/);
+    const item = /<item>[\s\S]*<\/item>/.exec(appcast)[0].replace(/<description[\s\S]*<\/description>/, '');
+    assert.deepEqual(item.match(/https?:\/\/[^"<\s]+/g), [
+      'https://github.com/TraxSharp/Ollo/releases/download/v0.1.0/Ollo-0.1.0.dmg',
+    ]);
+  });
+
+  it('says only the version when there are no notes', () => {
+    const { result, appcast } = sparkle('');
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(appcast, /<description sparkle:format="markdown">Ollo 0\.1\.0<\/description>/);
+  });
+
+  it('signs the appcast with the key on stdin, checks the signature, and fails when it does not hold', () => {
+    const { result, appcast, calls } = sparkle('* a fix');
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(appcast, /<\/rss>\n<!-- sparkle-signatures:\nedSignature: c2lnbmVk\nlength: \d+\n-->\n$/);
+    assert.deepEqual(calls.trim().split('\n'), [
+      '--ed-key-file - -p mac/build/Ollo-0.1.0.dmg',
+      '--ed-key-file - mac/build/appcast.xml',
+      '--verify --ed-key-file - mac/build/appcast.xml',
+    ]);
+    assert.doesNotMatch(calls, /the-private-key/);
+    assert.notEqual(sparkle('* a fix', { verify: 1 }).result.status, 0);
+  });
+});
+
 describe('server and app jobs', () => {
   for (const [name, job] of [
     ['server', server],

@@ -15,7 +15,8 @@
 #   server      (Linux) the Mac app's server, from the tag, built in Docker through the egress proxy (GitHub's macOS
 #               runners have no Docker)
 #   app         (macOS) the app and its disk image, from the tag; with the secrets for them, signed with a Developer
-#               ID, notarized and stapled, and signed for Sparkle with an appcast
+#               ID, notarized and stapled, and signed for Sparkle with an appcast that carries the release notes and is
+#               signed itself
 #   publish     attaches the disk image and the appcast to the draft and publishes it. It runs no project code.
 # Only release and publish may write to the repository.
 #
@@ -61,6 +62,7 @@ jobs:
     outputs:
       released: ${{ steps.version.outputs.released }}
       version: ${{ steps.version.outputs.version }}
+      notes: ${{ steps.notes.outputs.notes }}
     steps:
       - name: Harden runner
         uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
@@ -100,6 +102,19 @@ jobs:
           else
             echo "released=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Read the release notes
+        id: notes
+        if: steps.version.outputs.released == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
+        # The draft's notes go into the appcast itself, so the app's update dialog shows them without loading a page.
+        # The delimiter is random, so no line of the notes can end the output early.
+        run: |
+          notes=$(gh release view "v$VERSION" --json body --jq .body)
+          end="NOTES_$(openssl rand -hex 16)"
+          { echo "notes<<$end"; printf '%s\n' "$notes"; echo "$end"; } >>"$GITHUB_OUTPUT"
 
   server:
     name: The app's server (in Docker)
@@ -231,10 +246,14 @@ jobs:
           spctl -a -vvv -t exec mac/build/Ollo.app
           echo "notarized=true" >>"$GITHUB_OUTPUT"
 
+      # The appcast carries the release notes as Markdown, which Sparkle shows as plain text (no web view, nothing
+      # loaded), and is itself signed with the same key: the app sets SURequireSignedFeed, so it reads nothing from an
+      # appcast that isn't. The key reaches sign_update only on its stdin.
       - name: Sign for Sparkle and write the appcast
         if: env.HAS_SPARKLE_KEY == 'true'
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          RELEASE_NOTES: ${{ needs.release.outputs.notes }}
         run: |
           tools="$RUNNER_TEMP/sparkle"
           mkdir -p "$tools"
@@ -245,6 +264,7 @@ jobs:
           dmg="mac/build/Ollo-$VERSION.dmg"
           signature=$(printf '%s' "$SPARKLE_PRIVATE_KEY" | "$tools/bin/sign_update" --ed-key-file - -p "$dmg")
           [[ $signature =~ ^[A-Za-z0-9+/=]+$ ]] || { echo "::error::sign_update gave no signature"; exit 1; }
+          notes=$(printf '%s' "${RELEASE_NOTES:-Ollo $VERSION}" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')
           cat >mac/build/appcast.xml <<XML
           <?xml version="1.0" encoding="utf-8"?>
           <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
@@ -257,13 +277,16 @@ jobs:
                 <sparkle:version>$BUILD</sparkle:version>
                 <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
                 <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-                <sparkle:releaseNotesLink>$REPO_URL/releases/tag/$TAG</sparkle:releaseNotesLink>
+                <description sparkle:format="markdown">$notes</description>
                 <enclosure url="$REPO_URL/releases/download/$TAG/Ollo-$VERSION.dmg" length="$(stat -f %z "$dmg")"
                   type="application/octet-stream" sparkle:edSignature="$signature"/>
               </item>
             </channel>
           </rss>
           XML
+          xmllint --noout mac/build/appcast.xml
+          printf '%s' "$SPARKLE_PRIVATE_KEY" | "$tools/bin/sign_update" --ed-key-file - mac/build/appcast.xml
+          printf '%s' "$SPARKLE_PRIVATE_KEY" | "$tools/bin/sign_update" --verify --ed-key-file - mac/build/appcast.xml
           xmllint --noout mac/build/appcast.xml
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

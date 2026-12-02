@@ -79,6 +79,10 @@ title, above the commit list (`.github/release/pr-release-notes.mjs`). It is pub
 author with write access to the repository. Until the app is notarized, the workflow adds the steps for opening it
 the first time.
 
+The same notes go into `appcast.xml` itself, as a `<description sparkle:format="markdown">`: the app's update dialog
+shows them as text, without loading a page or anything else from GitHub. The release job reads them from the draft
+(`gh release view`) and hands them to the `app` job.
+
 ### When a job fails
 
 The release stays a draft until the last job has attached its files, because the app's updater reads
@@ -95,7 +99,7 @@ tag without a release stays behind as a gap.
 | `build-test` | (CI's) | The whole of `.github/workflows/ci.yml`, called with `workflow_call`, at the commit being released. Read-only. |
 | `release` | ubuntu-24.04 | Behind the `release` environment, and only for `main`. `npm ci --ignore-scripts` and `npx semantic-release` (`.releaserc.json`): the tag and the draft release, and the version written to `.release-version` for the jobs below. Its egress is limited to GitHub and npm (harden-runner). It holds the only token that can tag, and builds nothing. |
 | `server` | ubuntu-24.04 | From the tag: `bash mac/build-server.sh`, the app's server built in Docker through the egress proxy (GitHub's macOS runners have no Docker). Uploaded as an artifact, packed so its executable stays executable. |
-| `app` | macos-15 | From the tag: `mac/build.sh --release --version … --build …`, `codesign --verify --deep --strict`, `mac/make-dmg.sh`. Then, for each secret that exists: Developer ID signing, notarization and stapling; the Sparkle signature and `appcast.xml`. |
+| `app` | macos-15 | From the tag: `mac/build.sh --release --version … --build …`, `codesign --verify --deep --strict`, `mac/make-dmg.sh`. Then, for each secret that exists: Developer ID signing, notarization and stapling; the Sparkle signature, and `appcast.xml` with the release notes in it, signed too (`sign_update` embeds the signature, then checks it). |
 | `publish` | ubuntu-24.04 | `gh release upload` of the disk image and `appcast.xml` (when there is one) to the draft, the first-launch steps added to its notes while the app isn't notarized, and the draft published. It runs no project code. |
 
 Every action is pinned by its commit SHA, and the Sparkle tools archive by its SHA-256 (in the workflow's `env`). When
@@ -122,8 +126,9 @@ None of these ever goes into a file in the repository; `.gitignore` refuses `*.p
 
 ### The Sparkle key (the owner does this, once)
 
-Sparkle installs an update only if it is signed with the private half of the key whose public half is in the app.
-Make it on your own Mac, never in CI or by an agent:
+Sparkle installs an update only if it is signed with the private half of the key whose public half is in the app,
+and the app reads only an appcast signed with it too (`SURequireSignedFeed`). Make it on your own Mac, never in CI or by
+an agent:
 
 1. Download the Sparkle tools of the version `mac/Package.swift` pins, and check them:
    ```bash
@@ -143,6 +148,12 @@ Make it on your own Mac, never in CI or by an agent:
    piped.
 5. Keep a copy somewhere safe, such as a password manager. If the key is lost, released copies can't be updated any
    more: everyone would have to download the next version by hand.
+
+The private key then lives in two places: the `release` environment's secrets on GitHub, and the owner's own Keychain
+(and that copy). Whoever can run an approved release, or takes over the owner's GitHub account, can sign an update
+every copy of Ollo will install. Two things stand in the way: the environment's required reviewer (the owner), so
+each release waits for an approval, and the account's own protection (a passkey or another second factor). Users who
+don't want to trust that can turn the update check off in Settings → General and update by hand.
 
 ## What a Developer ID adds, later
 
