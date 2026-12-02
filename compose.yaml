@@ -103,7 +103,9 @@ services:
     build:
       context: ops/docker/egress
     # Docker Desktop defines host.docker.internal (the model server on the Mac); Docker Engine on Linux needs it named.
-    extra_hosts: ["host.docker.internal:host-gateway"]
+    # ops/docker/local.sh sets OLLO_HOST_GATEWAY to its IPv4 address: Docker Desktop also gives the name an IPv6 one,
+    # which squid dials first and which doesn't reach a model server on the Mac's 127.0.0.1.
+    extra_hosts: ["host.docker.internal:${OLLO_HOST_GATEWAY:-host-gateway}"]
     environment:
       OLLO_SUBNET: ${OLLO_SUBNET:-172.30}
     networks:

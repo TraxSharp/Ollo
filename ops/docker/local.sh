@@ -71,6 +71,16 @@ for v in ollo_data ollo_keys ollo_synckey; do docker volume create "$v" >/dev/nu
 
 # The proxy first: built from Ubuntu's archive on Docker's normal network; starting it makes the networks.
 docker compose build -q egress
+# host.docker.internal's IPv4 address, for the proxy. Docker Desktop also gives the name an IPv6 address, which squid
+# dials first and which doesn't reach a model server listening on the Mac's 127.0.0.1: every summary got a 503. Empty
+# (Linux, or no IPv4 found) leaves Docker's own host-gateway.
+OLLO_HOST_GATEWAY=$(docker run --rm --network none --add-host host.docker.internal:host-gateway \
+    --entrypoint cat ollo-egress:latest /etc/hosts | awk '$2 == "host.docker.internal" && $1 ~ /^[0-9.]+$/ { print $1; exit }')
+# Kept in .env, so every docker compose run (ops/test/run.sh's too) starts the proxy the same way.
+grep -v '^OLLO_HOST_GATEWAY=' .env >.env.new || true
+[ -z "$OLLO_HOST_GATEWAY" ] || printf 'OLLO_HOST_GATEWAY=%s\n' "$OLLO_HOST_GATEWAY" >>.env.new
+mv .env.new .env
+export OLLO_HOST_GATEWAY=${OLLO_HOST_GATEWAY:-host-gateway}
 docker compose up -d egress
 
 if [ "${1:-}" != --no-build ]; then
