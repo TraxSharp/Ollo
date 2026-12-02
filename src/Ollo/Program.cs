@@ -24,10 +24,12 @@
 //                                           and plays kept audio from GET /recordings/<sha256>/audio
 // ---------------------------------------------------------------------------
 
+using System.Security.Cryptography;
 using Ollo.Audio;
 using Ollo.Auth;
 using Ollo.Catalog;
 using Ollo.Decisions;
+using Ollo.History;
 using Ollo.Intake;
 using Ollo.Live;
 using Ollo.Machines;
@@ -94,8 +96,14 @@ var database =
 builder.Services.AddTrax(trax =>
     trax.AddEffects(effects =>
             // Every decision a train asks (Decisions/) is recorded against its run, in trax.decision: what a retry
-            // replays, and the labelled data the confidence bars are tuned on.
-            effects.UseSqlite(database).AddDecisionRecording().SaveTrainParameters().AddJunctionProgress()
+            // replays. Its state (the lines a question is about) is recorded only as a hash keyed for this run of the
+            // app, so nothing outside it can tell what it was about; a retry after a restart asks again.
+            // A run's input and output are kept only for trains that carry none of a meeting's words (History/).
+            effects
+                .UseSqlite(database)
+                .AddDecisionRecording(decisions => decisions.HashStatesWith(RandomNumberGenerator.GetBytes(32)))
+                .SaveTrainParameters(configure: RunHistory.Configure)
+                .AddJunctionProgress()
         )
         .AddStateMachines(typeof(MeetingMachine).Assembly)
         .AddMediator(typeof(MeetingMachine).Assembly)
@@ -115,6 +123,8 @@ builder.Services.AddTrax(trax =>
 );
 
 builder.Services.AddScoped<ISnapshotPrincipal, TraxCallerSnapshotPrincipal>();
+builder.Services.AddScoped<RunContent>();
+builder.Services.AddHostedService<ForgetOnStart>();
 builder.Services.AddSingleton<MeetingPaths>();
 builder.Services.AddSingleton<AudioHasher>();
 builder.Services.AddSingleton<SpeechTools>();

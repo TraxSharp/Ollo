@@ -54,6 +54,12 @@ public sealed class MeetingMachine : Machine<MeetingState, MeetingTrigger>
         Set((MeetingContext c) => c.Gist).FromInput((RestoreInput i) => i.Gist)
     );
 
+    /// <summary>A discarded meeting keeps only its hash: its file name and gist go with everything made from it.</summary>
+    private static readonly Reduction Forget = SetAll(
+        Set((MeetingContext c) => c.Gist).ToValue(value: null),
+        Set((MeetingContext c) => c.FileName).ToValue(History.RunContent.DiscardedFileName)
+    );
+
     /// <summary>The key a meeting is started and advanced under.</summary>
     public static MachineKey KeyFor(string sha256) => MachineKey.Of(sha256);
 
@@ -100,6 +106,7 @@ public sealed class MeetingMachine : Machine<MeetingState, MeetingTrigger>
             .Reduce(KeepRestored)
             .To(MeetingState.RestoringTranscript)
             .On(MeetingTrigger.Discard)
+            .Reduce(Forget)
             .To(MeetingState.Discarded);
 
         m.In(MeetingState.WaitingForTools)
@@ -107,6 +114,7 @@ public sealed class MeetingMachine : Machine<MeetingState, MeetingTrigger>
             .On(MeetingTrigger.ToolsReady)
             .To(MeetingState.Transcribing)
             .On(MeetingTrigger.Discard)
+            .Reduce(Forget)
             .To(MeetingState.Discarded);
 
         m.In(MeetingState.Transcribing)
@@ -125,6 +133,7 @@ public sealed class MeetingMachine : Machine<MeetingState, MeetingTrigger>
             .On(MeetingTrigger.Summarize)
             .To(MeetingState.Summarizing)
             .On(MeetingTrigger.Discard)
+            .Reduce(Forget)
             .To(MeetingState.Discarded);
 
     }
@@ -147,6 +156,7 @@ public sealed class MeetingMachine : Machine<MeetingState, MeetingTrigger>
             .On(MeetingTrigger.Summarize)
             .To(MeetingState.Summarizing)
             .On(MeetingTrigger.Discard)
+            .Reduce(Forget)
             .To(MeetingState.Discarded);
 
         m.In(MeetingState.SummarizeFailed)
@@ -154,6 +164,7 @@ public sealed class MeetingMachine : Machine<MeetingState, MeetingTrigger>
             .On(MeetingTrigger.Summarize)
             .To(MeetingState.Summarizing)
             .On(MeetingTrigger.Discard)
+            .Reduce(Forget)
             .To(MeetingState.Discarded);
 
         m.In(MeetingState.TranscribeFailed)
@@ -163,6 +174,7 @@ public sealed class MeetingMachine : Machine<MeetingState, MeetingTrigger>
             .On(MeetingTrigger.WaitForTools)
             .To(MeetingState.WaitingForTools)
             .On(MeetingTrigger.Discard)
+            .Reduce(Forget)
             .To(MeetingState.Discarded);
 
         m.In(MeetingState.Cancelled)
@@ -172,6 +184,7 @@ public sealed class MeetingMachine : Machine<MeetingState, MeetingTrigger>
             .On(MeetingTrigger.WaitForTools)
             .To(MeetingState.WaitingForTools)
             .On(MeetingTrigger.Discard)
+            .Reduce(Forget)
             .To(MeetingState.Discarded);
 
     }

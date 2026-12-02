@@ -30,6 +30,9 @@ public sealed class NoteMachine : Machine<NoteState, NoteTrigger>
         Set((NoteContext c) => c.FileName).FromInput((NoteOfferInput i) => i.FileName)
     );
 
+    /// <summary>A withdrawn note keeps its meeting's hash, not its file name (the meeting's title and date).</summary>
+    private static readonly Reduction Forget = Set((NoteContext c) => c.FileName).ToValue(History.RunContent.WithdrawnFileName);
+
     public static MachineKey KeyFor(string sha256) => MachineKey.Of(sha256);
 
     public static JsonObject ContextFor(string sha256, int version, string hash, string fileName) =>
@@ -57,6 +60,7 @@ public sealed class NoteMachine : Machine<NoteState, NoteTrigger>
             .On(NoteTrigger.Fetched)
             .To(NoteState.Delivered)
             .On(NoteTrigger.Withdraw)
+            .Reduce(Forget)
             .To(NoteState.Withdrawn);
 
         m.In(NoteState.Delivered)
@@ -66,6 +70,7 @@ public sealed class NoteMachine : Machine<NoteState, NoteTrigger>
             .Reduce(KeepOffer)
             .To(NoteState.Offered)
             .On(NoteTrigger.Withdraw)
+            .Reduce(Forget)
             .To(NoteState.Withdrawn);
 
         m.In(NoteState.Withdrawn)
