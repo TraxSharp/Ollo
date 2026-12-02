@@ -42,11 +42,20 @@ public static class Deciders
             });
         services.AddSingleton(sp => Nimble(sp.GetRequiredService<IOptions<OlloOptions>>().Value, sp));
         services.AddScoped<ChatModelDecider>();
-        services.AddScoped<IDecider>(sp =>
-            sp.GetRequiredService<NimbleSlot>().Decider is { } nimble ? nimble : sp.GetRequiredService<ChatModelDecider>()
-        );
+        // Wrapped, so a live tick's checks, run together, go to the model together (DecisionBatch).
+        services.AddScoped<IDecider>(sp => new BatchingDecider(Model(sp)));
         return services;
     }
+
+    /// <summary>The model the questions go to: the decision model when there is one, else the chat model.</summary>
+    public static IDecider Model(IServiceProvider services) =>
+        services.GetRequiredService<NimbleSlot>().Decider is { } nimble ? nimble : services.GetRequiredService<ChatModelDecider>();
+
+    /// <summary>
+    /// Whether questions about different states may share a request: yes for the chat model, which reads them as one
+    /// prompt; no for a decision model, which is trained on one state at a time.
+    /// </summary>
+    public static bool MergesStates(IServiceProvider services) => services.GetRequiredService<NimbleSlot>().Decider is null;
 
     private static NimbleSlot Nimble(OlloOptions o, IServiceProvider services)
     {

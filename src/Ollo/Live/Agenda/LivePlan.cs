@@ -1,0 +1,72 @@
+namespace Ollo.Live.Agenda;
+
+/// <summary>
+/// What a live tick asks, within its budget. The model server has one card, so every tick's questions are capped and go
+/// out together (<see cref="Decisions.DecisionBatch"/>): at most <see cref="FirstRound"/> questions about the newest
+/// lines, then at most <see cref="SecondRound"/> about what they found. Over the cap, the first kinds win, in this order:
+/// <list type="number">
+/// <item>TagLive (3 questions), always: it finds what the rest follow up;</item>
+/// <item>recall (1), with a project: it shares TagLive's window, so it rides in the same request;</item>
+/// <item>open questions, the newest first, at most <see cref="MostQuestions"/>;</item>
+/// <item>the Brief's open items, the likeliest first (their words said now), then the least asked, at most <see cref="MostBrief"/>;</item>
+/// <item>the meeting type's sections, in order, at most <see cref="MostSections"/>.</item>
+/// </list>
+/// The second round asks who took on each task just found (at most <see cref="MostOwners"/>), and whether each decision
+/// just found reverses one of the project's recent decisions (its likeliest pairs, at most <see cref="MostPairs"/>).
+/// </summary>
+public static class LivePlan
+{
+    public const int FirstRound = 16;
+    public const int SecondRound = 8;
+    public const int MostQuestions = 6;
+    public const int MostBrief = 6;
+    public const int MostSections = 6;
+    public const int MostOwners = 4;
+    public const int MostPairs = 4;
+
+    /// <summary>The first round: <paramref name="agenda"/> false (the agenda is off) asks TagLive only.</summary>
+    public static IReadOnlyList<PlannedAsk> First(
+        bool agenda,
+        bool recall,
+        IReadOnlyList<string> openQuestions,
+        IReadOnlyList<string> briefItems,
+        IReadOnlyList<string> sections
+    )
+    {
+        var asks = new List<PlannedAsk> { new(AskKind.Tag, Target: null, Questions: 3) };
+        if (agenda)
+        {
+            if (recall)
+                asks.Add(new(AskKind.Recall, Target: null, Questions: 1));
+            asks.AddRange(openQuestions.Take(MostQuestions).Select(q => new PlannedAsk(AskKind.Question, q, 1)));
+            asks.AddRange(briefItems.Take(MostBrief).Select(b => new PlannedAsk(AskKind.Brief, b, 1)));
+            asks.AddRange(sections.Take(MostSections).Select(s => new PlannedAsk(AskKind.Section, s, 1)));
+        }
+        return Fit(asks, FirstRound);
+    }
+
+    /// <summary>The second round: who took on each new task, and each likely pair of a new decision and an earlier one.</summary>
+    public static IReadOnlyList<PlannedAsk> Second(IReadOnlyList<string> newActions, IReadOnlyList<string> pairs) =>
+        Fit(
+            [
+                .. newActions.Take(MostOwners).Select(a => new PlannedAsk(AskKind.Owner, a, 1)),
+                .. pairs.Take(MostPairs).Select(p => new PlannedAsk(AskKind.Reversal, p, 1)),
+            ],
+            SecondRound
+        );
+
+    /// <summary>The asks in order, as long as they fit in <paramref name="budget"/> questions.</summary>
+    public static IReadOnlyList<PlannedAsk> Fit(IEnumerable<PlannedAsk> asks, int budget)
+    {
+        var taken = new List<PlannedAsk>();
+        var used = 0;
+        foreach (var ask in asks)
+        {
+            if (used + ask.Questions > budget)
+                break;
+            taken.Add(ask);
+            used += ask.Questions;
+        }
+        return taken;
+    }
+}

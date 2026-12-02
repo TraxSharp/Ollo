@@ -1,0 +1,276 @@
+using System.Globalization;
+using Ollo.Catalog;
+using Ollo.Decisions;
+using Ollo.Index;
+using Ollo.Summaries;
+using Ollo.Trains.Checks.FollowUp;
+using Ollo.Trains.Checks.Reversal;
+using Ollo.Trains.Live.Owner;
+using Ollo.Trains.Live.Questions;
+using Ollo.Trains.Live.Recall;
+using Ollo.Trains.Live.Sections;
+using Ollo.Trains.Live.Tag;
+using Trax.Effect.Services.ServiceTrain;
+
+namespace Ollo.Live.Agenda;
+
+/// <summary>
+/// One live tick for one session: the newest lines go to <see cref="TagLiveTrain"/>, and, with the agenda on, to the
+/// agenda's checks, all in one batch (<see cref="LivePlan"/> says what fits and in what order); then a second, smaller
+/// batch follows up what the first found (who took a task on, whether a decision reverses an earlier one). Each check
+/// is a train of its own, run in a scope of its own, and records its decision against its run.
+/// </summary>
+/// <remarks>A check that fails is logged and skipped; the others still land. Nothing here waits on the page.</remarks>
+public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, ILogger<LiveChecks> log)
+{
+    /// <summary>Lines before the newest ones, for context.</summary>
+    public const int Context = 6;
+
+    /// <summary>TagLive's bars: from <see cref="Flag"/> the moment is offered to note and goes on the agenda; at <see cref="Strong"/> it is noted.</summary>
+    public const double Flag = 0.5;
+
+    public const double Strong = 0.85;
+
+    /// <summary>How long the first question of a batch waits for the rest before it goes out anyway.</summary>
+    public static readonly TimeSpan Gather = TimeSpan.FromSeconds(5);
+
+    private const int MostText = 300;
+
+    /// <summary>Runs the checks on the lines from <see cref="LiveSession.Tagged"/> on (the caller made sure there are enough).</summary>
+    public async Task Tick(LiveSession session, IReadOnlyList<LiveLine> lines, CancellationToken ct)
+    {
+        var last = lines.Skip(session.Tagged).ToList();
+        var before = lines.Take(session.Tagged).TakeLast(Context).ToList();
+        session.Tagged = lines.Count;
+        if (last.Count == 0)
+            return;
+        var agenda = session.Agenda;
+        var on = agenda.On;
+        if (on)
+            await Prepare(agenda, ct).ConfigureAwait(false);
+        var tick = new LiveTick(session, new LiveWindow { Before = Text(before), LastLines = Text(last) }, last[0].Start, Short(last));
+        var words = Words.Of(tick.Window.LastLines);
+        var plan = LivePlan.First(
+            on,
+            recall: agenda.Memory.Items.Count > 0,
+            agenda.Following(AgendaKinds.Question, e => string.Equals(e.Status, AgendaKinds.Open, StringComparison.Ordinal) && e.At < tick.At).OrderByDescending(e => e.At).Select(e => e.Id).ToList(),
+            agenda.Following(AgendaKinds.Brief, e => !string.Equals(e.Status, AgendaKinds.Done, StringComparison.Ordinal))
+                .OrderByDescending(e => Likeness.Share(Words.Of(e.Text), words)).ThenBy(e => e.Asked).Select(e => e.Id).ToList(),
+            agenda.Sections.Select(s => s.Name).ToList()
+        );
+        await Batch(plan.Select(a => First(tick, a, ct)).ToList()).ConfigureAwait(false);
+        if (on)
+            await FollowUp(tick, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The project's memory and the type's sections, read once each time the page changes them (no model: the catalog and the index).</summary>
+    internal async Task Prepare(LiveAgenda agenda, CancellationToken ct)
+    {
+        var scope = scopes.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            if (agenda.MemoryToRead is { } project)
+                agenda.SetMemory(await scope.ServiceProvider.GetRequiredService<ProjectMemories>().Load(project, ct).ConfigureAwait(false));
+            if (agenda.SectionsToRead() is { Due: true, Type: var type })
+            {
+                var custom = await scope.ServiceProvider.GetRequiredService<MeetingCatalog>().MeetingTypes(ct).ConfigureAwait(false);
+                agenda.SetSections(type, MeetingTypes.Find(type, custom)?.Sections ?? []);
+            }
+        }
+    }
+
+    private Func<Task> First(LiveTick tick, PlannedAsk ask, CancellationToken ct) =>
+        ask.Kind switch
+        {
+            AskKind.Tag => () => Tag(tick, ct),
+            AskKind.Recall => () => Recall(tick, ct),
+            AskKind.Question => () => Question(tick, (ask.Target ?? ""), ct),
+            AskKind.Brief => () => Brief(tick, (ask.Target ?? ""), ct),
+            _ => () => Section(tick, (ask.Target ?? ""), ct),
+        };
+
+    /// <summary>The second round: who took on each new task, and whether each new decision reverses a recent one.</summary>
+    private async Task FollowUp(LiveTick tick, CancellationToken ct)
+    {
+        var agenda = tick.Session.Agenda;
+        var actions = agenda.Following(AgendaKinds.Action, e => !e.FollowedUp).Select(e => e.Id).ToList();
+        var pairs = new List<(AgendaEntry Decision, RememberedItem Earlier)>();
+        foreach (var decision in agenda.Following(AgendaKinds.Decision, e => !e.FollowedUp))
+        {
+            agenda.Change(decision.Id, e => e.FollowedUp = true);
+            var vector = agenda.Memory.Decisions.Any(d => d.Vector is not null) ? await Query(decision.Text, ct).ConfigureAwait(false) : null;
+            pairs.AddRange(Likeness.Best(agenda.Memory.Decisions, decision.Text, vector, Likeness.PairByMeaning, Likeness.PairByWords).Take(2).Select(e => (decision, e)));
+        }
+        var plan = LivePlan.Second(actions, pairs.Select((_, i) => i.ToString(CultureInfo.InvariantCulture)).ToList());
+        if (plan.Count == 0)
+            return;
+        await Batch(plan.Select<PlannedAsk, Func<Task>>(a => a.Kind == AskKind.Owner
+            ? () => Owner(tick, a.Target ?? "", ct)
+            : () => Reversal(agenda, pairs[int.Parse(a.Target ?? "0", CultureInfo.InvariantCulture)], ct)).ToList()).ConfigureAwait(false);
+    }
+
+    private async Task Tag(LiveTick tick, CancellationToken ct)
+    {
+        var (tags, run) = await Run<ITagLiveTrain, LiveWindow, LiveTags>(tick.Window, ct).ConfigureAwait(false);
+        var on = tick.Session.Agenda.On;
+        foreach (var (kind, p) in new[] { (AgendaKinds.Decision, tags.Decision), (AgendaKinds.Action, tags.Action), (AgendaKinds.Question, tags.Question) })
+            if (p >= Flag && tick.Session.Flag(kind, tick.At, tick.Said, p, strong: p >= Strong) && on)
+                tick.Session.Agenda.Add(new AgendaEntry
+                {
+                    Id = "", Kind = kind, Text = tick.Said, At = tick.At, Probability = p, Run = run, Lines = tick.Window.LastLines, Before = tick.Window.Before,
+                    Status = kind switch { AgendaKinds.Question => AgendaKinds.Open, AgendaKinds.Action => AgendaKinds.Pending, _ => AgendaKinds.Found },
+                });
+    }
+
+    private async Task Recall(LiveTick tick, CancellationToken ct)
+    {
+        var (spotted, run) = await Run<ISpotRecallTrain, LiveWindow, RecallSpotted>(tick.Window, ct).ConfigureAwait(false);
+        if (!spotted.Refers)
+            return;
+        var agenda = tick.Session.Agenda;
+        var memory = agenda.Memory;
+        var vector = memory.Items.Any(i => i.Vector is not null) ? await Query(tick.Window.LastLines, ct).ConfigureAwait(false) : null;
+        if (Likeness.Best(memory.Items, tick.Window.LastLines, vector, Likeness.RecallByMeaning, Likeness.RecallByWords).FirstOrDefault(i => !agenda.Shows(AgendaKinds.Recall, i.From, i.Text)) is { } best)
+            agenda.Add(new AgendaEntry
+            {
+                Id = "", Kind = AgendaKinds.Recall, Text = best.Text, From = best.From, Now = tick.Said, At = tick.At, Status = AgendaKinds.Found,
+                Probability = spotted.Probability, Run = run,
+            });
+    }
+
+    private async Task Question(LiveTick tick, string id, CancellationToken ct)
+    {
+        var agenda = tick.Session.Agenda;
+        if (agenda.Following(AgendaKinds.Question, e => string.Equals(e.Id, id, StringComparison.Ordinal)).FirstOrDefault() is not { } question)
+            return;
+        var (fate, _) = await Run<IFollowQuestionTrain, OpenQuestion, QuestionFollowUp>(
+            new OpenQuestion { Raised = question.Lines ?? question.Text, NewestLines = tick.Window.LastLines }, ct).ConfigureAwait(false);
+        agenda.Change(id, e =>
+        {
+            e.Asked++;
+            if (fate.Fate is AgendaKinds.Answered or AgendaKinds.Dropped)
+            {
+                e.Status = fate.Fate;
+                e.StatusAt = tick.At;
+            }
+        });
+    }
+
+    private async Task Brief(LiveTick tick, string id, CancellationToken ct)
+    {
+        var agenda = tick.Session.Agenda;
+        if (agenda.Following(AgendaKinds.Brief, e => string.Equals(e.Id, id, StringComparison.Ordinal)).FirstOrDefault() is not { } item)
+            return;
+        var open = new OpenItem
+        {
+            Item = $"{item.Owner}: {item.Text}", AgreedOn = item.From?.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "", Excerpt = tick.Window.LastLines,
+        };
+        var (status, run) = await Run<IFollowUpItemTrain, OpenItem, ItemFollowUp>(open, ct).ConfigureAwait(false);
+        agenda.Change(id, e =>
+        {
+            e.Asked++;
+            if (status.Status is "Done" or "Progressed" or "Blocked")
+            {
+                e.Status = status.Status;
+                e.StatusAt = tick.At;
+                e.Probability = status.Confidence;
+                e.Run = run;
+            }
+        });
+    }
+
+    private async Task Section(LiveTick tick, string name, CancellationToken ct)
+    {
+        var agenda = tick.Session.Agenda;
+        if (agenda.Sections.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.Ordinal)) is not { } section)
+            return;
+        var window = new SectionWindow { Section = section.Name, Description = section.Instruction, Before = tick.Window.Before, LastLines = tick.Window.LastLines };
+        var (match, run) = await Run<IMatchSectionTrain, SectionWindow, SectionMatch>(window, ct).ConfigureAwait(false);
+        if (match.Matches)
+            agenda.Add(new AgendaEntry
+            {
+                Id = "", Kind = AgendaKinds.Section, Section = section.Name, Text = tick.Said, At = tick.At, Status = AgendaKinds.Found, Probability = match.Probability, Run = run,
+            });
+    }
+
+    private async Task Owner(LiveTick tick, string id, CancellationToken ct)
+    {
+        var agenda = tick.Session.Agenda;
+        if (agenda.Following(AgendaKinds.Action, e => string.Equals(e.Id, id, StringComparison.Ordinal)).FirstOrDefault() is not { } action)
+            return;
+        agenda.Change(id, e => e.FollowedUp = true);
+        var (owner, _) = await Run<IFindOwnerTrain, TakenOn, TaskOwner>(new TakenOn { Before = action.Before ?? "", Lines = action.Lines ?? action.Text }, ct).ConfigureAwait(false);
+        agenda.Change(id, e => e.Status = owner.Owner);
+    }
+
+    private async Task Reversal(LiveAgenda agenda, (AgendaEntry Decision, RememberedItem Earlier) pair, CancellationToken ct)
+    {
+        if (agenda.Shows(AgendaKinds.Reversal, pair.Earlier.From, pair.Earlier.Text))
+            return;
+        var ask = new DecisionPair
+        {
+            Earlier = pair.Earlier.Text, EarlierOn = pair.Earlier.From.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Today = pair.Decision.Lines ?? pair.Decision.Text,
+        };
+        var (verdict, run) = await Run<ICompareDecisionsTrain, DecisionPair, ReversalVerdict>(ask, ct).ConfigureAwait(false);
+        if (verdict.Reverses)
+            agenda.Add(new AgendaEntry
+            {
+                Id = "", Kind = AgendaKinds.Reversal, Text = pair.Earlier.Text, From = pair.Earlier.From, Now = pair.Decision.Text, At = pair.Decision.At,
+                Status = AgendaKinds.Reverses, Probability = verdict.Probability, Run = run,
+            });
+    }
+
+    /// <summary>Runs the checks together, so their questions go to the model together; a check that fails is logged.</summary>
+    private async Task Batch(IReadOnlyList<Func<Task>> runs)
+    {
+        if (runs.Count == 0)
+            return;
+        var scope = scopes.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            var guarded = runs.Select<Func<Task>, Func<Task>>(run => async () =>
+            {
+                try
+                {
+                    await run().ConfigureAwait(false);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    log.LogWarning(e, "A live check failed; the others still count");
+                }
+            }).ToList();
+            var batch = await DecisionBatch.Run(Deciders.Model(scope.ServiceProvider), Deciders.MergesStates(scope.ServiceProvider), guarded, Gather, clock).ConfigureAwait(false);
+            log.LogDebug("Live checks: {Checks} in {Requests} requests", runs.Count, batch.Requests);
+        }
+    }
+
+    /// <summary>Runs one check's train in a scope of its own; answers its output and its run's id.</summary>
+    private async Task<(TOut Output, long? Run)> Run<TTrain, TIn, TOut>(TIn input, CancellationToken ct)
+        where TTrain : IServiceTrain<TIn, TOut>
+    {
+        var scope = scopes.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            var train = scope.ServiceProvider.GetRequiredService<TTrain>();
+            var output = await train.Run(input, ct).ConfigureAwait(false);
+            return (output, train.Metadata?.Id);
+        }
+    }
+
+    private async Task<float[]?> Query(string text, CancellationToken ct)
+    {
+        var scope = scopes.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+            return await scope.ServiceProvider.GetRequiredService<ProjectMemories>().Query(text, ct).ConfigureAwait(false);
+    }
+
+    private static string Short(IEnumerable<LiveLine> lines)
+    {
+        var text = string.Join(' ', lines.Select(l => l.Text));
+        return text.Length > MostText ? text[..MostText] + "…" : text;
+    }
+
+    /// <summary>Lines as the models read them: <c>[m:ss] You: …</c>.</summary>
+    public static string Text(IEnumerable<LiveLine> lines) =>
+        string.Join('\n', lines.Select(l => string.Create(CultureInfo.InvariantCulture, $"[{(int)l.Start / 60}:{(int)l.Start % 60:00}] {l.Speaker}: {l.Text}")));
+}

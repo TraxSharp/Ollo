@@ -1,3 +1,4 @@
+using Ollo.Live.Agenda;
 using SherpaOnnx;
 
 namespace Ollo.Live;
@@ -68,15 +69,26 @@ public sealed class LiveSession : IDisposable
         }
     }
 
-    internal void Add(LiveSpeech speech, string text)
+    internal void Add(LiveSpeech speech, string text) =>
+        Heard(speech.Speaker, speech.Start, speech.Start + speech.Samples.Length / (double)Rate, text);
+
+    /// <summary>
+    /// A line decoded: who ("You" or "Call"), from and to (seconds from Record), and the words. The engine adds each
+    /// stretch of speech it decodes; the tests add lines the same way, without audio.
+    /// </summary>
+    public void Heard(string speaker, double start, double end, string text)
     {
         lock (_gate)
         {
-            var end = speech.Start + speech.Samples.Length / (double)Rate;
-            var line = new LiveLine(_lines.Count, Math.Round(speech.Start, 2, MidpointRounding.AwayFromZero), Math.Round(end, 2, MidpointRounding.AwayFromZero), speech.Speaker, text);
+            if (_disposed)
+                return;
+            var line = new LiveLine(_lines.Count, Math.Round(start, 2, MidpointRounding.AwayFromZero), Math.Round(end, 2, MidpointRounding.AwayFromZero), speaker, text);
             _lines.Add(line);
         }
     }
+
+    /// <summary>The live agenda: what the live checks found, and what the page set for it.</summary>
+    public LiveAgenda Agenda { get; } = new();
 
     /// <summary>How many lines the tagger has read (<see cref="LiveTagger"/>).</summary>
     internal int Tagged { get; set; }
@@ -102,14 +114,18 @@ public sealed class LiveSession : IDisposable
             return (_flags.ToList(), _gist);
     }
 
-    /// <summary>Adds a flag unless one of its kind was flagged within the last minute (one moment, said over several lines).</summary>
-    internal void Flag(string kind, double at, string text, double probability, bool strong)
+    /// <summary>
+    /// Adds a flag unless one of its kind was flagged within the last minute (one moment, said over several lines);
+    /// true when it was added.
+    /// </summary>
+    internal bool Flag(string kind, double at, string text, double probability, bool strong)
     {
         lock (_gate)
         {
             if (_flags.Exists(f => string.Equals(f.Kind, kind, StringComparison.Ordinal) && Math.Abs(f.At - at) < 60))
-                return;
+                return false;
             _flags.Add(new LiveFlag(_flags.Count, kind, at, text, probability, strong));
+            return true;
         }
     }
 

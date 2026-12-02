@@ -163,7 +163,11 @@ builder.Services.AddSingleton<LiveSessions>();
 builder.Services.AddSingleton<LiveEngine>();
 builder.Services.AddHostedService(services => services.GetRequiredService<LiveEngine>());
 // Flags moments and keeps a "so far" while the page records (Live/LiveTagger.cs, Trains/Live/Tag and Gist).
-builder.Services.AddHostedService<LiveTagger>();
+// The live agenda's checks run in the same ticks (Live/Agenda).
+builder.Services.AddSingleton<Ollo.Live.Agenda.LiveChecks>();
+builder.Services.AddScoped<Ollo.Live.Agenda.ProjectMemories>();
+builder.Services.AddSingleton<LiveTagger>();
+builder.Services.AddHostedService(services => services.GetRequiredService<LiveTagger>());
 
 // The page's documents (web/src/graphql, registered from the client.documents.json trax client writes) run by id.
 // Inline documents still run, logged (shadow mode): the Mac's sync job and the ops scripts send them.
@@ -205,6 +209,7 @@ app.UseTraxApiDashboard(dashboard => dashboard.AllowAnonymousShell());
 app.MapRecordingUpload();
 app.MapRecordingAudio();
 app.MapLiveAudio();
+Ollo.Live.Agenda.LiveAgendaRoutes.MapLiveAgenda(app);
 app.MapNoteFiles();
 // "Open in Browser" from the Mac app hands the page the user key through a one-time code (Intake/KeyHandoff.cs).
 app.MapKeyHandoff();

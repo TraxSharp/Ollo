@@ -50,6 +50,25 @@ public sealed class FakeModel : HttpMessageHandler
     /// </summary>
     public Func<string, JsonObject, JsonObject>? Decide { get; set; }
 
+    /// <summary>
+    /// Opt-in, ahead of <see cref="Decide"/>: answers one System One question from the state it is about (as JSON), its
+    /// id and the question as sent; null leaves it to <see cref="Decide"/> or the default.
+    /// </summary>
+    public Func<string, string, JsonObject, JsonObject?>? DecideWith { get; set; }
+
+    /// <summary>
+    /// Opt-in: the chat model answers typed questions (<c>ChatModelDecider</c>, when no decision model is set) the
+    /// way <c>/systemone</c> would, through <see cref="DecideWith"/>, <see cref="Decide"/> or the defaults, and records
+    /// each such request in <see cref="ChatDecisions"/>.
+    /// </summary>
+    public bool AnswersChatDecisions { get; set; }
+
+    /// <summary>The data and question keys of every typed question request put to the chat model (<see cref="AnswersChatDecisions"/>).</summary>
+    public ConcurrentQueue<(string State, string[] Questions)> ChatDecisions { get; } = new();
+
+    /// <summary>Opt-in: what a live "Catch me up" recap says (the chat completion that asks for <c>recap</c>).</summary>
+    public string? Recap { get; set; }
+
     /// <summary>The sections the notes answer with (a meeting type's), when set.</summary>
     public JsonNode? Sections { get; set; }
 
@@ -87,6 +106,13 @@ public sealed class FakeModel : HttpMessageHandler
             await hold.ConfigureAwait(false);
         var user = body["messages"]?[1]?["content"]?.GetValue<string>() ?? "";
         var system = body["messages"]?[0]?["content"]?.GetValue<string>() ?? "";
+        if (Asked(body) is { } schema)
+        {
+            if (AnswersChatDecisions && system.StartsWith("You answer typed questions", StringComparison.Ordinal))
+                return Reasoned(ChatDecision(user, schema));
+            if (Recap is { } recap && schema["properties"]?["recap"] is not null)
+                return Reasoned(new JsonObject { ["recap"] = recap }.ToJsonString());
+        }
         Prompts.Enqueue(user);
         Systems.Enqueue(system);
         var notes = Answer ?? JsonSerializer.Serialize(new
@@ -101,14 +127,52 @@ public sealed class FakeModel : HttpMessageHandler
             tags = new[] { "Budget", "q3 roadmap" },
             misheard = Array.Empty<object>(),
         });
-        return Json(new JsonObject
+        return Reasoned(notes);
+    }
+
+    private static HttpResponseMessage Reasoned(string answer) =>
+        Json(new JsonObject
         {
             ["choices"] = new JsonArray(new JsonObject
             {
                 ["finish_reason"] = "stop",
-                ["message"] = new JsonObject { ["content"] = "", ["reasoning_content"] = notes },
+                ["message"] = new JsonObject { ["content"] = "", ["reasoning_content"] = answer },
             }),
         });
+
+    /// <summary>The JSON schema a chat completion asks its answer to follow, if any.</summary>
+    private static JsonObject? Asked(JsonObject body) => body["response_format"]?["json_schema"]?["schema"] as JsonObject;
+
+    /// <summary>
+    /// A chat decision: one answer per property of the schema, from the question's part of the data (<c>s1</c>… when
+    /// several requests were merged, else the whole data), in the chat form.
+    /// </summary>
+    private string ChatDecision(string user, JsonObject schema)
+    {
+        const string Marker = "\n\nQuestions:\n";
+        var at = user.IndexOf(Marker, StringComparison.Ordinal);
+        var data = user[..at].Replace("Data:\n", "", StringComparison.Ordinal);
+        var state = JsonNode.Parse(data);
+        var keys = (schema["properties"] as JsonObject)?.Select(p => p.Key).ToArray() ?? [];
+        ChatDecisions.Enqueue((data, keys));
+        var questions = JsonNode.Parse(user[(at + Marker.Length)..]) as JsonObject ?? [];
+        var answer = new JsonObject();
+        foreach (var key in keys)
+        {
+            var dot = key.IndexOf('.', StringComparison.Ordinal);
+            var merged = dot > 0 && key.StartsWith('s') && state?[key[..dot]] is not null;
+            var part = merged ? state?[key[..dot]] : state;
+            var id = merged ? key[(dot + 1)..] : key;
+            var q = questions[key] as JsonObject ?? [];
+            var asked = q["options"] is JsonArray options
+                ? new JsonObject { ["type"] = "choice", ["criteria"] = new JsonObject(options.Select(o => KeyValuePair.Create(o?["name"]?.GetValue<string>() ?? "", (JsonNode?)new JsonObject()))) }
+                : new JsonObject { ["type"] = "noul" };
+            var a = DecideWith?.Invoke(part?.ToJsonString() ?? "", id, asked) ?? Decide?.Invoke(id, asked) ?? Default(asked);
+            answer[key] = string.Equals(a["type"]?.GetValue<string>(), "choice", StringComparison.Ordinal)
+                ? new JsonObject { ["choice"] = a["choice"]?.DeepClone(), ["confidence"] = a["confidence"]?.DeepClone() }
+                : new JsonObject { ["probability"] = a["noul"]?.DeepClone() };
+        }
+        return answer.ToJsonString();
     }
 
     /// <summary>One point for each section listed under the system prompt's "Meeting type:" line; null when it has none.</summary>
@@ -150,7 +214,7 @@ public sealed class FakeModel : HttpMessageHandler
         var answers = new JsonObject();
         foreach (var (key, question) in questions)
             if (question is JsonObject q)
-                answers[key] = Decide?.Invoke(key, q) ?? Default(q);
+                answers[key] = DecideWith?.Invoke(state, key, q) ?? Decide?.Invoke(key, q) ?? Default(q);
         return new JsonObject { ["model"] = body["model"]?.GetValue<string>(), ["answers"] = answers };
     }
 

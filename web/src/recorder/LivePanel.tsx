@@ -8,6 +8,9 @@ import { RecordingControls } from "./RecorderBar";
 import type { Recorder } from "./useRecorder";
 import { TypeSelect, useMeetingTypes } from "../MeetingTypes";
 import { GENERAL, typeName } from "../meetingTypes";
+import { AgendaView } from "./AgendaView";
+import { setAgenda } from "./agendaApi";
+import type { AgendaSettings } from "./agenda";
 
 const flagLabel: Record<LiveFlag["kind"], string> = { decision: "Decision", action: "Action item", question: "Open question" };
 
@@ -79,7 +82,14 @@ export function LivePanel({ link, recording, onDismiss, recorder, projects, meet
         )}
       </header>
       {recording && recorder.live && <RecordingControls recorder={recorder} live={recorder.live} />}
-      <Brief projects={projects} meetings={meetings} initial={project} recording={recording} onType={recording ? recorder.setType : null} />
+      <Brief
+        projects={projects}
+        meetings={meetings}
+        initial={project}
+        recording={recording}
+        onType={recording ? recorder.setType : null}
+        onContext={recording && link.state === "Streaming" ? (settings) => void setAgenda(link.id, settings).then((a) => a && link.takeAgenda(a)).catch(() => undefined) : null}
+      />
       {link.gist && (
         <p className="live-gist">
           <span className="muted small">So far: </span>
@@ -110,6 +120,7 @@ export function LivePanel({ link, recording, onDismiss, recorder, projects, meet
           ))}
         </ul>
       )}
+      <div className="live-body">
       <ol
         className="live-lines"
         ref={list}
@@ -128,6 +139,18 @@ export function LivePanel({ link, recording, onDismiss, recorder, projects, meet
           </li>
         ))}
       </ol>
+      {link.agenda?.on && (
+        <aside className="live-agenda">
+          <AgendaView
+            id={link.id}
+            agenda={link.agenda}
+            lastEnd={link.lines.at(-1)?.end ?? 0}
+            onAnswer={(a) => link.takeAgenda(a)}
+            ended={!recording}
+          />
+        </aside>
+      )}
+      </div>
     </section>
   );
 }
@@ -145,6 +168,7 @@ function Brief({
   initial,
   recording,
   onType,
+  onContext,
 }: {
   projects: TimelineResult["projects"];
   meetings: Meeting[];
@@ -152,6 +176,8 @@ function Brief({
   recording: boolean;
   /** Sets the recording's meeting type; null once it has stopped. */
   onType: ((type: string | null) => void) | null;
+  /** Tells the live agenda the project, the type and the event's end; null once it has stopped. */
+  onContext: ((settings: AgendaSettings) => void) | null;
 }) {
   const [key, setKey] = useState<string | null>(initial);
   const [data, setData] = useState<BriefResult | null>(null);
@@ -182,6 +208,16 @@ function Brief({
   useEffect(() => {
     onType?.(chosen);
   }, [chosen, onType]);
+
+  // The live agenda follows the Brief: its project's open items tick off, and its type's sections collect.
+  const live = onContext !== null;
+  useEffect(() => {
+    if (live) onContext?.({ projectKey: key, meetingType: chosen });
+  }, [key, chosen, live]);
+  const endsAt = event?.end ?? null;
+  useEffect(() => {
+    if (live && endsAt) onContext?.({ endsAt: new Date(endsAt).toISOString() });
+  }, [endsAt, live]);
 
   useEffect(() => {
     let live = true;

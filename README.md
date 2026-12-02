@@ -20,9 +20,11 @@
 </p>
 
 Meeting tools usually send your conversations to someone else's servers to be transcribed and summarized. Ollo
-doesn't. It records a call, your microphone and the other side kept apart, shows a live transcript while you talk,
-and afterwards writes a note for each meeting: who said what, a summary, decisions, action items and tags, each linked
-to where it was said and checked against the transcript. It follows up the action items of earlier meetings in the
+doesn't. It records a call, your microphone and the other side kept apart, and shows a live transcript while you
+talk, with a live agenda beside it: open questions that resolve themselves, the last meeting's action items ticking
+off, what's not discussed yet, earlier decisions brought up. Afterwards it writes a note for each meeting: who said
+what, a summary, decisions, action items and tags, each linked to where it was said and checked against the
+transcript. It follows up the action items of earlier meetings in the
 same project. The notes are plain Markdown in a folder you open in [Obsidian](https://obsidian.md), and what you change
 there comes back.
 

@@ -12,8 +12,10 @@ public sealed class ChatModelDecider(ModelClient model) : IDecider
 {
     public async Task<DecisionResult> Decide(DecisionRequest request, CancellationToken cancellationToken)
     {
+        // Room for every answer: a live tick's checks come as one request of up to DecisionBatch.MostPerChatRequest.
+        var room = Math.Max(1500, 600 + (80 * request.Questions.Count));
         var answer = await model
-            .Ask<JsonObject>(ChatDecisionPrompt.System, ChatDecisionPrompt.User(request), ChatDecisionPrompt.Schema(request), 1500, cancellationToken)
+            .Ask<JsonObject>(ChatDecisionPrompt.System, ChatDecisionPrompt.User(request), ChatDecisionPrompt.Schema(request), room, cancellationToken)
             .ConfigureAwait(false);
         var answers = new Dictionary<string, Answer>(StringComparer.Ordinal);
         foreach (var q in request.Questions)

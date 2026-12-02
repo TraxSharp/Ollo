@@ -20,8 +20,38 @@ You can also drop audio or video files into `~/Ollo/inbox` (anything ffmpeg read
 - **So far:** a three-line summary every few minutes.
 - **Flagged moments:** when something is decided, someone takes on a task, or a question is left open, the moment is
   noted on the recording. Less certain ones are offered to note.
+- **The live agenda,** beside the transcript, kept by the app as the meeting goes (Settings → This browser turns it
+  off; nothing leaves your machine):
+  - **Open questions:** each question raised goes on a list, and moves down once it's answered or set aside, linked to
+    the moment.
+  - **The Brief as a checklist:** the project's open action items tick off as someone says they're done (or show
+    progressed or blocked).
+  - **You took on:** each task taken on says who took it: you, someone on the call, or unclear.
+  - **The meeting type's sections:** what's said for a section collects under it (a Standup's Blockers, a customer
+    call's Objections). General has none.
+  - **From earlier meetings:** when someone refers to an earlier meeting, the project's best matching decision or
+    action item shows as a card, with its meeting and date; a decision that changes one of the project's recent ones
+    says "Changes the decision of" its date.
+  - **Talk time:** your share of the speaking and the call's, and a quiet note when you've talked for 3 minutes
+    without the call side speaking (Settings turns the note off).
+  - **Catch me up:** a short recap of the last 5 minutes (or 10, or since the start), on request only.
+  - **Not discussed yet:** Brief items and questions nobody has come back to, always at the bottom, and emphasised in
+    the last 5 minutes of the calendar event, or once you press **Wrap up**.
+  - **Keep or dismiss** each item: with one focused (Tab to it; `j`/`k` move between them), `y` keeps it and `n`
+    dismisses it. What you dismiss is recorded
+    with the check that found it, to tune the checks.
+- **The live panel (the Mac app):** the agenda alone in a small window that floats over your call. It follows the
+  recording in progress, and waits for one otherwise.
 - **Note** (`n`) writes your own note at that second, such as a link. **Mute me** (`m`) leaves your voice out; your
   call app's own mute can't be seen from the browser, so mute here too.
+
+## Live panel (the Mac app)
+
+While you record, the Mac app opens a small **live panel** that floats above your call app, even in full screen and
+on every Space, with the meeting's live agenda. Clicking it doesn't take the keyboard from the call; only a field in
+it does. It closes a minute after you stop. Turn that off in **Settings → Recording → Show the live panel while
+recording**; the menu bar item's **Live Panel**, **Window → Live Panel** (⌥⌘L), a shortcut you set in **Settings →
+Shortcuts**, or `ollo://panel` show or hide it any time. Move and resize it: it stays where you leave it.
 
 ## Your calendar (the Mac app)
 

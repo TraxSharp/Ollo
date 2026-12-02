@@ -9,6 +9,15 @@ import { CorrectionsEditor } from "./Corrections";
 import { copyText } from "./copy";
 import { TaskAppPicker } from "./Export";
 import { MeetingTypesEditor } from "./MeetingTypes";
+import { AGENDA_KEY, readAgendaPrefs, TALK_NOTES_KEY, writeAgendaPref } from "./recorder/agenda";
+
+function localStore(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Settings in a browser: this browser's preferences, the word corrections, and every setting Ollo runs with (read-only).
@@ -25,6 +34,7 @@ export function SettingsView({ onSetup }: { onSetup: () => void }) {
   const [inputs, setInputs] = useState(savedChoice);
   const [choosing, setChoosing] = useState(false);
   const [copied, setCopied] = useState<boolean | null>(null);
+  const [prefs, setPrefs] = useState(() => readAgendaPrefs(localStore()));
 
   useEffect(() => {
     readSettings()
@@ -45,6 +55,30 @@ export function SettingsView({ onSetup }: { onSetup: () => void }) {
             onChange={(e) => void setNotify(e.target.checked).then(setNotifyState)}
           />
           Notify me when a transcript or summary is ready (while this tab is in the background)
+        </label>
+        <label className="toggle">
+          <input
+            type="checkbox"
+            checked={prefs.on}
+            onChange={(e) => {
+              writeAgendaPref(localStore(), AGENDA_KEY, e.target.checked);
+              setPrefs(readAgendaPrefs(localStore()));
+            }}
+          />
+          Live agenda while recording: open questions, the Brief ticking off, sections, earlier meetings (the model checks the
+          newest lines every 20 seconds)
+        </label>
+        <label className="toggle">
+          <input
+            type="checkbox"
+            checked={prefs.talkNotes}
+            disabled={!prefs.on}
+            onChange={(e) => {
+              writeAgendaPref(localStore(), TALK_NOTES_KEY, e.target.checked);
+              setPrefs(readAgendaPrefs(localStore()));
+            }}
+          />
+          Talk-time notes: a quiet note when I've talked 3 minutes without the call side speaking
         </label>
         {notifySupported() && Notification.permission === "denied" && (
           <p className="muted small">The browser is blocking notifications for this page. Allow them in its site settings.</p>

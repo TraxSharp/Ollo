@@ -12,6 +12,9 @@ public static class Queries
     public static string ForFollowUp(string task) =>
         $"Instruct: Given an action item from an earlier meeting, find where this meeting talks about it\nQuery: {task}";
 
+    public static string ForRecall(string lines) =>
+        $"Instruct: Given what is being said in a meeting now, find the earlier decision or action item it refers to\nQuery: {lines}";
+
     public static string ForDecision(string decision) =>
         $"Instruct: Given a decision made in a meeting, find earlier decisions about the same thing\nQuery: {decision}";
 }

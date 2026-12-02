@@ -16,6 +16,11 @@
     <NuGetLockFilePath>packages.mac.lock.json</NuGetLockFilePath>
   </PropertyGroup>
 
+  <!-- The live agenda's state (Live/Agenda) is tested from inside. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ollo.Tests" />
+  </ItemGroup>
+
   <!-- Versions live in Directory.Packages.props, beside this file. -->
   <ItemGroup>
     <PackageReference Include="Trax.Core" />

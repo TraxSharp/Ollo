@@ -9,7 +9,8 @@ namespace Ollo.Live;
 /// samples then the right's (same count). Answers the lines from index n on.</item>
 /// <item><c>GET /live/{id}/lines?after=n</c>: the same lines, after Stop.</item>
 /// </list>
-/// Answers <c>{ lines, ended, flags, gist }</c>, or 404 NO_SESSION (never opened, or dropped after two quiet minutes or a restart),
+/// Answers <c>{ lines, ended, flags, gist, agenda }</c> (the agenda: <see cref="Agenda.LiveAgendaView"/>, and its routes
+/// <see cref="Agenda.LiveAgendaRoutes"/>), or 404 NO_SESSION (never opened, or dropped after two quiet minutes or a restart),
 /// 409 ENDED for audio after Stop, 400 BAD_AUDIO.
 /// </summary>
 public static class LiveAudio
@@ -23,7 +24,7 @@ public static class LiveAudio
         app.MapGet("/live/{id}/lines", Get).RequireUserKey();
     }
 
-    private static async Task<IResult> Post(string id, int? after, HttpRequest request, LiveSessions sessions, LiveEngine engine, Catalog.MeetingCatalog catalog, CancellationToken ct)
+    private static async Task<IResult> Post(string id, int? after, HttpRequest request, LiveSessions sessions, LiveEngine engine, Catalog.MeetingCatalog catalog, TimeProvider clock, CancellationToken ct)
     {
         if (sessions.Find(LiveIds.Normal(id) ?? "") is not { } session)
             return Problem(StatusCodes.Status404NotFound, "NO_SESSION");
@@ -39,24 +40,26 @@ public static class LiveAudio
         if (session.Accept(Samples(bytes.AsSpan(0, half)), Samples(bytes.AsSpan(half))) is not { } finished)
             return session.Ended ? Problem(StatusCodes.Status409Conflict, "ENDED") : Problem(StatusCodes.Status404NotFound, "NO_SESSION");
         engine.Enqueue(finished);
-        return await Lines(session, after, catalog, ct).ConfigureAwait(false);
+        return await Lines(session, after, catalog, clock, ct).ConfigureAwait(false);
     }
 
-    private static async Task<IResult> Get(string id, int? after, LiveSessions sessions, Catalog.MeetingCatalog catalog, CancellationToken ct) =>
+    private static async Task<IResult> Get(string id, int? after, LiveSessions sessions, Catalog.MeetingCatalog catalog, TimeProvider clock, CancellationToken ct) =>
         sessions.Find(LiveIds.Normal(id) ?? "") is { } session
-            ? await Lines(session, after, catalog, ct).ConfigureAwait(false)
+            ? await Lines(session, after, catalog, clock, ct).ConfigureAwait(false)
             : Problem(StatusCodes.Status404NotFound, "NO_SESSION");
 
     /// <summary>
     /// The lines since <paramref name="after"/>, with your corrections applied like everywhere else, every flagged
-    /// moment so far, and the latest "so far" (both small, so they are sent whole).
+    /// moment so far, the latest "so far" and the live agenda (all small, so they are sent whole).
     /// </summary>
-    private static async Task<IResult> Lines(LiveSession session, int? after, Catalog.MeetingCatalog catalog, CancellationToken ct)
+    internal static async Task<IResult> Lines(LiveSession session, int? after, Catalog.MeetingCatalog catalog, TimeProvider clock, CancellationToken ct)
     {
         var corrector = await catalog.Corrector(ct).ConfigureAwait(false);
-        var lines = session.Since(after ?? 0).Select(l => l with { Text = corrector.Fix(l.Text) }).ToList();
+        var all = session.Since(0);
+        var lines = all.Skip(Math.Max(0, after ?? 0)).Select(l => l with { Text = corrector.Fix(l.Text) }).ToList();
         var (flags, gist) = session.Notes();
-        return Results.Json(new { lines, ended = session.Ended, flags, gist });
+        var agenda = session.Agenda.View(corrector.Fix, clock.GetUtcNow(), all);
+        return Results.Json(new { lines, ended = session.Ended, flags, gist, agenda });
     }
 
     private static float[] Samples(ReadOnlySpan<byte> pcm)
@@ -67,5 +70,5 @@ public static class LiveAudio
         return samples;
     }
 
-    private static IResult Problem(int status, string problem) => Results.Json(new { problem }, statusCode: status);
+    internal static IResult Problem(int status, string problem) => Results.Json(new { problem }, statusCode: status);
 }

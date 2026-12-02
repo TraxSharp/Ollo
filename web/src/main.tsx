@@ -6,6 +6,7 @@ import { Logo } from "./Logo";
 import { checkServer, guardFetch, ServerTrust, socketParams } from "./identity";
 import { askApp, forgetKey, inApp, readKey, redeemHandoff, saveKey, sessionKey, takeHandoff, useKeyForSession } from "./key";
 import { Working } from "./Working";
+import { AgendaPanel, isAgendaPanel } from "./recorder/AgendaPanel";
 import "./styles.css";
 
 // Every request that carries the key waits until the server has proved it holds it (identity.ts): the GraphQL client,
@@ -82,6 +83,8 @@ function Root() {
         }}
       />
     );
+  // The live agenda alone, for a second window (the Mac app's floating panel): signed in the same way, nothing else.
+  if (isAgendaPanel()) return <AgendaPanel />;
   return (
     <App
       onSignOut={(why) => {

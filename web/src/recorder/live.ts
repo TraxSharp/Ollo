@@ -12,6 +12,8 @@ import { endLive, startLive, TraxOperationError } from "../trax/index.g";
 import { sessionKey } from "../key";
 import { liveRefusal } from "../format";
 import type { LivePiece } from "./capture";
+import { readAgendaPrefs, type LiveAgendaView } from "./agenda";
+import { setAgenda } from "./agendaApi";
 
 export type LiveState = "Opening" | "Streaming" | "Closing" | "Closed" | "Lost";
 type LiveTrigger = "Opened" | "Close" | "Closed" | "Lost";
@@ -35,10 +37,14 @@ export interface LiveFlag {
   strong: boolean;
 }
 
-interface LiveAnswer {
+/** What every live route answers (src/Ollo/Live/LiveAudio.cs). */
+export interface LiveAnswer {
   lines: LiveLine[];
+  ended?: boolean;
   flags?: LiveFlag[];
   gist?: string | null;
+  /** The live agenda (agenda.ts), sent whole each time. */
+  agenda?: LiveAgendaView | null;
 }
 
 const definition: MachineDefinition<LiveState, LiveTrigger> = {
@@ -70,6 +76,7 @@ export class LiveLink {
   lines: LiveLine[] = [];
   flags: LiveFlag[] = [];
   gist: string | null = null;
+  agenda: LiveAgendaView | null = null;
 
   constructor(
     readonly id: string,
@@ -88,7 +95,13 @@ export class LiveLink {
     try {
       const answer = await startLive({ id: this.id });
       if (answer?.output?.problem) this.fire("Lost", { reason: liveRefusal(answer.output.problem) });
-      else this.fire("Opened");
+      else {
+        this.fire("Opened");
+        // This browser's switches (Settings → Recording) go first: with the agenda off nothing is asked.
+        void setAgenda(this.id, readAgendaPrefs(storage()))
+          .then((a) => a && this.takeAgenda(a))
+          .catch(() => undefined);
+      }
     } catch (e) {
       this.fire("Lost", { reason: e instanceof TraxOperationError ? `The app refused live text (${e.code}).` : "Couldn't reach the app." });
     }
@@ -163,17 +176,27 @@ export class LiveLink {
     return this.take((await response.json()) as LiveAnswer);
   }
 
-  /** Takes the new lines, and the flags and "so far" (sent whole each time). True when there were new lines. */
+  /** Takes the new lines, and the flags, "so far" and agenda (sent whole each time). True when there were new lines. */
   private take(answer: LiveAnswer): boolean {
     const fresh = answer.lines.filter((l) => l.index >= this.lines.length);
     const flags = answer.flags ?? this.flags;
     const gist = answer.gist ?? this.gist;
-    const changed = fresh.length > 0 || flags.length !== this.flags.length || gist !== this.gist;
+    const agenda = answer.agenda ?? this.agenda;
+    const changed =
+      fresh.length > 0 || flags.length !== this.flags.length || gist !== this.gist || JSON.stringify(agenda) !== JSON.stringify(this.agenda);
     this.lines = fresh.length > 0 ? [...this.lines, ...fresh] : this.lines;
     this.flags = flags;
     this.gist = gist;
+    this.agenda = agenda;
     if (changed) this.onChange();
     return fresh.length > 0;
+  }
+
+  /** Takes the agenda from an answer of the agenda's own routes (a dismissal, a catch-up), so it shows at once. */
+  takeAgenda(answer: LiveAnswer): void {
+    if (!answer.agenda || JSON.stringify(answer.agenda) === JSON.stringify(this.agenda)) return;
+    this.agenda = answer.agenda;
+    this.onChange();
   }
 
   private fire(trigger: LiveTrigger, input?: Record<string, unknown>): void {
@@ -181,5 +204,13 @@ export class LiveLink {
     if (result.outcome !== "transitioned") return;
     this.snapshot = result.snapshot;
     this.onChange();
+  }
+}
+
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
   }
 }

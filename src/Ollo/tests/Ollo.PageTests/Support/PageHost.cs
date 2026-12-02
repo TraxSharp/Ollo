@@ -59,6 +59,8 @@ public sealed class PageHost : IAsyncDisposable
                 .UseSetting("Ollo:Keys:User", UserKey)
                 .UseSetting("Ollo:DecisionModel", FakeModel.DecisionModel)
                 .UseSetting("Ollo:ModelIdleMinutes", "0")
+                // The live checks every second rather than every 20, so the live agenda's scenarios don't wait.
+                .UseSetting("Ollo:LiveTagEvery", "00:00:01")
                 .ConfigureServices(services =>
                 {
                     services.Replace(ServiceDescriptor.Singleton<IToolRunner>(tools));

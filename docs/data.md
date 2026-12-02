@@ -47,7 +47,7 @@ your own user, with your user's network access. The server listens on `127.0.0.1
 | The page's own storage: its session (the key, while the window is open), a recording in progress (IndexedDB `ollo-recorder`), caches | `~/Library/WebKit/net.traxsharp.ollo`, `~/Library/Caches/net.traxsharp.ollo`, `~/Library/HTTPStorages/net.traxsharp.ollo` | A recording until it's uploaded; the rest until you uninstall |
 | The two keys | Your login Keychain (service "Ollo"), in memory only (new each launch), or wherever your key commands read them from, such as a password manager: Settings → General → *Keep them in* | Until you change them |
 | The notes repo's access token, for an `https://` remote | Your login Keychain, through git's `osxkeychain` helper, for that repo only | Until you disconnect the repo or uninstall |
-| A recording's calendar event, if Settings → Calendar is on: its title, times, calendar, place, series id, and the people invited (names and emails) | The page's storage (`~/Library/WebKit/net.traxsharp.ollo`), with the recording, then with its meeting | 30 days, or until you discard the meeting. Only the title reaches the server, as the meeting's title when it has none |
+| A recording's calendar event, if Settings → Calendar is on: its title, times, calendar, place, series id, and the people invited (names and emails) | The page's storage (`~/Library/WebKit/net.traxsharp.ollo`), with the recording, then with its meeting | 30 days, or until you discard the meeting. Only the title reaches the server, as the meeting's title when it has none, and, while you record, the event's end time, kept in memory with the live agenda until the recording ends |
 
 **Your calendar** is read on this Mac, with macOS's EventKit, only once you turn it on in Settings → Calendar: when
 you record, when the live transcript's Brief opens, and every 15 seconds for the reminder to record if that is on.
@@ -83,11 +83,14 @@ Everything Ollo asks a model goes to the one model server you set, on this Mac o
 | A summary | The whole transcript, in parts of up to 140,000 characters, plus the project's open action items, the tags you use, and the meeting type's sections with what goes in each |
 | The checks after a summary | The decisions and action items, with the transcript turns they cite; earlier decisions and open items of the same project |
 | Ask | Your question, and up to 8 meetings: their notes and the transcript lines that match |
-| A live recording | The newest lines of the live transcript every 20 seconds, and a "so far" of up to the last 60,000 characters every 5 minutes |
+| A live recording | The newest lines of the live transcript every 20 seconds, with the live agenda's checks: the questions raised so far, the Brief's open items, the meeting type's sections, and the project's recent decisions most like one just made; a "so far" of up to the last 60,000 characters every 5 minutes; and, when you press Catch me up, the lines of the stretch it covers |
 | An embedding model, if you set one | Every transcript, with its decisions and action items, to index them; and the words of a search from an AI app (`search_meetings`) |
 
 Ollo keeps none of this in its run history: the history records that a check or a summary ran, not what it read or
-answered.
+answered. The one thing it adds for the live agenda is your keep or dismiss of an item: which check's run made it, its
+kind and status, and yes or no, never its words, kept as labelled data for tuning the checks. The live agenda itself
+(what was found, the project and type you picked, the event's end) is in memory only, with the live session, and goes
+when the session does (two quiet minutes after you stop, or a restart).
 
 ## The model server's own logs
 

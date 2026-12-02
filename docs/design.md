@@ -206,7 +206,40 @@ tuning the bars.
 | `FollowUpItem` | What does this meeting say about an open action item from the project's last six meetings: done, progressed, blocked, not mentioned? | Done (at 0.75) ticks it in its own meeting; the rest are listed under "Since last time". |
 | `CompareDecisions` | Does this decision reverse one from the project's last ten meetings? | At 0.7 it is listed under "Changes earlier decisions". |
 | `FitProject` | Does this meeting, filed under no project, belong in this one, judging by its recent meetings? (once per active project) | The most likely at 0.6 is offered on the page, with the summarizer's title. You file it. |
-| `TagLive` | In the last lines of a live transcript, was something decided, a task taken on, a question left open? | At 0.85 the page notes the moment on the recording; from 0.5 it offers to. |
+| `TagLive` | In the last lines of a live transcript, was something decided, a task taken on, a question left open? | At 0.85 the page notes the moment on the recording; from 0.5 it offers to, and it goes on the live agenda. |
+| `FollowQuestion` (live) | What do the newest lines do with a question raised earlier: answered, still open, dropped? | Answered at 0.7, dropped at 0.8, moves it down the agenda and off "Not discussed yet"; less leaves it open. |
+| `FollowUpItem` (live) | The same question as after the meeting, for each of the Brief's open items against the newest lines. | Done at 0.75 ticks it off on the agenda (not in its meeting: that waits for the summary); progressed or blocked at 0.5 says so. |
+| `FindOwner` (live) | Who took on the task TagLive found: you (the microphone side), someone on the call, unclear? | You at 0.7 ("You took on"), someone else at 0.6; less is unclear. |
+| `MatchSection` (live) | Do the newest lines say something for this section of the meeting's type? (one question per section) | At 0.7 the lines collect under the section. |
+| `SpotRecall` (live) | Do the newest lines refer to an earlier meeting, decision or commitment? | At 0.7 the project's best matching earlier decision or action item (by meaning, at 0.5, with an embedding model; else half its words said) shows as a card. |
+| `CompareDecisions` (live) | The same question as after the meeting, for a decision TagLive found against the project's recent decisions most like it. | At 0.7 a "Changes the decision of" card. |
+
+### The live agenda
+
+While the page records, every 20 seconds (`Ollo:LiveTagEvery`) the newest lines go through the live checks above,
+and what they find is the live agenda: state the app keeps with the live session, in memory, and sends with every live
+answer (`agenda`, beside `lines`, `flags` and `gist`; `Live/Agenda/LiveAgendaView.cs` and its TypeScript twin
+`web/src/recorder/agenda.ts`). The page tells it the project, the meeting type, the calendar event's end and whether
+it is on; it never computes the agenda itself, so the Mac app's floating panel (`/?view=live-panel`, which follows
+`GET /live/current`) shows the same one.
+
+One model server has one card, so each tick's checks are planned and capped (`LivePlan`): at most 16 questions about
+the newest lines, in this order: TagLive (3), recall (1, with a project), the open questions (newest first, up to 6),
+the Brief's open items (the likeliest first, up to 6), the type's sections (up to 6). Then at most 8 about what they
+found: who took on each new task, and whether each new decision reverses its two likeliest earlier ones. Every check
+is its own small train and records its own decision, but a tick's trains run together and their questions go out
+together (`DecisionBatch`): to the chat model as one request (the states side by side), to a decision model one
+request per state (TagLive and recall share the window, so theirs is one). Talk time needs no model. "Catch me up"
+asks the chat model, only when pressed. Like the rest, all of it waits while a summary holds the model.
+
+A decision model is the one to have for this. Without one the chat model answers, one generation of a few seconds per
+tick that the next tick may have to wait for, with probabilities that are its own guesses. A small local System One
+model such as Nimble (`Ollo:DecisionModel`) answers a tick's questions in well under a second, calibrated, and the
+bars above are tuned for it. It runs on the same model server; Ollo doesn't download it.
+
+What you keep or dismiss on the agenda is recorded as a run of its own (`LabelLiveItem`, whose input, kept in the run
+history, names the run whose decision made the item, its kind and status, and your verdict): labelled data for the
+bars, as Review's choices are for the checks after a summary.
 
 The sidebar shows each model as connected or not, from the health check every 30 seconds: connected means the model
 server answered and lists it, and a llama-server router also says whether it is loaded.
