@@ -227,6 +227,14 @@ The page's own buttons (the setup checklist, the summaries banner, Settings) ope
 microphone page, Audio MIDI Setup, or the notes folder in Finder or Obsidian: the page can ask the app for those and
 nothing else (`PageAction`).
 
+Before the page or the sync job gets a key, after every start and restart, the app checks that the server on its port
+is Ollo's own: it sends `POST /identity` a random nonce (never a key), and only a server holding the user key can
+answer with its HMAC. Anything else on the port gets nothing, and the window says so. When the server stops, for
+any reason, the window shows the app's own status page at once and the sync job waits, so nothing keeps sending a
+key to the port while it's down. Before starting the server with a model on this Mac (127.0.0.1, `localhost`), the
+app checks that whatever listens on the model's port runs as you (libproc); another user's process there is
+refused, since it would get every transcript. Nothing listening yet is fine.
+
 While it starts, the window lists the steps (speech tools, the keys, the AI app, the server) with the one it's on,
 and says when a password manager or the Keychain may be waiting for you. A step that takes more than 12 seconds adds *Show the
 Log* and *Settings…*.

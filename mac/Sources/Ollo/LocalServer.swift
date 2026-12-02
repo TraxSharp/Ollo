@@ -37,7 +37,7 @@ final class LocalServer {
         self.pidFile = pidFile
     }
 
-    /// Starts the server with these keys and waits until it answers its health check.
+    /// Starts the server with these keys, waits until it answers its health check, and checks it is ours.
     func start(userKey: String, syncKey: String) async throws {
         stopping = false
         // Just after a restart the old server may still be letting go of the port: give it a few seconds.
@@ -46,6 +46,15 @@ final class LocalServer {
         try Task.checkCancellation()
         try launch(userKey: userKey, syncKey: syncKey)
         try await waitUntilHealthy()
+        // Answering the health check proves nothing: anything on the port could. Before the page or the sync job gets
+        // a key, the server proves it holds the user key (ServerIdentity). If it can't, nothing is sent, and the
+        // server this start launched is stopped.
+        do {
+            try await ServerIdentity.verify(server: url, key: userKey)
+        } catch {
+            await stop()
+            throw Failure(message: error.localizedDescription, log: Paths.tail("server.log"))
+        }
     }
 
     private func launch(userKey: String, syncKey: String) throws {

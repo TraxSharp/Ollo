@@ -47,9 +47,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.muted = muted
             self?.updateIcon()
         }
-        // While the server is down, nothing sends a key to its port: the sync job waits until it is back.
-        server.onStopped = { [weak self] in self?.sync.serverDown() }
-        server.onRestarted = { [weak self] in self?.sync.serverUp() }
+        Self.watch(server, main: main, sync: sync)
+        // Back, and proven to be ours again (LocalServer.start): the page is loaded afresh and the sync job restarted.
+        server.onRestarted = { [weak self] in self?.connect(restart: false) }
         server.onFailure = { [weak self] message, log in
             self?.sync.serverFailed()
             self?.main.showStatus("Ollo's server stopped.", detail: message, problem: true,
@@ -87,6 +87,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             main.show()
         }
         connect(restart: false)
+    }
+
+    /// The server stopped on its own: while it is down, nothing sends a key to its port, where something else could
+    /// be answering meanwhile. The window shows the app's own status page at once (the server's page would keep
+    /// asking with the user key), and the sync job waits.
+    static func watch(_ server: LocalServer, main: MainWindow, sync: SyncJob) {
+        server.onStopped = { [weak main, weak sync] in
+            sync?.serverDown()
+            main?.showStatus("Ollo's server stopped.", detail: "Starting it again…",
+                             buttons: [.init(id: "logs", title: "Show the Log", later: true)])
+        }
     }
 
     // MARK: Connecting
@@ -134,6 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if restart || !server.isRunning {
                     step(2, "Looking for LM Studio or Ollama.")
                     await AIModels.findIfUnset()
+                    try ModelPort.check(Config.modelURL ?? AIApp.lmStudio.base)
                     server.summaryPartChars = await summaryPartChars()
                     step(3, Self.keyNote)
                     let syncKey = try MainWindow.checkKey(try await Keys.read(.sync), name: "sync key")
