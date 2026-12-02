@@ -50,7 +50,8 @@
 # The key goes to curl through a config read from a pipe, so it never appears in argv. Before it is sent anywhere in a
 # run, the app must prove it holds the same key (POST /identity): whatever else answers at OLLO_URL never gets it.
 #
-# Each note is written readable by you only (0600).
+# Each note is written readable by you only (0600). The log names recordings and meetings by the first 12 digits of
+# their SHA-256, never by file name or title.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 umask 077
@@ -252,9 +253,10 @@ app_state() {
 }
 
 send() { # $1: file, $2: its name, $3: its size in bytes
-    local f=$1 name=$2 size=$3 sha reply state problem errors
+    local f=$1 name=$2 size=$3 sha id reply state problem errors
     sha=$(shasum -a 256 "$f" | cut -d' ' -f1)
-    [[ $sha =~ ^[0-9a-f]{64}$ ]] || { log "could not hash $name"; return 1; }
+    [[ $sha =~ ^[0-9a-f]{64}$ ]] || { log "could not hash a recording in the inbox"; return 1; }
+    id=${sha:0:12} # what the log calls it: a file name can say what the meeting was about
 
     # When it was recorded, for the timeline: the file's creation time (the page can correct it).
     local born=0 recorded=""
@@ -264,42 +266,42 @@ send() { # $1: file, $2: its name, $3: its size in bytes
         recorded=", recordedAt: \"$recorded\""
     fi
 
-    load_key || { log "announce $name: no sync key; it stays in the inbox for the next run"; return 1; }
+    load_key || { log "announce $id: no sync key; it stays in the inbox for the next run"; return 1; }
     reply=$(gql "mutation { dispatch { announceMeeting(input: { fileName: $(jq -n --arg s "$name" '$s'), sizeBytes: $size, sha256: \"$sha\"$recorded }) { output { state problem } } } }") ||
-        { log "announce $name: the app did not answer ($URL)"; return 1; }
+        { log "announce $id: the app did not answer ($URL)"; return 1; }
     read -r state problem errors <<<"$(answer announceMeeting <<<"$reply")"
 
     if [ "$errors" != "-" ]; then
-        log "announce $name: refused ($errors)"
+        log "announce $id: refused ($errors)"
         return 1
     fi
     case "$problem" in
         -) ;;
         DUPLICATE)
             if [ "$state" != Announced ]; then
-                log "$name ($sha): the app already has it ($state); $([ "$KEEP" = 1 ] && echo "moving it to sent" || echo "deleting it here")"
+                log "recording $id: the app already has it ($state); $([ "$KEEP" = 1 ] && echo "moving it to sent" || echo "deleting it here")"
                 done_with "$f"
                 return 0
             fi
             ;;
         *)
-            log "announce $name: refused ($problem); moving it to refused"
+            log "announce $id: refused ($problem); moving it to refused"
             move_to "$f" "$REFUSED"
             return 0
             ;;
     esac
 
-    log "$name ($sha, $size bytes): uploading it"
-    upload_recording "$f" "$sha" || { log "upload $name: it stays in the inbox for the next run"; return 1; }
+    log "recording $id ($size bytes): uploading it"
+    upload_recording "$f" "$sha" || { log "upload $id: it stays in the inbox for the next run"; return 1; }
 
     reply=$(gql "mutation { dispatch { meetingArrived(input: { sha256: \"$sha\" }) { output { state problem } } } }") ||
-        { log "arrived $name: the app did not answer"; return 1; }
+        { log "arrived $id: the app did not answer"; return 1; }
     read -r state problem errors <<<"$(answer meetingArrived <<<"$reply")"
     if [ "$errors" != "-" ] || [ "$problem" != "-" ]; then
-        log "arrived $name: refused (${problem/#-/}${errors/#-/}); it stays in the inbox for the next run"
+        log "arrived $id: refused (${problem/#-/}${errors/#-/}); it stays in the inbox for the next run"
         return 1
     fi
-    log "$name: $state; $([ "$KEEP" = 1 ] && echo "moving it to sent" || echo "deleting it here")"
+    log "recording $id: $state; $([ "$KEEP" = 1 ] && echo "moving it to sent" || echo "deleting it here")"
     done_with "$f"
 }
 
@@ -365,14 +367,14 @@ push_note_edits() {
         [ $(($(date +%s) - $(date -r "$file" +%s))) -ge "$NOTE_SETTLE" ] || continue
 
         load_key || return 0
-        log "note $name: sending your edits"
+        log "note ${sha:0:12}: sending your edits"
         code=$(key_curl -o /dev/null -w '%{http_code}' -T "$file" -H 'Content-Type: text/markdown' "$BASE/notes-in/$sha" </dev/null) && [ "$code" = 204 ] ||
-            { log "note $name: could not send it to the app"; continue; }
+            { log "note ${sha:0:12}: could not send it to the app"; continue; }
         reply=$(gql "mutation { dispatch { noteEdited(input: { sha256: \"$sha\", hash: \"$now\" }) { output { state problem } } } }") ||
-            { log "note $name: the app did not answer"; continue; }
+            { log "note ${sha:0:12}: the app did not answer"; continue; }
         read -r state problem errors <<<"$(answer noteEdited <<<"$reply")"
         if [ "$errors" != "-" ] || [ "$problem" != "-" ]; then
-            log "note $name: the app refused your edit (${problem/#-/}${errors/#-/}); it stays as you wrote it"
+            log "note ${sha:0:12}: the app refused your edit (${problem/#-/}${errors/#-/}); it stays as you wrote it"
         fi
         # Sent (or refused for good): not sent again until it changes again.
         printf '%s\t%s\n' "$name" "$now" >"$entry"
@@ -405,7 +407,7 @@ pull_notes() {
         fi
         tmp=$(mktemp "$STATE/note.XXXXXX")
         if ! key_curl -f -o "$tmp" "$BASE/notes/$sha" </dev/null || [ "$(hash_of "$tmp")" != "$hash" ]; then
-            log "notes: $name did not copy whole; next run"
+            log "note ${sha:0:12}: it did not copy whole; next run"
             rm -f "$tmp"
             skipped=1
             continue
@@ -419,7 +421,7 @@ pull_notes() {
         printf '%s\t%s\n' "$name" "$hash" >"$entry"
         : >"$IMPORTED/$sha"
         reply=$(gql "mutation { dispatch { noteFetched(input: { sha256: \"$sha\", version: $version }) { output { state problem } } } }") || true
-        log "note $name: version $version in the vault"
+        log "note ${sha:0:12}: version $version in the vault"
     done < <(jq -r '.data.discover.meetings.pendingNotes.notes[] | [.sha256, (.version|tostring), .hash, .fileName] | @tsv' <<<"$reply")
     [ "$skipped" = 0 ] && printf '%s\n' "$outbox" >"$STATE/notes.outbox"
     return 0
@@ -447,11 +449,11 @@ withdraw_notes() { # $1: the outbox this run started with
         for file in "$NOTES/Meetings"/*.md; do
             [ -f "$file" ] && [ "$(meeting_of "$file")" = "$sha" ] || continue
             rm -f "$file"
-            log "note ${file##*/} withdrawn: the meeting was discarded in the app"
+            log "note ${sha:0:12} withdrawn: the meeting was discarded in the app"
         done
         rm -f "$STATE/notes/$sha"
         reply=$(gql "mutation { dispatch { noteWithdrawn(input: { sha256: \"$sha\" }) { output { state problem } } } }") ||
-            { log "notes: the app did not answer; $sha is withdrawn again next run"; continue; }
+            { log "note ${sha:0:12}: the app did not answer; it is withdrawn again next run"; continue; }
     done < <(jq -r '.data.discover.meetings.withdrawnNotes.notes[]?.sha256' <<<"$reply")
     return 0
 }
@@ -473,19 +475,19 @@ import_notes() {
         sent=$((sent + 1))
         now=$(hash_of "$file")
         code=$(key_curl -o /dev/null -w '%{http_code}' -T "$file" -H 'Content-Type: text/markdown' "$BASE/notes-in/$sha" </dev/null) && [ "$code" = 204 ] ||
-            { log "note ${file##*/}: could not offer it for import; next run"; continue; }
+            { log "note ${sha:0:12}: could not offer it for import; next run"; continue; }
         reply=$(gql "mutation { dispatch { noteImported(input: { sha256: \"$sha\", hash: \"$now\" }) { output { state problem } } } }") ||
-            { log "note ${file##*/}: the app did not answer; next run"; continue; }
+            { log "note ${sha:0:12}: the app did not answer; next run"; continue; }
         read -r state problem errors <<<"$(answer noteImported <<<"$reply")"
         if [ "$errors" != "-" ]; then
-            log "note ${file##*/}: import refused ($errors); next run"
+            log "note ${sha:0:12}: import refused ($errors); next run"
             continue
         fi
         case "$problem" in
-            -) log "note ${file##*/}: brought the meeting back from the note" ;;
+            -) log "note ${sha:0:12}: brought the meeting back from the note" ;;
             KNOWN) ;;
-            DISCARDED) log "note ${file##*/}: the meeting was discarded in the app; not imported" ;;
-            *) log "note ${file##*/}: not imported ($problem)" ;;
+            DISCARDED) log "note ${sha:0:12}: the meeting was discarded in the app; not imported" ;;
+            *) log "note ${sha:0:12}: not imported ($problem)" ;;
         esac
         : >"$IMPORTED/$sha"
     done

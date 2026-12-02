@@ -86,7 +86,7 @@ check "the key command still not run" test ! -e "$KEY_ASKED"
 sync
 check "deleted here once the app had it" test ! -e "$OLLO_SENT/standup.wav"
 check "inbox empty" test -z "$(ls -A "$OLLO_INBOX")"
-check "the run logged Transcribing" grep -q "standup.wav: Transcribing" "$T/sync.log"
+check "the run logged Transcribing, by the recording's hash" grep -q "recording ${SHA:0:12}: Transcribing" "$T/sync.log"
 for _ in $(seq 120); do s=$(state_of "$SHA"); [ "$s" = Transcribing ] || break; sleep 2; done
 check "the meeting reached Transcribed (was $s)" test "$s" = Transcribed
 check "its transcript was written" test -s "$DATA/transcripts/$SHA.md"
@@ -130,7 +130,7 @@ check "and kept it for the next run" grep -q "it stays in the inbox for the next
 check "stopped at the upload: it was not said to have arrived" test "$(grep -c "arrived .*refused" "$T/sync.log")" = 0
 check "the meeting waits in Announced" test "$(state_of "$OTHER")" = Announced
 OLLO_KEEP_RECORDINGS=1 sync
-check "the next run sent it" grep -q "spaced.wav: Transcribing" "$T/sync.log"
+check "the next run sent it" grep -q "recording ${OTHER:0:12}: Transcribing" "$T/sync.log"
 check "and, with OLLO_KEEP_RECORDINGS=1, kept it in sent, name intact" test -f "$OLLO_SENT/it's \"quoted\" & spaced.wav"
 
 echo "7. a run already in progress makes another exit at once"
@@ -247,11 +247,11 @@ sed "s/$SHA/$NEW/g; s/^title: .*/title: \"From another copy\"/" "$(note_of "$OLL
 touch -d '-2 min' "$notes/From another copy.md"
 rm -f "$KEY_ASKED"
 sync_stdin >/dev/null
-check "the run brought the meeting back" grep -q "From another copy.md: brought the meeting back" "$T/sync.log"
+check "the run brought the meeting back" grep -q "note ${NEW:0:12}: brought the meeting back" "$T/sync.log"
 check "the meeting is on the timeline" test "$(user_gql "query { discover { meetings { timeline { meetings { sha256 } } } } }" | jq -r --arg s "$NEW" '[.data.discover.meetings.timeline.meetings[] | select(.sha256 == $s)] | length')" = 1
 check "it is marked as offered to this app" bash -c "ls '$OLLO_STATE'/imported/*/$NEW >/dev/null"
 sync_stdin >/dev/null
-check "the next run does not offer it again" test "$(grep -c "From another copy.md" "$T/sync.log")" = 1
+check "the next run does not offer it again" test "$(grep -c "note ${NEW:0:12}: brought" "$T/sync.log")" = 1
 check "with the key on stdin, the key command was never run" test ! -e "$KEY_ASKED"
 
 echo "13. a discarded meeting's note leaves the vault, and its note is never imported again"
@@ -269,11 +269,12 @@ cp "$T/withdrawn.md" "$notes/Back again.md"
 touch -d '-2 min' "$notes/Back again.md"
 rm -f "$OLLO_STATE"/imported/*/"$OTHER"
 sync_stdin >/dev/null
-check "a copy of its note put back is refused as discarded" grep -q "Back again.md: the meeting was discarded" "$T/sync.log"
+refused="note ${OTHER:0:12}: the meeting was discarded in the app; not imported"
+check "a copy of its note put back is refused as discarded" grep -q "$refused" "$T/sync.log"
 check "and remembered, so it is not offered again" bash -c "ls '$OLLO_STATE'/imported/*/$OTHER >/dev/null"
-before=$(grep -c "Back again.md" "$T/sync.log" || true)
+before=$(grep -c "$refused" "$T/sync.log" || true)
 sync_stdin >/dev/null
-check "the next run leaves it alone" test "$(grep -c "Back again.md" "$T/sync.log")" = "$before"
+check "the next run leaves it alone" test "$(grep -c "$refused" "$T/sync.log")" = "$before"
 rm -f "$notes/Back again.md"
 
 echo "14. a remote with credentials in its address is reported without them"
@@ -313,7 +314,7 @@ check "the repo kept its own history" test "$(git --git-dir="$T/remote2.git" log
 echo "17. a recording over the upload limit is refused at once, not retried"
 truncate -s $(((1 << 30) + 1)) "$OLLO_INBOX/huge.wav"
 sync >/dev/null; sync >/dev/null
-check "the app refused it as too big" grep -q "announce huge.wav: refused (TOO_BIG)" "$T/sync.log"
+check "the app refused it as too big" grep -q "refused (TOO_BIG); moving it to refused" "$T/sync.log"
 check "it was moved to refused" test -f "$OLLO_REFUSED/huge.wav" -a ! -e "$OLLO_INBOX/huge.wav"
 rm -f "$OLLO_REFUSED/huge.wav" "$OLLO_INBOX/huge.wav"
 
@@ -342,7 +343,7 @@ check "two key sources at once are refused" grep -q "set exactly one of" <<<"$ou
 out=$(OLLO_SYNC_KEY_COMMAND= sync) || true
 check "and so is none" grep -q "set exactly one of" <<<"$out"
 out=$(OLLO_SYNC_KEY_COMMAND='printf "  %s \r\nsecond line\n" "$TEST_KEY"' sync)
-check "the first line, trimmed, is the key: the app knows the recording" grep -q "keyless.wav (.*): the app already has it" <<<"$out"
+check "the first line, trimmed, is the key: the app knows the recording" grep -q "recording ${SHA:0:12}: the app already has it" <<<"$out"
 check "the key never reached the log" test "$(grep -c -- "$SYNC_KEY" "$T/sync.log")" = 0
 
 echo "19. something else on the app's address never gets the sync key"
@@ -358,6 +359,10 @@ for mode in wrong none; do
 done
 check "the recording stayed in the inbox" test -f "$OLLO_INBOX/squatted.wav"
 rm -f "$OLLO_INBOX/squatted.wav"
+
+echo "20. the log names recordings and meetings by their hash, never by file name or title"
+named=$(grep -iE "standup|spaced|keyless|huge\.wav|squatted|From another copy|Back again|My title|Their title" "$T/sync.log" | head -3)
+check "no file name or title in it${named:+: $named}" test -z "$named"
 
 echo
 echo "$pass passed, $fail failed"

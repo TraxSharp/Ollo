@@ -75,7 +75,7 @@ check "the identity was asked once a run ($(grep -c '^POST /identity' "$T/reques
     test "$(grep -c '^POST /identity' "$T/requests")" = 2
 check "and before the key went anywhere" awk '/^POST \/identity/ {p = 1} /key=yes/ && !p {bad = 1} END {exit bad}' "$T/requests"
 
-echo "2. a proved app gets the key, and its note is written for this user only"
+echo "2. a proved app gets the key; its note is written for this user only, and the log names no meeting"
 home honest
 git init -q --bare -b main "$T/remote.git"
 mkdir -p "$H/notes"
@@ -90,6 +90,8 @@ note="$H/notes/Meetings/Board pay review.md"
 check "the note reached the vault" test -f "$note"
 mode=$(stat -c %a "$note" 2>/dev/null || stat -f %Lp "$note")
 check "readable by this user only (mode $mode)" test "$mode" = 600
+check "the log names neither the recording nor the meeting" bash -c "! grep -qiE 'standup|CFO|Board pay' '$H/sync.log'"
+check "it names them by their hash" grep -q "note ${MEETING:0:12}: version 1 in the vault" "$H/sync.log"
 subject=$(git --git-dir="$T/remote.git" log -1 --format=%s main 2>/dev/null)
 check "the vault was pushed, with a commit that names no machine ($subject)" \
     bash -c "[[ '$subject' =~ ^Ollo:\ notes,\ [0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}$ ]] && [[ '$subject' != *'$(hostname -s)'* ]]"
