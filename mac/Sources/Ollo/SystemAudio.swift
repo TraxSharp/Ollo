@@ -49,10 +49,14 @@ final class SystemAudio: @unchecked Sendable {
         description.muteBehavior = .unmuted
         try check(AudioHardwareCreateProcessTap(description, &tap), "start listening to this Mac's sound")
 
-        // A tap is read through a private aggregate device built around the current output.
+        // A tap is read through a private aggregate device built around the output sound plays on: the default output,
+        // not the "system output" macOS keeps for alerts, which can be another device altogether (a virtual one such as
+        // Steam's, with inputs of its own). The aggregate's clock follows it.
         var output = AudioObjectID(kAudioObjectUnknown)
-        try check(Self.get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultSystemOutputDevice, &output),
+        try check(Self.get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, &output),
                   "find this Mac's speakers")
+        // The aggregate's input buffers are the output device's own inputs first, if it has any, then the tap's.
+        let tapBuffer = Self.inputStreamCount(output)
         var uid: CFString = "" as CFString
         try check(Self.get(output, kAudioDevicePropertyDeviceUID, &uid), "find this Mac's speakers")
         let aggregate: [String: Any] = [
@@ -78,7 +82,9 @@ final class SystemAudio: @unchecked Sendable {
         try check(AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue) { [weak self] _, input, _, _, _ in
             guard let self else { return }
             let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
-            guard let first = buffers.first, let raw = first.mData else { return }
+            guard let index = Self.tapIndex(buffers: buffers.count, deviceInputs: tapBuffer) else { return }
+            let first = buffers[index]
+            guard let raw = first.mData else { return }
             let floats = raw.assumingMemoryBound(to: Float.self)
             let frames = Int(first.mDataByteSize) / MemoryLayout<Float>.size / (interleaved ? channels : 1)
             var out = [Int16](repeating: 0, count: frames)
@@ -122,6 +128,22 @@ final class SystemAudio: @unchecked Sendable {
         let probe = SystemAudio { _, _ in }
         try? probe.start()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { probe.stop() }
+    }
+
+    /// Which of the aggregate's input buffers is the tap's: the one after the output device's own inputs. With fewer
+    /// buffers than that (the device's inputs went away), the last one; with none, nothing to read.
+    static func tapIndex(buffers: Int, deviceInputs: Int) -> Int? {
+        guard buffers > 0 else { return nil }
+        return min(max(0, deviceInputs), buffers - 1)
+    }
+
+    /// How many input streams a device has (an output device usually has none).
+    private static func inputStreamCount(_ device: AudioObjectID) -> Int {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioObjectPropertyScopeInput,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr else { return 0 }
+        return Int(size) / MemoryLayout<AudioStreamID>.size
     }
 
     private func check(_ status: OSStatus, _ doing: String) throws {
