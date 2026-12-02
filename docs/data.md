@@ -9,11 +9,16 @@ In the Docker-only setup:
 | The recording in the app | The `ollo_data` Docker volume | Until its transcript is written, then deleted (`OLLO_KEEP_AUDIO=true` keeps it, so the page can play it back) |
 | Transcripts, summaries, search indexes, the database | `ollo_data` | Until you delete them |
 | Notes | `~/Ollo/notes`, and `ollo_data` | Yours |
-| The two keys | The `ollo_keys` and `ollo_synckey` volumes; the user key also in your browser | Until you rotate them |
+| A recording the app refused (too big, say) | `~/Ollo/refused` | Until you delete it: nothing clears that folder |
+| The two keys | The `ollo_keys` and `ollo_synckey` volumes; the user key also in your browser's session storage for the page | Until you rotate them (the browser's copy until you close the tab) |
 
-Nothing leaves your machine. The app's only network route is to the model server on your Mac. The one exception is
-one you set up yourself: if you make `~/Ollo/notes` a git repository with a remote, it's pushed there.
-[SECURITY.md](../SECURITY.md) has the full picture.
+`ops/docker/local.sh` makes `~/Ollo`, its inbox and its notes folder readable by your user only, and the sync job
+writes each note that way.
+
+The app's only network route is to the model server on your Mac, which reads whole transcripts (below). The sync
+container has git off, so nothing is pushed anywhere from Docker; if you make `~/Ollo/notes` a git repository with a
+remote yourself and push it, read [Your notes repo](#your-notes-repo) first. [SECURITY.md](../SECURITY.md) has the full
+picture.
 
 ## Deleting everything
 
@@ -34,15 +39,100 @@ your own user, with your user's network access. The server listens on `127.0.0.1
 | What | Where | For how long |
 |---|---|---|
 | Meetings: the database, transcripts, summaries, search indexes | `~/Library/Application Support/Ollo/data` | Until you delete them |
-| A recording waiting to be transcribed | `intake/` in that folder | Until its transcript is written, then deleted |
+| A recording waiting to be transcribed | `intake/` in that folder | Until its transcript is written, then deleted. If transcription fails, the recording and its work files stay until you press **Retry** (which needs them) or **Discard** |
 | Speech tools and models (about 600 MB, downloaded once you agree, and checked against the SHA-256 sums inside the app) | `~/Library/Application Support/Ollo/stt` | Until you uninstall, or *Re-download* in Settings → Storage |
-| Logs (`server.log`, `sync.log`) | `~/Library/Logs/Ollo` | Each is started afresh past 10 MB, keeping one older copy |
-| Inbox, notes | `~/Ollo/inbox`, `~/Ollo/notes` | As above |
+| Logs (`server.log`, `sync.log`) | `~/Library/Logs/Ollo` | Each is started afresh past 10 MB, keeping one older copy. `sync.log` names recordings and meetings by the first 12 digits of their hash, never by file name or title |
+| Inbox, notes | `~/Ollo/inbox`, `~/Ollo/notes`, readable by your user only | As above |
+| A recording the app refused (too big, say) | `~/Ollo/refused` | Until you delete it: nothing clears that folder |
+| The page's own storage: its session (the key, while the window is open), a recording in progress (IndexedDB `ollo-recorder`), caches | `~/Library/WebKit/net.traxsharp.ollo`, `~/Library/Caches/net.traxsharp.ollo`, `~/Library/HTTPStorages/net.traxsharp.ollo` | A recording until it's uploaded; the rest until you uninstall |
 | The two keys | Your login Keychain (service "Ollo"), in memory only (new each launch), or wherever your key commands read them from, such as a password manager: Settings → General → *Keep them in* | Until you change them |
 | The notes repo's access token, for an `https://` remote | Your login Keychain, through git's `osxkeychain` helper, for that repo only | Until you disconnect the repo or uninstall |
 
 **Deleting everything:** Settings → Storage → **Uninstall Ollo…**, with **Also delete my meetings** ticked, removes
-the app, its data, speech tools, logs and settings, Ollo's keys in your Keychain, and the notes repo's access token
-if Ollo saved it. Your notes and any keys in your password manager stay: remove them with `rm -rf ~/Ollo`, and in
-your password manager.
+the app, its data, speech tools, logs and settings, the page's WebKit storage and caches, Ollo's keys in your
+Keychain, and the notes repo's access token if Ollo saved it. Your notes and any keys in your password manager stay:
+remove them with `rm -rf ~/Ollo`, and in your password manager.
 Then clear the site data for `127.0.0.1` in any browser you opened Ollo in. [SECURITY.md](../SECURITY.md#this-mac-the-mac-app) has more.
+
+### Spotlight and Time Machine
+
+- **Spotlight:** the app keeps Spotlight out of its data folder (`~/Library/Application Support/Ollo/data`), so
+  transcripts and summaries there aren't indexed. The notes vault, `~/Ollo/notes`, is indexed like any folder of
+  yours, so its transcripts show up in Spotlight searches. To keep them out, add the folder in System Settings →
+  Spotlight → Search Privacy.
+- **Time Machine** backs up the data folder and the vault like everything else, so a meeting you discard stays in
+  older backups until Time Machine deletes them. To leave Ollo out of backups:
+  ```bash
+  tmutil addexclusion ~/Library/Application\ Support/Ollo/data ~/Ollo
+  ```
+  In the Docker-only setup the meetings live in Docker's disk image, which Time Machine backs up unless you exclude it.
+
+## What the model server sees
+
+Everything Ollo asks a model goes to the one model server you set, on this Mac or your own network. What it's sent:
+
+| When | What |
+|---|---|
+| A summary | The whole transcript, in parts of up to 140,000 characters, plus the project's open action items and the tags you use |
+| The checks after a summary | The decisions and action items, with the transcript turns they cite; earlier decisions and open items of the same project |
+| Ask | Your question, and up to 8 meetings: their notes and the transcript lines that match |
+| A live recording | The newest lines of the live transcript every 20 seconds, and a "so far" of up to the last 60,000 characters every 5 minutes |
+| An embedding model, if you set one | Every transcript, with its decisions and action items, to index them |
+
+Ollo keeps none of this in its run history: the history records that a check or a summary ran, not what it read or
+answered.
+
+## The model server's own logs
+
+The model server may keep its own copy of all of the above.
+
+- **LM Studio** writes a log of the requests its server handles, request bodies included (so whole transcripts), in
+  `~/.lmstudio/server-logs`, and keeps it until you delete it. Its documentation names no setting that stops this, so
+  clear the folder now and then, and after you discard a meeting:
+  ```bash
+  rm -rf ~/.lmstudio/server-logs/*
+  ```
+  Look at LM Studio's Developer tab and its settings for a logging switch in your version, and check the folder after
+  changing it. Uninstalling Ollo doesn't touch LM Studio's files.
+- **Ollama** logs to `~/.ollama/logs/server.log` on a Mac, and to the system journal on Linux. By default those logs
+  have the requests' sizes and timings, not their text; with `OLLAMA_DEBUG=1` set they can include what the model
+  was sent, so leave it unset. `ollama run` keeps what you type in it in `~/.ollama/history`; Ollo's requests don't
+  go there.
+- **Any other server** (llama-server, vLLM, …): check what it logs. Request logging is often a flag.
+
+## Your notes repo
+
+Connecting the vault to a git repository (Settings → Notes & Sync → **Connect a Repo…**, or a remote you add by hand)
+copies your meetings to wherever that repository lives. Before you connect one:
+
+- **Each note contains the meeting's full transcript,** with its summary, decisions, action items and your notes.
+- **Anyone with access to the repository reads every meeting in it,** and every clone of it keeps them all.
+- **Auto-sync is on once a repository is connected:** the sync job commits and pushes on its own once the vault has
+  been quiet for 5 minutes. Turn it off with the switch on the page, and press **Sync** when you want to push.
+- **A discarded meeting's note stays in the repository's history.** Discarding deletes the note from the vault and,
+  on the next push, from the repository's current files, but every earlier commit still has it. Ollo never rewrites
+  a repository's history for you.
+
+### Purging a note from the repo's history
+
+To remove a discarded meeting's note from the history too, by hand, with
+[git filter-repo](https://github.com/newren/git-filter-repo):
+
+1. Turn auto-sync off on the page, and press **Sync** once so everything is pushed.
+2. Find every name the note had (a renamed note, and any conflict copy, had others). `<sha>` is the meeting's hash,
+   the `meeting:` line in its front matter:
+   ```bash
+   git -C ~/Ollo/notes log --all --format= --name-only -S '<sha>' | sort -u
+   ```
+3. In a fresh clone (filter-repo refuses to work elsewhere), remove those files from every commit, then force-push:
+   ```bash
+   git clone <your repo's address> /tmp/notes-purge && cd /tmp/notes-purge
+   git filter-repo --invert-paths --path 'Meetings/<the note>.md' --path 'Meetings/<its other name>.md'
+   git remote add origin <your repo's address>
+   git push --force --all origin && git push --force --tags origin
+   ```
+4. **Every other clone still has the old history,** your own `~/Ollo/notes` included, and pushes it back on its next
+   sync. Replace each one with a fresh clone: move the old folder away, clone the repository in its place, and delete
+   the old folder once the new one works. Ask everyone else with a clone to do the same.
+5. Your git host may keep copies of its own (cached views, pull requests, forks). On GitHub, ask GitHub Support to
+   remove cached views and references; elsewhere, see your host's documentation.

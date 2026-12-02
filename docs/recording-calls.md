@@ -1,9 +1,13 @@
 # Recording the other side of a call
 
+**First, tell the people on the call that you're recording it.** Where you or they are, recording a call may need
+everyone's consent, not just yours; when in doubt, ask, and stop if anyone says no. Ollo doesn't tell anyone for you.
+
 **In the Mac app you don't need BlackHole.** Choose **Everything this Mac plays** for "Other people on a call" (it's
 the default there): the app records what the Mac plays, apart from Ollo itself, through a Core Audio tap (macOS
-14.4 or later). macOS asks once for "System Audio Recording Only". You hear the call as usual; wear headphones so the
-others don't reach your microphone too. BlackHole still works in the app, and is the way in a browser:
+14.4 or later). macOS asks once for "System Audio Recording Only". That records **everything the Mac plays**, not
+just the call: other apps, videos and notification sounds are in the recording and the transcript too, so quiet them
+while you record. You hear the call as usual; wear headphones so the others don't reach your microphone too. BlackHole still works in the app, and is the way in a browser:
 
 The page records two inputs at once: your microphone, and what your call app plays. macOS has no built-in way to
 capture another app's sound, so you install **BlackHole 2ch**, a free, open-source virtual audio device, and send the

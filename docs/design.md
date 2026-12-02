@@ -5,10 +5,19 @@
 Local notetakers exist, but the ones looked at were unsandboxed, replaced their own code with whatever one
 maintainer's GitHub served, and had product analytics turned on by default. Recording and summarizing a conversation
 needs none of that. Ollo is built so that every component can be read, and so that nothing it runs can reach
-anything it doesn't need. The Mac app does update itself from this repository's releases, but asks first (and the
-automatic check can be turned off), installs only an update signed with the project's EdDSA key, and that check is
-its only call out besides the first start's downloads and your model server. In
-the two setups below, no project code runs on your Mac itself; it all runs in containers. The Mac app's "This Mac"
+anything it doesn't need.
+
+The Mac app does update itself from this repository's releases. It asks first (and the automatic check can be turned
+off), and installs only an update signed with the project's EdDSA key, listed in an appcast signed with it too. That
+doesn't make the updates independent of one person's GitHub account: the private key is a secret of the repository's
+`release` environment on GitHub, and is also in the maintainer's own Keychain. Someone who took over the maintainer's
+GitHub account could run a release and sign an update. What stands in the way is that each release waits for the
+maintainer's approval in that environment, and the account's own protection; if that isn't enough for you, turn the
+check off and update by hand. The update check is one of the app's few calls out, with the first start's downloads,
+your model server (on this Mac or your own network: Ollo refuses any other address), and your notes repo if you
+connect one.
+
+In the two setups below, no project code runs on your Mac itself; it all runs in containers. The Mac app's "This Mac"
 mode is the exception: it runs the same server on your Mac, without a container
 ([SECURITY.md](../SECURITY.md#this-mac-the-mac-app)).
 
@@ -31,7 +40,9 @@ Keychain, or a password manager the sync job reads with a command.
 
 In both setups:
 - **The app's network is closed:** its only route is to the model server.
-- **Requests carry a key:** the page sends the user key, and the sync job the sync key, as `X-Api-Key`.
+- **Requests carry a key:** the page sends the user key, and the sync job the sync key, as `X-Api-Key`. Before
+  either sends its key, the app has to prove it holds the same key (`POST /identity`: an HMAC of a fresh nonce), so
+  whatever else answers at the app's address never gets it.
 - **The sync job only talks HTTP:** it uploads recordings, fetches notes and sends your edits back. It never touches
   the app's files directly.
 
@@ -160,8 +171,9 @@ one extra. An extra speaker can be merged later; two people folded into one can'
 
 The app sends the transcript to an OpenAI-compatible model server, asking for JSON in a fixed schema: a gist, a
 summary, decisions, action items with owners, open questions, and topic tags. It also passes the tags you already use,
-so they stay consistent. A long meeting is summarized in parts that fit the model's context, and the parts are then
-merged. Some servers, such as LM Studio with Qwen, return the structured answer in `reasoning_content`; the client
+so they stay consistent. A long meeting is summarized in parts of up to 140,000 characters, and the parts are then
+merged. The model server sees the whole transcript; [data.md](data.md#what-the-model-server-sees) lists everything
+it's sent. Some servers, such as LM Studio with Qwen, return the structured answer in `reasoning_content`; the client
 reads it from either field.
 
 <img src="images/decisions.png" width="800" alt="The Decisions view: every decision from every meeting, newest first, each linking back to its meeting.">
@@ -204,15 +216,20 @@ for Parakeet TDT with modified beam search, but on test speech it changed nothin
 ## Obsidian notes
 
 Each meeting is one Markdown note: front matter (for Obsidian Bases), the gist, the summary, the decisions, the action
-items as checkboxes, a **My notes** section, and the transcript.
+items as checkboxes, a **My notes** section, and the full transcript. The sync job writes each note readable by your
+user only, and its log names meetings by their hash, never by title.
 
 - **What comes back:** when you edit the note, the sync job sends it back. The app keeps your title, date, project,
   tags, My notes and ticked items. Everything else in the note is rewritten on the next export.
 - **Discarding a meeting** deletes its transcript, summary and note in the app, and withdraws the note: the sync job
-  deletes it from the vault, and so from the git repository on its next push.
-- **Sharing:** the vault can be a git repository. The sync job then commits, merges and pushes, either when you press
-  Sync on the page or on its own once the vault has been quiet for 5 minutes. When two people change the same lines,
-  yours stays in the note and theirs is kept beside it as a conflict copy.
+  deletes it from the vault, and the next push deletes it from the repository's files. Its earlier versions stay in
+  the repository's git history, transcript included, in every clone, until you purge them by hand
+  ([data.md](data.md#purging-a-note-from-the-repos-history)). Ollo never rewrites a repository's history itself.
+- **Sharing:** the vault can be a git repository. Every note in it carries the whole transcript, so anyone with access
+  to the repository reads every meeting. The sync job commits, merges and pushes when you press Sync on the page, and,
+  since auto-sync is on once a repository is connected, on its own once the vault has been quiet for 5 minutes (the
+  page's switch turns that off). When two people change the same lines, yours stays in the note and theirs is kept
+  beside it as a conflict copy.
 - **Where git runs:** on your Mac, in the server setup and in the Mac app, with your own SSH key, or for an `https://`
   remote with an access token kept in the Keychain (the Mac app's **Connect a Repo…**). Any git server works. The
   Docker-only setup leaves git off, because the sync container never gets your credentials.

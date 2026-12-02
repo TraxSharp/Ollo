@@ -30,11 +30,37 @@ This section is about the Docker-only and server setups. The Mac app's "This Mac
   off. The speech models and sherpa-onnx are checked against SHA-256 sums in the repository.
 - **Other people on your network.** In the Docker-only setup the page listens on `127.0.0.1` only. On a server it's
   reachable only over your Tailscale network, through HTTPS, and only from the devices your tailnet policy allows.
+- **Something else answering at the app's address.** Before the page, the Mac app or the sync job sends its key, the
+  app has to prove it holds the same key (see [The app proves who it is](#the-app-proves-who-it-is)). A program that
+  took the port while Ollo was down gets no key.
+- **Transcripts going to a model server on the internet.** The model server must be on the same machine or a private
+  network: loopback, RFC 1918 and IPv6 unique-local or link-local addresses, Tailscale (100.64.0.0/10,
+  fd7a:115c:a1e0::/48, `*.ts.net`), `.local` names and Docker's `host.docker.internal`. The app refuses any other
+  address at startup, and checks the address of every connection it makes, so a DNS answer can't swap in a public
+  one later.
 - **A compromised container.** Containers run as non-root users, with read-only file systems, every Linux capability
   dropped, and `no-new-privileges`. On a server they also run under a dedicated no-login user with its own range of
   user IDs, and the app gets a seccomp profile that refuses new user namespaces, the mount API and the kernel keyring.
 
 It does not protect against someone who already controls your Mac or the server, or who has your user key.
+
+The Docker-only setup relies on Docker's internal networks: use Docker Engine 26 or later (or 25.0.4 or later in
+25.x; Docker Desktop 4.29 or later ships 26). Older versions let a container on an internal network send DNS queries
+out through the host (CVE-2024-29018).
+
+## What goes over the network
+
+- **The Mac app, running everything on this Mac:** the speech tools and models, once you agree (GitHub, and
+  ffmpeg.martin-riedl.de, a third-party build host for ffmpeg); the update check against this repository's GitHub
+  releases, without cookies; your model server, on this Mac or your own network; your notes repo, if you connect one.
+- **The Mac app with a server:** the update check, your notes repo, and the server over Tailscale (HTTPS).
+- **Docker only:** the app reaches the model server on your Mac and nothing else. The image build downloads through
+  the allowlist proxy.
+- **A server:** the app reaches only the model server, through a Unix socket. The Tailscale node talks to Tailscale's
+  coordination and relay servers, with its log upload turned off (`--no-logs-no-support`); the pod's DNS goes to
+  1.1.1.1 and 9.9.9.9; and the pod's firewall asks 1.1.1.1 for the router's public address every 5 minutes. The node's
+  HTTPS certificate puts its name (`<name>.<tailnet>.ts.net`) in public Certificate Transparency logs, so pick a name
+  that says nothing ([docs/server.md](docs/server.md#what-the-server-sends-out)).
 
 ## Where your data lives, and for how long
 
@@ -44,17 +70,31 @@ It does not protect against someone who already controls your Mac or the server,
 | A file in `~/Ollo/inbox` | That folder | Until the app has it, then deleted (`OLLO_KEEP_RECORDINGS=1` keeps it in `~/Ollo/sent`) |
 | The recording in the app | `intake/` in the app's data volume | Until the transcript is written, or the meeting is discarded, then deleted (`Ollo__KeepAudio=true` keeps it) |
 | Transcripts, summaries, notes, the database | The app's data volume | Until you delete them |
-| Notes in Obsidian | `~/Ollo/notes` | Yours. If you give that folder a git remote, the sync job pushes it there. |
+| A recording the app refused | `~/Ollo/refused` | Until you delete it |
+| Notes in Obsidian | `~/Ollo/notes` | Yours. If you give that folder a git remote, the sync job pushes it there (below). |
+| The app's run history | The database | Each run is kept, but not its input or output: no transcript, summary or question |
 
-Transcripts are sent to the model server you configure, to be summarized. It runs on your Mac or your server; if you
-point `OLLO_MODEL_URL` somewhere else, they go there.
+The folders under `~/Ollo` are readable by your user only, and so is each note the sync job writes.
+
+**The model server** reads whole transcripts: [docs/data.md](docs/data.md#what-the-model-server-sees) lists what it's
+sent. It runs on your Mac, your server or your own network, and may keep its own logs of it: LM Studio keeps every
+request in `~/.lmstudio/server-logs` until you delete it ([docs/data.md](docs/data.md#the-model-servers-own-logs)).
+On a Mac, the Mac app checks that whatever listens on a loopback model port runs as your own user, so another account
+on the Mac can't take the port and receive transcripts. The server in Docker or on a Linux machine can't see other
+users' processes, so it can't check this: on a shared server, start your model server before Ollo and keep it
+running, or give it a Unix socket as the server setup does.
+
+**Your notes repo,** if you connect one, gets each meeting's full transcript, and anyone with access to it reads every
+meeting. Auto-sync is on once a repo is connected. A discarded meeting's note leaves the repo's files on the next push
+but stays in its git history, in every clone, until you purge it by hand
+([docs/data.md](docs/data.md#purging-a-note-from-the-repos-history)).
 
 ## Keys
 
 There are two keys, each 40 random letters and digits.
 
-- **The user key** is for the page. It is kept in your browser's local storage for the app's address, and the page
-  sends it with every request.
+- **The user key** is for the page. It is kept in your browser's session storage for the app's address (gone when
+  you close the tab), and the page sends it with every request.
 - **The sync key** is for the sync job. It can deliver recordings, report on the vault, and send back what you
   changed in Obsidian: a meeting's title, date, project, tags, your notes and ticked action items, or a whole meeting
   brought back from its note, transcript included. So whoever holds it can change those details of a meeting, or add
@@ -85,12 +125,29 @@ It asks the server for a one-time code (`POST /key-handoff`, with the user key) 
 The page removes the code from the address at once and trades it for the key (`POST /key-handoff/redeem`). A code
 works once, within 60 seconds, so the browser's history keeps nothing that opens Ollo.
 
+## The app proves who it is
+
+The page, the Mac app and the sync job each check, before they send their key, that the app at the other end holds
+the same key. Each sends `POST /identity` with a fresh random nonce (32 bytes, base64url) and which key it means
+(`user` or `sync`), and the app answers `HMAC-SHA256(key, "ollo-identity:" + nonce)`. The answer proves the app holds
+the key without revealing it, and a fresh nonce means an old answer can't be replayed.
+
+- **The Mac app** checks with the user key after the server is healthy and after every restart, before it loads the
+  page or starts the sync job. On a wrong or missing answer it shows the failure and sends no key. When the server
+  stops, the window shows the status page at once and the sync job stops.
+- **The page** checks with WebCrypto before its first request with the key, and again after a failed request or a
+  reconnect. On a wrong answer it stops and says "This isn't your Ollo server".
+- **The sync job** checks with the sync key before the first request in a run that carries it, using `openssl`. On a
+  wrong or missing answer it logs why and sends nothing.
+
 ## What answers without a key
 
 - **`/trax/health`:** "Healthy", or not.
-- **`/sync/state`:** three opaque values: a counter that changes when there are new notes, the id of the last "Sync
-  now" request, and whether auto-sync is on. It lets the sync job stay idle without asking for its key. It reveals no
-  meeting content.
+- **`/sync/state`:** three values: an opaque random token that changes when there are new notes (it says nothing
+  about when), the id of the last "Sync now" request, and whether auto-sync is on. It lets the sync job stay idle
+  without asking for its key. It reveals no meeting content.
+- **`POST /identity`:** the proof described above, for a nonce of exactly 43 base64url characters. It reveals nothing
+  about the key, and is rate-limited.
 - **`POST /key-handoff/redeem`:** the user key, for a one-time code the Mac app asked for with that key in the last
   60 seconds. Any other code gets 404.
 - **`/` and the operations console's page:** the page's code only. Every piece of data they show comes through
@@ -107,13 +164,14 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   and shipped inside the app), ffmpeg and the sherpa-onnx speech tools, and the sync job (`ops/mac/ollo-sync.sh`)
   all run as your own user. There is no seccomp profile, no egress proxy and no firewall: they can reach anything
   your user can, the network included. The server listens on `127.0.0.1` only, and every request still needs a key.
+  The model server it talks to must be on this Mac or your own network; Settings refuses any other address.
   The app you download from the releases is built from a tagged commit by this repository's release workflow
   (`.github/workflows/release.yml`) on GitHub's runners; you can also build it yourself (`mac/build.sh`). Releases are
   signed ad hoc for now, not with an Apple Developer ID, so macOS asks you to approve the first launch. Transcripts go
   only to the model server you choose in Settings → AI Models.
 - **What is downloaded, once you agree.** About 600 MB of speech tools and models, into
   `~/Library/Application Support/Ollo/stt`: sherpa-onnx and the models from sherpa-onnx's GitHub releases, and
-  ffmpeg from ffmpeg.martin-riedl.de. Every file is checked against a SHA-256 sum that ships inside the app (the same
+  ffmpeg from ffmpeg.martin-riedl.de, a third-party build host for ffmpeg. Every archive and every file is checked against a SHA-256 sum that ships inside the app (the same
   `ops/docker/models.sha256` the image uses, and `mac/Resources/stt-macos.sha256` for the macOS tools). The folder
   is put in place only once every file matches; anything that doesn't is deleted, never run. ffmpeg and ffprobe are
   GPL builds, run as separate programs and never shipped inside the app; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
@@ -121,9 +179,16 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
 - **Updates.** The app checks for updates with [Sparkle](https://sparkle-project.org): it fetches `appcast.xml`
   from this repository's latest release on GitHub, once a day if the automatic check is on (Settings → General; the
   app asks the first time), or when you choose **Check for Updates…**. It sends no data of yours, only what any
-  download sends (and Sparkle's system profile is off). An update is installed only when you agree, and only if its
-  signature matches the EdDSA public key inside the app ([docs/releasing.md](docs/releasing.md)). This and the first
-  start's downloads are the app's only calls out, besides the model server you choose.
+  download sends: no cookies are stored or sent, and Sparkle's system profile is off. The appcast carries the release
+  notes as text, so the update dialog loads nothing else, and it is itself signed. An update is installed only when
+  you agree, and only if its signature matches the EdDSA public key inside the app
+  ([docs/releasing.md](docs/releasing.md)). That key's private half is a secret of this repository's `release`
+  environment on GitHub, and is in the maintainer's own Keychain: someone who took over the maintainer's GitHub
+  account could sign an update. Each release waits for the maintainer's approval, and you can turn the check off.
+- **The app's only calls out** are these: the first start's downloads (once you agree), the update check, the model
+  server you choose, and your notes repo if you connect one.
+- **`ollo://` links** (from Shortcuts, say) ask before they record, mute or sync, unless you started them from
+  Ollo itself.
 - **Where the keys can be kept** (Settings → General → *Keep them in*):
   - **This Mac's Keychain** (the default): generic passwords of service "Ollo" in your login Keychain.
   - **Nowhere:** in memory only. In this mode, two random keys made each launch; with a server, typed when the app
@@ -143,13 +208,18 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   |---|---|
   | Meetings: the database, transcripts, summaries, notes waiting to be fetched | `~/Library/Application Support/Ollo/data` |
   | Speech tools and models | `~/Library/Application Support/Ollo/stt` |
-  | Logs (`server.log`, `sync.log`) | `~/Library/Logs/Ollo` |
-  | Inbox, Obsidian notes, the sync job's state | `~/Ollo` |
+  | Logs (`server.log`, `sync.log`; the sync log names meetings by hash, never by title) | `~/Library/Logs/Ollo` |
+  | Inbox, Obsidian notes, refused recordings, the sync job's state (readable by your user only) | `~/Ollo` |
+  | The page's storage and caches (a recording in progress until it's uploaded) | `~/Library/WebKit/net.traxsharp.ollo`, `~/Library/Caches/net.traxsharp.ollo`, `~/Library/HTTPStorages/net.traxsharp.ollo` |
   | Settings | the app's preferences (`net.traxsharp.ollo`) |
   | The notes repo's access token (an `https://` remote) | your login Keychain, through git's `osxkeychain` helper, for that repo only |
 
+- **Spotlight and Time Machine.** The app keeps Spotlight out of its data folder; the notes vault stays indexed like
+  any folder of yours. Time Machine backs both up, so a discarded meeting stays in older backups
+  ([docs/data.md](docs/data.md#spotlight-and-time-machine) says how to exclude them).
+- **A failed transcription** keeps its recording and work files until you press **Retry** or **Discard**.
 - **Wiping it.** In Settings → Storage, choose **Uninstall Ollo…** and tick **Also delete my meetings**. That
-  removes the app, its data, speech tools, logs and settings, Ollo's two keys in your Keychain, and the notes
+  removes the app, its data, speech tools, logs and settings, the page's WebKit storage and caches, Ollo's two keys in your Keychain, and the notes
   repo's access token if Ollo saved it (a git login you set up yourself stays). It leaves your notes and any keys
   in your password manager, so then run `rm -rf ~/Ollo`, delete the two keys from your password manager if you kept
   them there, and clear the site data for `127.0.0.1` in any browser you opened Ollo in.
@@ -166,4 +236,8 @@ Then clear the site data for `127.0.0.1:5400` in your browser.
 
 **Server:** run `podstacks systemctl --user stop ollo`, then
 `podstacks podman volume rm ollo_data ollo_ts-state`, then `sudo rm -rf /var/lib/podstacks/Ollo`. Remove
-the node from your Tailscale admin console.
+the node from your Tailscale admin console. The node's name stays in public Certificate Transparency logs
+([docs/server.md](docs/server.md#what-the-server-sends-out)).
+
+**Anywhere:** a model server's own logs (LM Studio's `~/.lmstudio/server-logs`), Time Machine backups, and your notes
+repo's history are outside Ollo: [docs/data.md](docs/data.md) says how to clear each.

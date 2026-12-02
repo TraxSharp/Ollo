@@ -6,7 +6,7 @@
 </h1>
 
 <p align="center">
-  <b>Private meeting notes. Your calls are transcribed and summarized on your own machine, and stay there.</b><br>
+  <b>Private meeting notes. Your calls are transcribed and summarized on machines you own, and go nowhere else unless you send them.</b><br>
   Speaker-labelled transcripts, summaries, decisions and action items in your Obsidian vault.<br>
   No cloud, no account, no telemetry.
 </p>
@@ -28,16 +28,39 @@ there comes back.
 
 ## Private by design
 
-- **Everything happens on your machine.** Speech recognition runs on the CPU with open models. Summaries come from a
-  model server you run yourself, such as LM Studio or Ollama. There is no Ollo service to sign up for and nothing
-  to log in to.
-- **No telemetry.** Ollo doesn't count, track or report anything about you or your meetings.
-- **Your data is files you own:** a database and Markdown notes in folders on your disk. Delete them and they're gone.
+- **Speech is recognized on your machine.** It runs on the CPU with open models: on your Mac, or on your own server.
+- **Summaries come from a model server on this Mac or your own network** (your LAN, or Tailscale), such as LM Studio
+  or Ollama. Ollo refuses any other address. That server reads whole transcripts
+  ([what it sees](docs/data.md#what-the-model-server-sees)), and LM Studio keeps a log of every request in
+  `~/.lmstudio/server-logs` until you delete it ([docs/data.md](docs/data.md#the-model-servers-own-logs)).
+- **No Ollo service, no account, no telemetry.** Ollo doesn't count, track or report anything about you or your
+  meetings.
+- **Your data is files you own:** a database and Markdown notes on your disk, readable by your user only. Discarding a
+  meeting deletes it from Ollo; copies outside Ollo, such as Time Machine backups and a notes repo's history, are
+  yours to clear ([docs/data.md](docs/data.md)).
+- **Your notes repo, if you connect one, gets everything.** Each note contains the meeting's full transcript, and anyone
+  with access to the repo reads every one. Once a repo is connected, auto-sync is on: notes are pushed on their own
+  (the switch on the page turns it off). A discarded meeting's note leaves the repo's files, but stays in its git
+  history until you purge it by hand ([how](docs/data.md#purging-a-note-from-the-repos-history)).
+- **Recording people is your responsibility.** Tell everyone on the call. Where you or they are, recording may need
+  everyone's consent. In the Mac app, *Everything this Mac plays* records all of the Mac's sound, not just the call.
 - **What goes over the network, all of it:**
-  - the speech tools and models, once, only after you say yes: about 600 MB from GitHub and ffmpeg's site, each file
-    checked against a hash pinned in the app;
-  - a check for updates, once a day, against this repository's releases (Settings → General turns it off);
-  - otherwise only where you point it: your own model server, and your notes' git repository if you connect one.
+  - **The Mac app, running everything on this Mac:**
+    - the speech tools and models, once, only after you say yes: about 600 MB from GitHub (sherpa-onnx's releases)
+      and ffmpeg.martin-riedl.de (a third-party build host for ffmpeg), each file checked against a SHA-256 pinned in
+      the app;
+    - a check for updates, once a day, against this repository's releases on GitHub, with no cookies (Settings →
+      General turns it off), and an update's disk image when you agree to install it;
+    - your model server, on this Mac or your own network;
+    - your notes repo, if you connect one.
+  - **The Mac app with a server:** the update check and your notes repo as above, and your server over Tailscale
+    (HTTPS). The app checks that the server holds your key before it sends it.
+  - **Docker only:** the app reaches nothing but the model server on your Mac. Building the images downloads packages,
+    base images and the speech models through an allowlist proxy. The notes repo isn't synced from Docker.
+  - **A server:** the app's container reaches only the model server on the server's loopback. The server's Tailscale
+    node talks to Tailscale's coordination and relay servers (its log upload is off), its DNS goes to 1.1.1.1 and
+    9.9.9.9, and its firewall asks 1.1.1.1 for the router's public address every 5 minutes
+    ([docs/server.md](docs/server.md#what-the-server-sends-out)).
 - **In Docker it goes further:** the app's container can't reach the internet at all, only your model server.
 
 [SECURITY.md](SECURITY.md) has the details: what's protected, from whom, and how.
@@ -60,14 +83,17 @@ For a Mac with Apple silicon and macOS 14 or later (recording the other side of 
    each file against a hash in the app.
 
 Updates come through [Sparkle](https://sparkle-project.org): Ollo checks this repository's releases, asks before
-installing, and installs only an update signed with the project's key. **Ollo → Check for Updates…** checks now,
-and Settings → General turns the automatic check off. [mac/README.md](mac/README.md) covers the app in detail, and
+installing, and installs only an update signed with the project's key, from a list of updates signed with it too.
+**Ollo → Check for Updates…** checks now, and Settings → General turns the automatic check off. Be clear about who
+holds that key: it is a secret of this repository's `release` environment on GitHub, and in the maintainer's own
+Keychain. Someone who took over the maintainer's GitHub account could sign an update, so each release needs the
+maintainer's approval on GitHub, and you can turn the check off and update by hand. [mac/README.md](mac/README.md) covers the app in detail, and
 building it yourself.
 
 ## Run it in Docker
 
 For any Mac with [Docker Desktop](https://www.docker.com/products/docker-desktop/) (8 GB of memory for its VM), or
-Linux with Docker. This is also how you develop Ollo:
+Linux with Docker (Docker Engine 26 or later, or 25.0.4 or later in 25.x: [docs/install.md](docs/install.md)). This is also how you develop Ollo:
 
 ```bash
 git clone https://github.com/TraxSharp/Ollo.git && cd Ollo
@@ -88,7 +114,7 @@ the few minutes of setup.
 |---|---|
 | [The Mac app](mac/README.md) | This Mac or a server, Settings, the keys, building it |
 | [Installing with Docker](docs/install.md) | Requirements, model servers, settings, updating, troubleshooting |
-| [Recording calls](docs/recording-calls.md) | BlackHole and your call app |
+| [Recording calls](docs/recording-calls.md) | Telling people, BlackHole and your call app |
 | [Using Ollo](docs/using.md) | Recording, the checked notes, follow-ups, corrections, Ask, shortcuts |
 | [Your data](docs/data.md) | What is kept where, for how long, and how to delete it |
 | [Running it on a server](docs/server.md) | The app on a Linux machine over Tailscale; your Mac keeps the page |
@@ -113,7 +139,8 @@ at first start (the Mac app) or while the image is built (Docker), never bundled
 Speech runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) and
 [onnxruntime](https://onnxruntime.ai) (MIT). The app is built on [Trax](https://github.com/TraxSharp/Trax),
 [HotChocolate](https://chillicream.com) and ASP.NET Core; the page on React. Audio is converted with
-[ffmpeg](https://ffmpeg.org), which the Mac app downloads separately (see below).
+[ffmpeg](https://ffmpeg.org), which the Mac app downloads separately, from ffmpeg.martin-riedl.de, a third-party
+build host (see below).
 
 ## License
 

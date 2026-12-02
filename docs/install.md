@@ -8,7 +8,7 @@ page on your Mac, see [server.md](server.md).
 | | |
 |---|---|
 | Machine | A Mac with Apple Silicon or Intel. Linux works too (the same Docker setup, with Docker Engine or Docker Desktop), though recording the call there needs your own loopback device. |
-| Docker | Docker Desktop with at least **8 GB of memory** for its VM (Settings → Resources). |
+| Docker | Docker Desktop 4.29 or later with at least **8 GB of memory** for its VM (Settings → Resources); on Linux, Docker Engine 26 or later, or 25.0.4 or later in 25.x. Older versions let a container on an internal network send DNS queries out (CVE-2024-29018), and the app's network is meant to have no way out but the proxy. `docker version` shows the Engine's. |
 | Disk | About **10 GB** free for the first build; about 3 GB once it's done. |
 | Speed | About 7 minutes of transcription per hour of audio on an Apple Silicon Mac. |
 | Languages | 25 European languages, including English, Spanish, French and German ([Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)). |
