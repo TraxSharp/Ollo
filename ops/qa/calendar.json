@@ -1,0 +1,79 @@
+{
+  "_about": "The QA build's fake calendar (ops/qa/mac-up.sh). Times are relative to when mac-up.sh (or mac-up.sh --calendar) runs: startSeconds/startMinutes from now, minutes long; allDay events are today; repeatDays + occurrences makes a series (one occurrence per number in occurrences, counted in repeats from today: -1 is repeatDays days earlier). me: true marks you among the attendees. mac-up.sh writes the real calendar, with ISO times, to ~/Library/Application Support/Ollo QA/calendar.json.",
+  "calendars": [
+    { "id": "qa-work", "title": "Work", "account": "QA (fake)" },
+    { "id": "qa-personal", "title": "Personal", "account": "QA (fake)" }
+  ],
+  "events": [
+    {
+      "id": "qa-design-review",
+      "title": "Design review: timeline v2",
+      "calendar": "qa-work",
+      "startMinutes": -5,
+      "minutes": 30,
+      "location": "Zoom",
+      "attendees": [
+        { "name": "QA Tester", "email": "qa.tester@example.com", "me": true },
+        { "name": "Dana Whitfield", "email": "dana@example.com" },
+        { "name": "Marcus Lee", "email": "marcus@example.com" },
+        { "name": "Lucy Tran", "email": "lucy@example.com" }
+      ]
+    },
+    {
+      "id": "qa-budget-declined",
+      "title": "Budget review (declined)",
+      "calendar": "qa-work",
+      "startMinutes": -2,
+      "minutes": 30,
+      "declined": true,
+      "attendees": [
+        { "name": "QA Tester", "email": "qa.tester@example.com", "me": true },
+        { "name": "Finance Team", "email": "finance@example.com" }
+      ]
+    },
+    {
+      "id": "qa-offsite",
+      "title": "Company offsite (all day)",
+      "calendar": "qa-work",
+      "allDay": true,
+      "attendees": [
+        { "name": "QA Tester", "email": "qa.tester@example.com", "me": true },
+        { "name": "Everyone", "email": "all@example.com" }
+      ]
+    },
+    {
+      "id": "qa-acme-checkin",
+      "title": "Acme check-in",
+      "calendar": "qa-work",
+      "startSeconds": 90,
+      "minutes": 25,
+      "location": "Google Meet",
+      "attendees": [
+        { "name": "QA Tester", "email": "qa.tester@example.com", "me": true },
+        { "name": "Erin Walsh", "email": "erin@acme.example" },
+        { "name": "Dana Whitfield", "email": "dana@example.com" }
+      ]
+    },
+    {
+      "id": "qa-weekly-1on1",
+      "title": "Dana / Marcus 1:1",
+      "calendar": "qa-work",
+      "startMinutes": 180,
+      "minutes": 30,
+      "repeatDays": 7,
+      "occurrences": [-2, -1, 0, 1],
+      "attendees": [
+        { "name": "QA Tester", "email": "qa.tester@example.com", "me": true },
+        { "name": "Marcus Lee", "email": "marcus@example.com" }
+      ]
+    },
+    {
+      "id": "qa-dentist",
+      "title": "Dentist (personal calendar)",
+      "calendar": "qa-personal",
+      "startMinutes": -10,
+      "minutes": 60,
+      "attendees": []
+    }
+  ]
+}

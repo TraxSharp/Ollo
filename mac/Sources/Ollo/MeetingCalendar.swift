@@ -33,7 +33,7 @@ final class MeetingCalendar {
 
     // MARK: Access
 
-    var eventAccess: EKAuthorizationStatus { EKEventStore.authorizationStatus(for: .event) }
+    var eventAccess: EKAuthorizationStatus { Flavor.fakeCalendar ? .fullAccess : EKEventStore.authorizationStatus(for: .event) }
     var hasEventAccess: Bool { eventAccess == .fullAccess }
 
     /// Asks macOS for the calendars (the first time it shows its own prompt); true once allowed.
@@ -48,7 +48,7 @@ final class MeetingCalendar {
 
     /// Asks macOS for Reminders, the first time the page sends something there.
     func requestReminders() async -> Bool {
-        if EKEventStore.authorizationStatus(for: .reminder) == .fullAccess { return true }
+        if Flavor.fakeCalendar || EKEventStore.authorizationStatus(for: .reminder) == .fullAccess { return true }
         let granted = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
             store.requestFullAccessToReminders { granted, _ in done.resume(returning: granted) }
         }
@@ -60,7 +60,7 @@ final class MeetingCalendar {
 
     /// Every calendar on this Mac, for Settings: id, title and its account.
     func calendars() -> [(id: String, title: String, account: String)] {
-        guard hasEventAccess else { return [] }
+        guard hasEventAccess, !Flavor.fakeCalendar else { return Flavor.fakeCalendars() }
         return store.calendars(for: .event)
             .map { ($0.calendarIdentifier, $0.title, $0.source?.title ?? "") }
             .sorted { ($0.account, $0.title) < ($1.account, $1.title) }
@@ -68,7 +68,7 @@ final class MeetingCalendar {
 
     /// The events of the counted calendars overlapping from `from` to `to`; none while off or without access.
     func events(from: Date, to: Date) -> [CalendarEvent] {
-        guard on, hasEventAccess else { return [] }
+        guard on, hasEventAccess, !Flavor.fakeCalendar else { return Flavor.fakeEvents(self, from: from, to: to) }
         let skip = off
         let calendars = store.calendars(for: .event).filter { !skip.contains($0.calendarIdentifier) }
         guard !calendars.isEmpty else { return [] }
@@ -112,7 +112,7 @@ final class MeetingCalendar {
     /// Adds the page's items to Reminders, in the list named (if there is one by that name) or the default list.
     /// Returns how many were added.
     func addReminders(_ request: RemindersRequest) async throws -> Int {
-        guard await requestReminders() else {
+        if Flavor.fakeCalendar { return try Flavor.addReminders(request) }; guard await requestReminders() else {
             throw RemindersFailure(message: "Ollo isn't allowed to use Reminders. Allow it in System Settings → Privacy & Security → Reminders.")
         }
         let lists = store.calendars(for: .reminder)
@@ -136,3 +136,90 @@ final class MeetingCalendar {
         return request.items.count
     }
 }
+
+#if OLLO_QA
+/// The QA build's calendar and Reminders. calendar.json is
+///   { "calendars": [{ "id", "title", "account" }],
+///     "events": [{ "id", "title", "calendar" (an id), "start", "end" (ISO 8601), "allDay", "declined",
+///                  "attendees": [{ "name", "email", "me" }], "location", "seriesId" }] }
+/// and is read afresh each time, so a new one takes effect at once. reminders.json is an array of
+/// { "list", "title", "notes", "due", "addedAt" }.
+enum QAFakeCalendar {
+    private struct File: Decodable {
+        struct Calendar: Decodable {
+            let id: String
+            let title: String
+            let account: String?
+        }
+
+        struct Person: Decodable {
+            let name: String?
+            let email: String?
+            let me: Bool?
+        }
+
+        struct Event: Decodable {
+            let id: String
+            let title: String?
+            let calendar: String?
+            let start: Date
+            let end: Date
+            let allDay: Bool?
+            let declined: Bool?
+            let attendees: [Person]?
+            let location: String?
+            let seriesId: String?
+        }
+
+        let calendars: [Calendar]
+        let events: [Event]
+    }
+
+    private static func load() -> File? {
+        guard let data = try? Data(contentsOf: QA.calendarFile) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        do { return try decoder.decode(File.self, from: data) } catch {
+            Paths.note("QA: \(QA.calendarFile.path) isn't a calendar: \(error)")
+            return nil
+        }
+    }
+
+    static func calendars() -> [(id: String, title: String, account: String)] {
+        (load()?.calendars ?? []).map { ($0.id, $0.title, $0.account ?? "QA") }
+    }
+
+    static func events(from: Date, to: Date, off: Set<String>) -> [CalendarEvent] {
+        guard let file = load() else { return [] }
+        let titles = Dictionary(file.calendars.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
+        return file.events
+            .filter { $0.start < to && $0.end > from && !off.contains($0.calendar ?? "") }
+            .map { e in
+                let people = e.attendees ?? []
+                return CalendarEvent(
+                    id: e.id, title: e.title ?? "", start: e.start, end: e.end, allDay: e.allDay ?? false,
+                    declined: e.declined ?? false,
+                    attendees: people.map { .init(name: $0.name ?? $0.email ?? "", email: $0.email ?? "") },
+                    withOthers: people.contains { $0.me != true },
+                    calendar: titles[e.calendar ?? ""] ?? "", location: e.location, seriesId: e.seriesId)
+            }
+    }
+
+    static func addReminders(_ request: RemindersRequest) throws -> Int {
+        let iso = ISO8601DateFormatter()
+        var all = (try? JSONSerialization.jsonObject(with: Data(contentsOf: QA.remindersFile))) as? [[String: Any]] ?? []
+        for item in request.items {
+            var due: Any = NSNull()
+            if let d = item.due {
+                due = [d.year, d.month, d.day].compactMap { $0 }.map { String(format: "%02d", $0) }.joined(separator: "-")
+                    + (d.hour.map { String(format: "T%02d:%02d", $0, d.minute ?? 0) } ?? "")
+            }
+            all.append(["list": request.list ?? "Reminders (default)", "title": item.title, "notes": item.notes ?? NSNull(),
+                        "due": due, "addedAt": iso.string(from: Date())])
+        }
+        try FileManager.default.createDirectory(at: QA.root, withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: all, options: [.prettyPrinted, .sortedKeys]).write(to: QA.remindersFile, options: .atomic)
+        return request.items.count
+    }
+}
+#endif

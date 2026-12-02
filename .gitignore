@@ -27,3 +27,5 @@ xcuserdata/
 *.xcarchive
 # What a release run writes (docs/releasing.md).
 .release-version
+# QA (ops/qa): the throwaway instance's keys, settings, inbox, notes and seeded audio.
+ops/qa/.qa/

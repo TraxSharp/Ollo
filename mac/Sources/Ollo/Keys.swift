@@ -179,7 +179,7 @@ enum Keys {
 
 /// Ollo's two keys in the login Keychain: generic passwords of service "Ollo", one per key.
 enum Keychain {
-    private static let service = "Ollo"
+    private static let service = Flavor.name
 
     private static func query(_ key: KeyName) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key.label]

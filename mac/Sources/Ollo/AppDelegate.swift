@@ -40,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateIcon()
 
         HotKeys.shared.onCommand = { [weak self] in self?.perform($0) }
-        HotKeys.shared.registerAll()
+        if Flavor.shortcuts { HotKeys.shared.registerAll() }
         main.onReload = { [weak self] in self?.connect(restart: false) }
         main.onRecording = { [weak self] recording, muted in
             if recording, self?.recording == false {
@@ -396,7 +396,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls where url.scheme?.lowercased() == "ollo" {
+        for url in urls where url.scheme?.lowercased() == Flavor.scheme {
             let host = (url.host ?? "").lowercased()
             if host == "settings" {
                 // ollo://settings, or ollo://settings/recording (general, recording, calendar, models, notes, shortcuts,

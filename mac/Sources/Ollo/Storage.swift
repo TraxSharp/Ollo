@@ -5,7 +5,7 @@ import ServiceManagement
 /// logs, or everything (Uninstall). The notes folder (~/Ollo) and keys kept in a password manager are the person's and
 /// are never removed here; Ollo's own Keychain items (its keys, and a notes repo token it saved) go with Uninstall.
 enum Storage {
-    static let olloFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Ollo", isDirectory: true)
+    static let olloFolder = Flavor.home.appendingPathComponent("Ollo", isDirectory: true)
     static let notes = olloFolder.appendingPathComponent("notes", isDirectory: true)
     static let lmStudioModels = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".lmstudio/models", isDirectory: true)
 
@@ -18,7 +18,7 @@ enum Storage {
     /// Makes ~/Ollo and its folders for their owner only (0700), and tightens any that are looser: recordings and
     /// notes on their way are nobody else's on this Mac. What is inside keeps its own modes; the folder already
     /// keeps others out.
-    static func secureFolders(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+    static func secureFolders(home: URL = Flavor.home) {
         let fm = FileManager.default
         for folder in folders(home: home) {
             try? fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

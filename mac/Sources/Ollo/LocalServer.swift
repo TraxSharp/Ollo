@@ -100,7 +100,7 @@ final class LocalServer {
         // ffmpeg and ffprobe are found on PATH (ConvertToWav, DecodeWords).
         p.environment = [
             "PATH": "\(Paths.stt.appendingPathComponent("ffmpeg").path):/usr/bin:/bin:/usr/sbin:/sbin",
-            "HOME": FileManager.default.homeDirectoryForCurrentUser.path,
+            "HOME": Flavor.home.path,
             "TMPDIR": FileManager.default.temporaryDirectory.path,
             "ASPNETCORE_ENVIRONMENT": "Production",
             "DOTNET_CLI_TELEMETRY_OPTOUT": "1",

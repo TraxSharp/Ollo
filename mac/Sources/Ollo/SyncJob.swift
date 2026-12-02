@@ -8,7 +8,7 @@ import Foundation
 /// on the script's stdin.
 @MainActor
 final class SyncJob {
-    static let label = "net.traxsharp.ollo.sync"
+    static let label = Flavor.syncLabel
     static let plist = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/\(label).plist")
 
     /// The Ollo the job talks to: this Mac's, or a server's when the app runs the job for it.
@@ -97,7 +97,7 @@ final class SyncJob {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
         p.arguments = [script.path]
-        p.environment = Self.environment(url: url, home: FileManager.default.homeDirectoryForCurrentUser.path, keyCommand: command)
+        p.environment = Self.environment(url: url, home: Flavor.home.path, keyCommand: command)
         let log = Paths.log("sync.log")
         p.standardOutput = log
         p.standardError = log
@@ -119,7 +119,7 @@ final class SyncJob {
     /// The sync job remembers which vault notes it has offered each copy of Ollo for import
     /// (~/Ollo/.sync/imported); forgetting that offers every note again, and the app brings back what it lacks.
     static func forgetImports() {
-        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Ollo/.sync/imported", isDirectory: true)
+        let folder = Flavor.home.appendingPathComponent("Ollo/.sync/imported", isDirectory: true)
         try? FileManager.default.removeItem(at: folder)
     }
 

@@ -8,6 +8,11 @@
 #                                  Info.plist (never mac/Resources/Info.plist), with the key its updates are checked
 #                                  against (mac/Resources/sparkle-public-key.txt; none: updates are off), and the
 #                                  server and THIRD_PARTY_NOTICES.md required.
+#   bash mac/build.sh --qa       → mac/build/Ollo QA.app, for QA only (ops/qa/mac-up.sh): compiled with -DOLLO_QA, as
+#                                  "Ollo QA" (net.traxsharp.ollo.qa, URL scheme ollo-qa, no update feed), keeping
+#                                  everything in ~/Library/Application Support/Ollo QA, with a fake calendar and
+#                                  Reminders (QA and Flavor in mac/Sources/Ollo/Paths.swift). Its server comes from
+#                                  OLLO_QA_SERVER_DIR (default mac/build/server). Never with --release or --install.
 # Needs only the Xcode command line tools. Signed with MAC_SIGN_IDENTITY (default "-": ad hoc, with the hardened
 # runtime), which is fine on this Mac. With a Developer ID identity, every Mach-O inside is signed with the hardened
 # runtime and a secure timestamp, ready for notarization (docs/releasing.md).
@@ -20,17 +25,26 @@ APP="$OUT/Ollo.app"
 IDENTITY="${MAC_SIGN_IDENTITY:--}"
 
 fail() { echo "build.sh: $*" >&2; exit 1; }
-INSTALL=0 RELEASE=0 VERSION="" BUILD=""
+INSTALL=0 RELEASE=0 QA=0 VERSION="" BUILD=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --install) INSTALL=1 ;;
         --release) RELEASE=1 ;;
+        --qa) QA=1 ;;
         --version) [ $# -ge 2 ] || fail "--version needs a version, such as 1.2.3"; VERSION="$2"; shift ;;
         --build) [ $# -ge 2 ] || fail "--build needs a build number, such as 45"; BUILD="$2"; shift ;;
-        *) fail "unknown option $1 (options: --install, --release --version X.Y.Z --build N)" ;;
+        *) fail "unknown option $1 (options: --install, --release --version X.Y.Z --build N, --qa)" ;;
     esac
     shift
 done
+SWIFT_FLAGS=()
+SERVER="$OUT/server"
+if [ "$QA" = 1 ]; then
+    [ "$RELEASE$INSTALL" = 00 ] || fail "--qa builds a QA app only: not with --release or --install"
+    APP="$OUT/Ollo QA.app"
+    SWIFT_FLAGS=(-Xswiftc -DOLLO_QA)
+    SERVER=${OLLO_QA_SERVER_DIR:-$OUT/server} # mac-up.sh builds one from this checkout into the QA folder
+fi
 if [ "$RELEASE" = 1 ]; then
     [ -n "$VERSION" ] && [ -n "$BUILD" ] || fail "--release needs --version and --build"
     # Sparkle compares the build number (CFBundleVersion), so each release's must be larger than the last one's.
@@ -42,7 +56,7 @@ elif [ -n "$VERSION$BUILD" ]; then
     fail "--version and --build go with --release"
 fi
 
-swift build --package-path "$HERE" -c release --arch arm64
+swift build --package-path "$HERE" -c release --arch arm64 ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"}
 PRODUCTS=$(swift build --package-path "$HERE" -c release --arch arm64 --show-bin-path)
 BIN="$PRODUCTS/Ollo"
 
@@ -56,6 +70,14 @@ rm -rf "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices" "$APP
 install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/Ollo"
 cp "$HERE/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$HERE/Resources/MenuBar.svg" "$APP/Contents/Resources/MenuBar.svg"
+if [ "$QA" = 1 ]; then
+    # Its own identity, so its defaults, Keychain items, TCC grants, notifications and links are never the real app's;
+    # no update feed.
+    /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier net.traxsharp.ollo.qa" -c "Set :CFBundleName Ollo QA" \
+        -c "Set :CFBundleDisplayName Ollo QA" -c "Delete :SUFeedURL" \
+        -c "Set :CFBundleURLTypes:0:CFBundleURLName net.traxsharp.ollo.qa.commands" \
+        -c "Set :CFBundleURLTypes:0:CFBundleURLSchemes:0 ollo-qa" "$APP/Contents/Info.plist"
+fi
 if [ "$RELEASE" = 1 ]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $BUILD" "$APP/Contents/Info.plist"
     # Updates are installed only when signed with the private half of this key (Sparkle's EdDSA). One line, base64.
@@ -88,8 +110,8 @@ sign() {
     fi
 }
 
-if [ -x "$OUT/server/Ollo" ]; then
-    cp -R "$OUT/server" "$APP/Contents/Resources/server"
+if [ -x "$SERVER/Ollo" ]; then
+    cp -R "$SERVER" "$APP/Contents/Resources/server"
     # Only for crash dumps, which under the hardened runtime it couldn't take anyway.
     rm -f "$APP/Contents/Resources/server/createdump"
     # Every Mach-O in it (found by what it is, not by name) is signed before the app is: libraries first, then the

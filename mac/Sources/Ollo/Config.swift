@@ -129,7 +129,7 @@ enum Config {
 
     /// The sync job's LaunchAgent settings, if someone set one up for a server (docs/server.md has an example).
     static func syncJob() -> [String: String]? {
-        let plist = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/net.traxsharp.ollo.sync.plist")
+        let plist = Flavor.home.appendingPathComponent("Library/LaunchAgents/net.traxsharp.ollo.sync.plist")
         guard let dict = NSDictionary(contentsOf: plist) as? [String: Any] else { return nil }
         return dict["EnvironmentVariables"] as? [String: String]
     }

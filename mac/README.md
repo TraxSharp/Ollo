@@ -46,6 +46,19 @@ The server is built in Docker through the egress proxy, like everything else her
 the Mac (Xcode command line tools). Without mac/build/server, the app can only connect to a server. Signed ad hoc,
 which is enough on your own Mac; someone else opening an ad hoc build meets Gatekeeper once (see Updates).
 
+### QA build
+
+`bash ops/qa/mac-up.sh` builds and opens **Ollo QA** (`bash mac/build.sh --qa` → `mac/build/Ollo QA.app`), a copy for
+trying changes by hand that never meets your real Ollo or its data: bundle id `net.traxsharp.ollo.qa` (its own
+defaults, Keychain service "Ollo QA", permissions and notifications), links `ollo-qa://`, no updates, no global
+shortcuts, the sync LaunchAgent left alone; meetings, speech tools and notes in `~/Library/Application Support/Ollo QA`,
+logs in `~/Library/Logs/Ollo QA`, the server on port 5420, and its server built from the checkout into `ops/qa/.qa`.
+The calendar and Reminders are fakes: the calendar is `ops/qa/calendar.json` with fresh times (`mac-up.sh --calendar`
+renews them), and Reminders writes to `reminders.json` in that folder. All of this is compiled in only with
+`-DOLLO_QA` (`QA` and `Flavor` in `Sources/Ollo/Paths.swift`, `QAFakeCalendar` in `MeetingCalendar.swift`); without it
+the app compiles to the same bytes as before the QA build existed, so keep `Flavor`'s uses on the lines they replace.
+`bash ops/qa/mac-down.sh` removes all of it, permissions included (`.claude/skills/qa/SKILL.md` has the rest).
+
 ## Updates
 
 The app updates itself with [Sparkle](https://sparkle-project.org) 2 (pinned in `Package.swift`). It reads the latest

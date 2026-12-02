@@ -12,7 +12,7 @@ final class Updater {
     init(info: [String: Any] = Bundle.main.infoDictionary ?? [:]) {
         Self.refuseCookies()
         // Sparkle asks on the second launch whether to check on its own, "Check Automatically" first.
-        controller = Self.isConfigured(info)
+        controller = Flavor.updates && Self.isConfigured(info)
             ? SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
             : nil
     }

@@ -1,0 +1,132 @@
+# ---------------------------------------------------------------------------
+# A throwaway Ollo for QA (ops/qa/up.sh starts it, ops/qa/down.sh removes all of it). The same containers as the
+# Docker-only setup (compose.yaml), under other names so nothing is shared with the real one:
+#   project ollo-qa; containers, images, networks and volumes all named ollo-qa*; the page on 127.0.0.1:${OLLO_QA_PORT}
+#   (default 5499); networks under ${OLLO_QA_SUBNET} (default 172.29); the inbox and notes in ops/qa/.qa/home, never
+#   ~/Ollo; the keys made by up.sh, kept in ops/qa/.qa (a QA-only key, not yours).
+# Run it through up.sh, which sets the variables below.
+# ---------------------------------------------------------------------------
+name: ollo-qa
+
+x-proxy-args: &proxy
+  HTTP_PROXY: http://${OLLO_QA_SUBNET:-172.29}.11.2:3128
+  HTTPS_PROXY: http://${OLLO_QA_SUBNET:-172.29}.11.2:3128
+  http_proxy: http://${OLLO_QA_SUBNET:-172.29}.11.2:3128
+  https_proxy: http://${OLLO_QA_SUBNET:-172.29}.11.2:3128
+
+x-locked: &locked
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  app:
+    <<: *locked
+    image: ollo-qa-app:latest
+    container_name: ollo-qa-app
+    build:
+      context: ../..
+      dockerfile: ops/docker/Dockerfile
+      target: runtime
+      args: *proxy
+    depends_on: [egress]
+    environment:
+      Ollo__KeysDir: /keys
+      Ollo__AllowedHosts: "localhost;127.0.0.1;[::1];app"
+      Ollo__TimeZone: ${OLLO_QA_TIMEZONE:-UTC}
+      Ollo__ModelUrl: ${OLLO_QA_MODEL_URL:-http://host.docker.internal:1234/v1}
+      Ollo__Model: ${OLLO_QA_MODEL:-qwen3.6-35b-a3b}
+      Ollo__EmbeddingModel: ${OLLO_QA_EMBEDDING_MODEL:-}
+      Ollo__KeepAudio: "true"
+      HTTP_PROXY: http://egress:3128
+      HTTPS_PROXY: http://egress:3128
+      NO_PROXY: localhost,127.0.0.1
+    volumes:
+      - data:/data
+      - keys:/keys:ro
+    networks: [app]
+    tmpfs:
+      - /tmp
+      - /home/app
+
+  ingress:
+    <<: *locked
+    image: ollo-qa-egress:latest
+    container_name: ollo-qa-ingress
+    entrypoint: ["socat", "TCP-LISTEN:5400,fork,reuseaddr", "TCP:app:5400"]
+    user: proxy
+    depends_on: [app]
+    ports:
+      - "127.0.0.1:${OLLO_QA_PORT:-5499}:5400"
+    networks: [app, outside]
+
+  sync:
+    <<: *locked
+    image: ollo-qa-sync:latest
+    container_name: ollo-qa-sync
+    build:
+      context: ../..
+      dockerfile: ops/docker/Dockerfile
+      target: sync
+      args: *proxy
+    depends_on: [app]
+    environment:
+      TZ: ${OLLO_QA_TIMEZONE:-UTC}
+      OLLO_SETTLE_SECONDS: "5"
+      OLLO_NOTE_SETTLE_SECONDS: "5"
+    volumes:
+      - ${OLLO_QA_HOME:?run ops/qa/up.sh}:/ollo
+      - synckey:/key:ro
+    networks: [app]
+    tmpfs:
+      - /tmp
+
+  egress:
+    <<: *locked
+    image: ollo-qa-egress:latest
+    container_name: ollo-qa-egress
+    build:
+      context: ../docker/egress
+    # The model server on the Mac by its IPv4 address only (up.sh finds it): Docker Desktop also gives
+    # host.docker.internal an IPv6 address, which squid prefers and which doesn't reach a server listening on 127.0.0.1.
+    extra_hosts: ["host.docker.internal:${OLLO_QA_HOST_GATEWAY:-host-gateway}"]
+    environment:
+      OLLO_SUBNET: ${OLLO_QA_SUBNET:-172.29}
+    networks:
+      app:
+        ipv4_address: ${OLLO_QA_SUBNET:-172.29}.10.2
+      build:
+        ipv4_address: ${OLLO_QA_SUBNET:-172.29}.11.2
+      outside: {}
+    tmpfs:
+      - /tmp
+      - /var/spool/squid
+      - /run
+
+networks:
+  app:
+    name: ollo-qa_app
+    internal: true
+    ipam:
+      config:
+        - subnet: ${OLLO_QA_SUBNET:-172.29}.10.0/24
+  build:
+    name: ollo-qa_build
+    internal: true
+    ipam:
+      config:
+        - subnet: ${OLLO_QA_SUBNET:-172.29}.11.0/24
+  outside:
+    name: ollo-qa_outside
+
+volumes:
+  # Made by up.sh (the keys go in before the app starts) and removed by down.sh.
+  data:
+    name: ollo-qa_data
+    external: true
+  keys:
+    name: ollo-qa_keys
+    external: true
+  synckey:
+    name: ollo-qa_synckey
+    external: true
