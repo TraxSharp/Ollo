@@ -40,7 +40,9 @@ final class MeetingCalendar {
     func requestEvents() async -> Bool {
         if hasEventAccess { return true }
         let granted = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
-            store.requestFullAccessToEvents { granted, _ in done.resume(returning: granted) }
+            // @Sendable: EventKit answers on its own queue, and a closure written here would otherwise be the main
+            // actor's, which Swift checks when it's called: the first answer crashed the app.
+            store.requestFullAccessToEvents { @Sendable granted, _ in done.resume(returning: granted) }
         }
         if granted { store.reset() }
         return granted
@@ -50,7 +52,9 @@ final class MeetingCalendar {
     func requestReminders() async -> Bool {
         if Flavor.fakeCalendar || EKEventStore.authorizationStatus(for: .reminder) == .fullAccess { return true }
         let granted = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
-            store.requestFullAccessToReminders { granted, _ in done.resume(returning: granted) }
+            // @Sendable: EventKit answers on its own queue, and a closure written here would otherwise be the main
+            // actor's, which Swift checks when it's called: the first answer crashed the app.
+            store.requestFullAccessToReminders { @Sendable granted, _ in done.resume(returning: granted) }
         }
         if granted { store.reset() }
         return granted

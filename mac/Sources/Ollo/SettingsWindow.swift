@@ -964,7 +964,8 @@ private final class RecordingPane: NSViewController {
 
     private func startTest() {
         stopTest()
-        AVCaptureDevice.requestAccess(for: .audio) { allowed in
+        // @Sendable: AVFoundation answers on its own queue; a main-actor closure would crash when it's called.
+        AVCaptureDevice.requestAccess(for: .audio) { @Sendable allowed in
             Task { @MainActor in
                 guard allowed else { return self.explain() }
                 self.runTest()
