@@ -2,7 +2,7 @@
 // rich text (HTML), so a paste into Google Docs, Word, Notion, Apple Notes or Slack keeps headings, lists and boxes.
 import type { SummaryResult, TranscriptResult } from "./trax/index.g";
 import { clock, speakerName, title, when, type Meeting } from "./format.ts";
-import { itemMarkdown, listHtml, noteHtml, noteMarkdown, type Item, type Note, type Turn } from "./richText.ts";
+import { itemMarkdown, listHtml, noteHtml, noteMarkdown, type Block, type Item, type Note, type Turn } from "./richText.ts";
 
 /** Copies text; false when the browser refused (no permission, or not a secure page). */
 export async function copyText(text: string): Promise<boolean> {
@@ -69,6 +69,8 @@ export function summaryNote(m: Meeting, s: SummaryResult): Note {
     { kind: "title", text: title(m), when: meetingWhen(m) },
     { kind: "gist", text: s.gist ?? "" },
     { kind: "markdown", text: s.summary ?? "" },
+    // The meeting type's sections (Standup's Blockers, say), as the summary has them.
+    ...(s.sections ?? []).map((x): Block => ({ kind: "list", heading: x.name, items: x.items.map((text) => ({ text })) })),
     { kind: "list", heading: "Decisions", items: s.decisions.map((text) => ({ text })) },
     { kind: "list", heading: "Action items", items: actionItems(m, s), checks: true },
     { kind: "list", heading: "Open questions", items: s.questions.map((text) => ({ text })) },

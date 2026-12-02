@@ -39,6 +39,8 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
 
     private static readonly Reduction KeepMarks = Set((EntryContext c) => c.Marks).FromInput((SetMarksInput i) => i.Marks);
 
+    private static readonly Reduction KeepType = Set((EntryContext c) => c.MeetingType).FromInput((SetTypeInput i) => i.Type);
+
     private static readonly Reduction KeepReviewed = new Reduction.Custom(EntryDeltas.ReviewName);
 
     private static readonly Reduction KeepTick = new Reduction.Custom(EntryDeltas.TickDoneName);
@@ -112,6 +114,10 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
             .WithInput<SetReviewedInput>()
             .Reduce(KeepReviewed)
             .To(EntryState.Filed)
+            .On(EntryTrigger.SetType)
+            .WithInput<SetTypeInput>()
+            .Reduce(KeepType)
+            .To(EntryState.Filed)
             .On(EntryTrigger.Archive)
             .To(EntryState.Archived);
     }
@@ -154,6 +160,10 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
             .On(EntryTrigger.SetReviewed)
             .WithInput<SetReviewedInput>()
             .Reduce(KeepReviewed)
+            .To(EntryState.Archived)
+            .On(EntryTrigger.SetType)
+            .WithInput<SetTypeInput>()
+            .Reduce(KeepType)
             .To(EntryState.Archived)
             .On(EntryTrigger.Restore)
             .To(EntryState.Filed);

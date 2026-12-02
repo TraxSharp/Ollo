@@ -4,7 +4,7 @@
 //   Uploading   PUT /recordings/<sha256>: the app takes the bytes only while that meeting is Announced
 //   Confirming  recordingUploaded: the app hashes what landed and the meeting moves to Transcribing
 import type { Snapshot } from "@traxsharp/state-machine";
-import { recordingUploaded, saveMarks, startRecording, TraxOperationError } from "../trax/index.g";
+import { recordingUploaded, saveMarks, setMeetingType, startRecording, TraxOperationError } from "../trax/index.g";
 import { problemText } from "../format";
 import { sessionKey } from "../key";
 import { sha256OfBlob } from "../sha256";
@@ -51,6 +51,8 @@ async function announce(ctx: RecContext): Promise<StepResult> {
     const saved = (await saveMarks({ sha256, marks: ctx.marks, merge: true }))?.output?.problem;
     if (saved) return fail(problemText(saved));
   }
+  // So is the type picked in the brief. A type deleted since is no reason to hold the recording back: it is left out.
+  if ((!problem || problem === "DUPLICATE") && ctx.meetingType) await setMeetingType({ sha256, type: ctx.meetingType });
   if (!problem) return { trigger: "Announced", input: { sha256, sizeBytes: audio.size } };
   // The same audio again: upload it if the app is still waiting for it, otherwise it is already there.
   if (problem === "DUPLICATE")

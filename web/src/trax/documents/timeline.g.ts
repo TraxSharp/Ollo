@@ -3,7 +3,7 @@ import "../format.g";
 import { sendDocument } from "../client.g";
 
 /** The persisted id of the client document 'Timeline' (web/src/graphql/timeline.graphql), which the host registers from trax.documents.json. */
-export const timelineDocumentId = "trax_client_Timeline_d3050e9b8c8c70a5139c16651a01ea94245c3b49b45e9e924cd2cc475702c55a5071e3221c74f133";
+export const timelineDocumentId = "trax_client_Timeline_537164b08cfb3642aa438094e7530dee361b5c6112729ed88dabde0af2e647cbd18e583bdf9b573c";
 
 /** What 'Timeline' answers: the fields it selects. */
 export type TimelineResult = {
@@ -19,6 +19,7 @@ export type TimelineResult = {
     recordedAt: string | null;
     title: string | null;
     projectKey: string | null;
+    meetingType: string | null;
     tags: Array<string>;
     notes: string | null;
     archived: boolean;
@@ -61,6 +62,7 @@ export type TimelineResult = {
     key: string;
     name: string;
     archived: boolean;
+    meetingType: string | null;
   }>;
 };
 

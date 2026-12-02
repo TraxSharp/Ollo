@@ -38,8 +38,8 @@ export function keyHint(id: ShortcutId): string {
  */
 export const APP_COMMAND = "ollo:command";
 export const SYNC_EVENT = "ollo:sync";
-/** The app's Settings window also opens two places in the page: the setup checklist and the word corrections. */
-export type AppCommand = "record" | "mute" | "note" | "search" | "ask" | "sync" | "setup" | "corrections" | "autosync-on" | "autosync-off";
+/** The app's Settings window also opens places in the page: the setup checklist, the word corrections and the meeting types. */
+export type AppCommand = "record" | "mute" | "note" | "search" | "ask" | "sync" | "setup" | "corrections" | "types" | "autosync-on" | "autosync-off";
 
 export type ShortcutActions = {
   search: () => void;
@@ -53,6 +53,7 @@ export type ShortcutActions = {
   help: () => void;
   setup: () => void;
   corrections: () => void;
+  types: () => void;
   /** The Mac app's Settings → Notes & Sync: syncing on its own, on or off (the server keeps the setting). */
   autoSync: (on: boolean) => void;
 };
@@ -103,6 +104,7 @@ export function useShortcuts(actions: ShortcutActions): void {
         sync: () => window.dispatchEvent(new Event(SYNC_EVENT)),
         setup: a.setup,
         corrections: a.corrections,
+        types: a.types,
         "autosync-on": () => a.autoSync(true),
         "autosync-off": () => a.autoSync(false),
       };

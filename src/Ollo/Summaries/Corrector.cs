@@ -49,6 +49,7 @@ public sealed class Corrector
                     Decisions = summary.Notes.Decisions.Select(Fix).ToList(),
                     ActionItems = summary.Notes.ActionItems.Select(a => a with { Owner = Fix(a.Owner), Task = Fix(a.Task) }).ToList(),
                     Questions = summary.Notes.Questions.Select(Fix).ToList(),
+                    Sections = summary.Notes.Sections?.Select(n => n with { Items = n.Items.Select(Fix).ToList() }).ToList(),
                 },
             };
 

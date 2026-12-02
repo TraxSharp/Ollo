@@ -80,7 +80,7 @@ Everything Ollo asks a model goes to the one model server you set, on this Mac o
 
 | When | What |
 |---|---|
-| A summary | The whole transcript, in parts of up to 140,000 characters, plus the project's open action items and the tags you use |
+| A summary | The whole transcript, in parts of up to 140,000 characters, plus the project's open action items, the tags you use, and the meeting type's sections with what goes in each |
 | The checks after a summary | The decisions and action items, with the transcript turns they cite; earlier decisions and open items of the same project |
 | Ask | Your question, and up to 8 meetings: their notes and the transcript lines that match |
 | A live recording | The newest lines of the live transcript every 20 seconds, and a "so far" of up to the last 60,000 characters every 5 minutes |

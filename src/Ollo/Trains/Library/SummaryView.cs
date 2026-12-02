@@ -10,6 +10,15 @@ public sealed record SummaryView
     /// <summary>Markdown.</summary>
     public string? Summary { get; init; }
 
+    /// <summary>The key of the meeting type the summary was made as; null: General, or a summary from before types.</summary>
+    public string? Type { get; init; }
+
+    /// <summary>That type's name, when it isn't General.</summary>
+    public string? TypeName { get; init; }
+
+    /// <summary>The type's extra sections that have something in them (the model's summary, not checked against the transcript).</summary>
+    public IReadOnlyList<Summaries.NoteSection> Sections { get; init; } = [];
+
     public required IReadOnlyList<string> Decisions { get; init; }
 
     /// <summary>The decisions with where they were made and whether they are "maybe", in the same order.</summary>

@@ -47,6 +47,11 @@
       "text": "mutation EndLive($input: EndLiveInput!) {\n  dispatch {\n    endLive(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
     },
     {
+      "name": "MeetingTypes",
+      "source": "web/src/graphql/meetingTypes.graphql",
+      "text": "query MeetingTypes {\n  discover {\n    app {\n      meetingTypes {\n        types {\n          key\n          name\n          builtIn\n          sections {\n            name\n            instruction\n          }\n        }\n      }\n    }\n  }\n}\n"
+    },
+    {
       "name": "NameSpeakers",
       "source": "web/src/graphql/nameSpeakers.graphql",
       "text": "mutation NameSpeakers($input: NameSpeakersCommandInput!) {\n  dispatch {\n    nameSpeakers(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
@@ -92,6 +97,11 @@
       "text": "mutation SaveMarks($input: SaveMarksCommandInput!) {\n  dispatch {\n    saveMarks(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
     },
     {
+      "name": "SaveMeetingTypes",
+      "source": "web/src/graphql/saveMeetingTypes.graphql",
+      "text": "mutation SaveMeetingTypes($input: SaveMeetingTypesCommandInput!) {\n  dispatch {\n    saveMeetingTypes(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
       "name": "Search",
       "source": "web/src/graphql/search.graphql",
       "text": "query Search($input: SearchInput!) {\n  discover {\n    meetings {\n      search(input: $input) {\n        hits {\n          sha256\n          where\n          start\n          speaker\n          snippet\n        }\n        more\n      }\n    }\n  }\n}\n"
@@ -105,6 +115,16 @@
       "name": "SetAutoSync",
       "source": "web/src/graphql/setAutoSync.graphql",
       "text": "mutation SetAutoSync($input: SetAutoSyncInput!) {\n  dispatch {\n    setAutoSync(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "SetMeetingType",
+      "source": "web/src/graphql/setMeetingType.graphql",
+      "text": "mutation SetMeetingType($input: SetMeetingTypeCommandInput!) {\n  dispatch {\n    setMeetingType(input: $input) {\n      output {\n        state\n        problem\n      }\n    }\n  }\n}\n"
+    },
+    {
+      "name": "SetProjectType",
+      "source": "web/src/graphql/setProjectType.graphql",
+      "text": "mutation SetProjectType($input: SetProjectTypeCommandInput!) {\n  dispatch {\n    setProjectType(input: $input) {\n      output {\n        key\n        state\n        problem\n      }\n    }\n  }\n}\n"
     },
     {
       "name": "Settings",
@@ -129,12 +149,12 @@
     {
       "name": "Summary",
       "source": "web/src/graphql/summary.graphql",
-      "text": "query Summary($input: SummaryInput!) {\n  discover {\n    meetings {\n      summary(input: $input) {\n        ready\n        gist\n        summary\n        decisions\n        decisionNotes {\n          text\n          at\n          maybe\n        }\n        actionItems {\n          owner\n          task\n          at\n          maybe\n        }\n        questions\n        model\n        madeAt\n        followUps {\n          fromSha256\n          fromTitle\n          fromDate\n          owner\n          task\n          status\n          at\n          closed\n        }\n        reversals {\n          decision\n          earlier\n          earlierSha256\n          earlierTitle\n          earlierDate\n        }\n        skipped\n        reviewed {\n          kind\n          text\n          keep\n        }\n        suggestedTitle\n        suggestedProject {\n          key\n          name\n          probability\n        }\n      }\n    }\n  }\n}\n"
+      "text": "query Summary($input: SummaryInput!) {\n  discover {\n    meetings {\n      summary(input: $input) {\n        ready\n        gist\n        summary\n        type\n        typeName\n        sections {\n          name\n          items\n        }\n        decisions\n        decisionNotes {\n          text\n          at\n          maybe\n        }\n        actionItems {\n          owner\n          task\n          at\n          maybe\n        }\n        questions\n        model\n        madeAt\n        followUps {\n          fromSha256\n          fromTitle\n          fromDate\n          owner\n          task\n          status\n          at\n          closed\n        }\n        reversals {\n          decision\n          earlier\n          earlierSha256\n          earlierTitle\n          earlierDate\n        }\n        skipped\n        reviewed {\n          kind\n          text\n          keep\n        }\n        suggestedTitle\n        suggestedProject {\n          key\n          name\n          probability\n        }\n      }\n    }\n  }\n}\n"
     },
     {
       "name": "Timeline",
       "source": "web/src/graphql/timeline.graphql",
-      "text": "query Timeline {\n  discover {\n    meetings {\n      timeline {\n        meetings {\n          sha256\n          fileName\n          state\n          audioSeconds\n          speakers\n          gist\n          announcedAt\n          updatedAt\n          recordedAt\n          title\n          projectKey\n          tags\n          notes\n          archived\n          done\n          speakerNames {\n            label\n            name\n          }\n          marks {\n            at\n            text\n          }\n        }\n        model\n        speechToolsReady\n        models {\n          role\n          name\n          connected\n          status\n          checkedAt\n        }\n        vault {\n          state\n          remote\n          checkedAt\n          syncedAt\n          requestedAt\n          failedAt\n          changed\n          changedFiles\n          pulled\n          pushed\n          conflicts\n          error\n          autoSync\n          lastAuto\n        }\n        projects {\n          key\n          name\n          archived\n        }\n      }\n    }\n  }\n}\n"
+      "text": "query Timeline {\n  discover {\n    meetings {\n      timeline {\n        meetings {\n          sha256\n          fileName\n          state\n          audioSeconds\n          speakers\n          gist\n          announcedAt\n          updatedAt\n          recordedAt\n          title\n          projectKey\n          meetingType\n          tags\n          notes\n          archived\n          done\n          speakerNames {\n            label\n            name\n          }\n          marks {\n            at\n            text\n          }\n        }\n        model\n        speechToolsReady\n        models {\n          role\n          name\n          connected\n          status\n          checkedAt\n        }\n        vault {\n          state\n          remote\n          checkedAt\n          syncedAt\n          requestedAt\n          failedAt\n          changed\n          changedFiles\n          pulled\n          pushed\n          conflicts\n          error\n          autoSync\n          lastAuto\n        }\n        projects {\n          key\n          name\n          archived\n          meetingType\n        }\n      }\n    }\n  }\n}\n"
     },
     {
       "name": "Transcript",

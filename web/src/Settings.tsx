@@ -8,6 +8,7 @@ import { Cheatsheet } from "./Cheatsheet";
 import { CorrectionsEditor } from "./Corrections";
 import { copyText } from "./copy";
 import { TaskAppPicker } from "./Export";
+import { MeetingTypesEditor } from "./MeetingTypes";
 
 /**
  * Settings in a browser: this browser's preferences, the word corrections, and every setting Ollo runs with (read-only).
@@ -119,6 +120,11 @@ export function SettingsView({ onSetup }: { onSetup: () => void }) {
           {copied === true && <span className="muted small">Copied. Put your user key in it.</span>}
           {copied === false && <span className="problem small">The browser refused to copy.</span>}
         </p>
+      </section>
+
+      <section>
+        <h2>Meeting types</h2>
+        <MeetingTypesEditor />
       </section>
 
       <section>

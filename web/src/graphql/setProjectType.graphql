@@ -1,0 +1,11 @@
+mutation SetProjectType($input: SetProjectTypeCommandInput!) {
+  dispatch {
+    setProjectType(input: $input) {
+      output {
+        key
+        state
+        problem
+      }
+    }
+  }
+}

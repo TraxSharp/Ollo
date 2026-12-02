@@ -9,6 +9,7 @@ import {
   nameSpeakers,
   saveMarks,
   retryMeeting,
+  setMeetingType,
   summarizeMeeting,
   summary as readSummary,
   transcript as readTranscript,
@@ -26,6 +27,8 @@ import { ExportMenu, FollowUpButton, SendTasks, taskOf } from "./Export";
 import { useKeptMeetings, useMeetingEvent } from "./calendar/hooks";
 import { forgetMeetingEvent } from "./calendar/app";
 import { attendeeNames, meetingTitle, suggestProject, type Kept } from "./calendar/event";
+import { TypeSelect, useMeetingTypes } from "./MeetingTypes";
+import { effectiveType, GENERAL, typeChanged, typeName, type TypeOption } from "./meetingTypes";
 import {
   clock,
   duration,
@@ -154,6 +157,9 @@ export function MeetingPanel({ meeting, meetings, projects, onClose, onChanged, 
   const canDiscard = !["Transcribing", "Summarizing", "Discarded"].includes(meeting.state);
   const canSummarize = hasTranscript(meeting.state) && meeting.state !== "Summarizing";
   const active = projects.filter((p) => !p.archived || p.key === form.project);
+  const types = useMeetingTypes();
+  const projectType = projects.find((p) => p.key === meeting.projectKey)?.meetingType ?? null;
+  const effective = effectiveType(meeting.meetingType, projectType, types);
 
   return (
     <aside className="panel" aria-label={title(meeting)}>
@@ -236,6 +242,16 @@ export function MeetingPanel({ meeting, meetings, projects, onClose, onChanged, 
                   setProblem(e instanceof Error ? e.message : String(e));
                 }
               }}
+            />
+          </label>
+          <label>
+            <span>Type</span>
+            <TypeSelect
+              value={meeting.meetingType ?? ""}
+              disabled={busy}
+              types={projectType || meeting.meetingType === GENERAL ? types : types.filter((t) => t.key !== GENERAL)}
+              unset={projectType ? `As its project: ${typeName(projectType, types)}` : "General"}
+              onChange={(type) => void run(() => setMeetingType({ sha256: meeting.sha256, type: type || null }), "Type saved")}
             />
           </label>
         </div>
@@ -335,6 +351,10 @@ export function MeetingPanel({ meeting, meetings, projects, onClose, onChanged, 
       <Summary
         meeting={meeting}
         onStatus={say}
+        types={types}
+        effective={effective}
+        busy={busy}
+        onSummarize={() => void run(() => summarizeMeeting({ sha256: meeting.sha256 }), "Summarizing")}
         onReview={onReview}
         onCite={(t) => setCited((c) => (c === t ? t + 1e-6 : t))}
         onFiling={(title, project) => setForm((f) => ({ ...f, title: title ?? f.title, project: project ?? f.project }))}
@@ -796,12 +816,21 @@ function SpeakerNames({ meeting, labels, attendees, onDone }: { meeting: Meeting
 
 function Summary({
   meeting,
+  types,
+  effective,
+  busy,
+  onSummarize,
   onCite,
   onFiling,
   onReview,
   onStatus,
 }: {
   meeting: Meeting;
+  types: TypeOption[];
+  /** The type the meeting's next summary would be made as. */
+  effective: string;
+  busy: boolean;
+  onSummarize: () => void;
   onReview: () => void;
   /** Says what sending action items to a task app did. */
   onStatus: (text: string) => void;
@@ -885,8 +914,19 @@ function Summary({
       {ready && data?.ready && (
         <>
           <Filing meeting={meeting} data={data} onFiling={onFiling} />
+          {types.length > 0 && typeChanged(data.type, effective) && (
+            <p className="type-offer">
+              <span className="muted small">Summarized as {data.typeName ?? typeName(data.type, types)}. </span>
+              <button className="link small" disabled={busy} onClick={onSummarize}>
+                Summarize again as {typeName(effective, types)}
+              </button>
+            </p>
+          )}
           {data.gist && <p className="gist">{data.gist}</p>}
           {data.summary && <Markdown text={data.summary} />}
+          {data.sections.map((s) => (
+            <List key={s.name} title={s.name} items={s.items} />
+          ))}
           <Decisions items={decisionsOf(data).filter((d) => !d.maybe)} onCite={onCite} />
           <Actions meeting={meeting} items={data.actionItems.filter((a) => !a.maybe)} onCite={onCite} onStatus={onStatus} />
           <List title="Open questions" items={data.questions} />

@@ -11,9 +11,9 @@ namespace Ollo.Obsidian;
 /// <summary>
 /// Reads a whole meeting back from its Obsidian note, to bring a meeting this app doesn't have (one recorded by another
 /// copy of Ollo, or from before a reinstall) back from the vault: what <see cref="NoteWriter"/> wrote, the other way.
-/// The gist, summary, decisions (with where they were made, and "maybe"), action items (with owners and ticks), open
-/// questions, your notes and notes at moments, and the transcript, one line per turn. Not the audio, which a note
-/// doesn't hold. Null for a note that isn't a meeting's (no <c>meeting</c> hash, or no transcript).
+/// The gist, summary, the meeting type's sections, decisions (with where they were made, and "maybe"), action items
+/// (with owners and ticks), open questions, your notes and notes at moments, and the transcript, one line per turn.
+/// Not the audio, which a note doesn't hold. Null for a note that isn't a meeting's (no <c>meeting</c> hash, or no transcript).
 /// </summary>
 public static partial class NoteImport
 {
@@ -28,7 +28,11 @@ public static partial class NoteImport
         Decisions, NoteWriter.ActionsHeading, Questions, "## Since last time", "## Changes earlier decisions",
     };
 
-    public static ImportedNote? Parse(string text, TimeZoneInfo zone)
+    /// <summary>
+    /// The meeting in the note; <paramref name="custom"/> are your own meeting types, to know the note's type by its
+    /// name (a type this copy doesn't know keeps its sections, under its name, but no key).
+    /// </summary>
+    public static ImportedNote? Parse(string text, TimeZoneInfo zone, IReadOnlyList<MeetingType>? custom = null)
     {
         var (lines, properties, body) = NoteReader.Front(text);
         string? One(string key) => properties.TryGetValue(key, out var v) && v.Count > 0 && v[0].Length > 0 ? v[0] : null;
@@ -47,7 +51,7 @@ public static partial class NoteImport
         {
             Sha256 = sha,
             Edit = edit,
-            Notes = ReadNotes(lines, body, notesEnd, edit),
+            Notes = ReadNotes(lines, body, notesEnd, edit, Typed(One(NoteWriter.TypeProperty), custom ?? [])),
             Lines = Ended(turns, seconds),
             Marks = marks,
             AudioSeconds = seconds,
@@ -55,28 +59,60 @@ public static partial class NoteImport
         };
     }
 
+    /// <summary>The note's meeting type: its name as the note has it, and its key when this copy knows it.</summary>
+    private static (string Name, string? Key)? Typed(string? name, IReadOnlyList<MeetingType> custom)
+    {
+        var known = MeetingTypes.Named(name, custom);
+        return name is null || known == MeetingTypes.General ? null : (name.Trim(), known?.Key);
+    }
+
     /// <summary>The summary's notes, or null when the note has none (it was written before the summary).</summary>
-    private static MeetingNotes? ReadNotes(string[] lines, int body, int end, NoteEdit edit)
+    private static MeetingNotes? ReadNotes(string[] lines, int body, int end, NoteEdit edit, (string Name, string? Key)? type)
     {
         var summary = Array.FindIndex(lines, body, end - body, l => Is(l, Summary));
         var tail = TailStart(lines, summary < 0 ? body : summary + 1, end);
+        // The type's sections sit between the summary and the app's headings, under a heading of the type's name.
+        var block = type is { } t ? NoteReader.LastIndex(lines, summary < 0 ? body : summary + 1, tail, "## " + t.Name) : -1;
+        var summaryEnd = block < 0 ? tail : block;
         var decisions = Bullets(lines, Section(lines, tail, end, Decisions)).Select(ReadDecision).ToList();
         var actions = Section(lines, tail, end, NoteWriter.ActionsHeading).Select(l => ActionLine.Match(lines[l])).Where(a => a.Success).Select(ReadAction).ToList();
         var questions = Bullets(lines, Section(lines, tail, end, Questions)).ToList();
-        if (summary < 0 && decisions.Count == 0 && actions.Count == 0 && questions.Count == 0)
+        if (summary < 0 && block < 0 && decisions.Count == 0 && actions.Count == 0 && questions.Count == 0)
             return null;
         return new MeetingNotes
         {
             Title = edit.Title,
             Gist = Gist(lines, body, end),
-            Summary = summary < 0 ? "" : string.Join('\n', lines[(summary + 1)..tail]).Trim(),
+            Summary = summary < 0 ? "" : string.Join('\n', lines[(summary + 1)..summaryEnd]).Trim(),
             Decisions = decisions.Select(d => d.Text).ToList(),
             DecisionEvidence = decisions.Select(d => d.Evidence).ToList(),
             ActionItems = actions,
             Questions = questions,
             // The note's own tags, so the health train doesn't summarize it again for want of tags.
             Tags = edit.Tags,
+            Type = type?.Key,
+            TypeName = type?.Name,
+            Sections = type is null ? null : block < 0 ? [] : ReadSections(lines, block + 1, tail),
         };
+    }
+
+    /// <summary>Each <c>### Heading</c> in <c>[from, end)</c> with the bullets under it; one without bullets is left out.</summary>
+    private static List<NoteSection> ReadSections(string[] lines, int from, int end)
+    {
+        var sections = new List<NoteSection>();
+        for (var i = from; i < end; i++)
+        {
+            if (!lines[i].StartsWith("### ", StringComparison.Ordinal))
+                continue;
+            var name = lines[i][4..].Trim();
+            var items = new List<string>();
+            for (var j = i + 1; j < end && !lines[j].StartsWith('#'); j++)
+                if (lines[j].StartsWith("- ", StringComparison.Ordinal) && lines[j][2..].Trim() is { Length: > 0 } item)
+                    items.Add(item);
+            if (name.Length > 0 && items.Count > 0)
+                sections.Add(new NoteSection { Name = name, Items = items });
+        }
+        return sections;
     }
 
     /// <summary>

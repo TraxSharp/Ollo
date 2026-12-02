@@ -2269,6 +2269,80 @@ kbd {
   margin: 0;
 }
 
+/* ---- meeting types: Settings, and the offer to summarize again as another type ---- */
+.meeting-types {
+  display: grid;
+  gap: 10px;
+}
+.meeting-types > p {
+  margin: 0;
+}
+.type-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.type-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+.type-draft {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.type-head,
+.type-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.type-head input {
+  font-weight: 600;
+}
+.type-section {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+}
+.type-draft > .link {
+  justify-self: start;
+}
+.nav-type {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+}
+.nav-type .nav-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nav-type select {
+  min-width: 0;
+  flex: 1;
+  font: inherit;
+}
+.type-offer {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+@media (max-width: 720px) {
+  .type-section {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
 /* The timeline as a calendar (Calendar.tsx): a week by the hour, or a month of days. */
 .view-bar {
   display: flex;

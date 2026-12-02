@@ -47,5 +47,8 @@ public sealed record TimelineMeeting
     /// <summary>The tags the summarizer has ever added (a removed one is not added again).</summary>
     public IReadOnlyList<string> AutoTagged { get; init; } = [];
 
+    /// <summary>The meeting type chosen for this meeting (its key); null follows the project's.</summary>
+    public string? MeetingType { get; init; }
+
     public required bool Archived { get; init; }
 }

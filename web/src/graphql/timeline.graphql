@@ -14,6 +14,7 @@ query Timeline {
           recordedAt
           title
           projectKey
+          meetingType
           tags
           notes
           archived
@@ -56,6 +57,7 @@ query Timeline {
           key
           name
           archived
+          meetingType
         }
       }
     }

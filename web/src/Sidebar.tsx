@@ -1,5 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { archiveProject, createProject, renameProject, type TimelineResult } from "./trax/index.g";
+import { archiveProject, createProject, renameProject, setProjectType, type TimelineResult } from "./trax/index.g";
+import { TypeSelect, useMeetingTypes } from "./MeetingTypes";
+import { typeName } from "./meetingTypes";
 import { dropTarget } from "./drag";
 import { Logo } from "./Logo";
 import { askApp, inApp } from "./key";
@@ -25,12 +27,16 @@ type Props = {
   onChanged: () => Promise<void>;
   onSignOut: () => void;
   onCorrections: () => void;
+  onTypes: () => void;
   onShortcuts: () => void;
 };
 
-export function Sidebar({ meetings, projects, filter, model, models, speechToolsReady, toolbar, onFile, onFilter, onChanged, onSignOut, onCorrections, onShortcuts }: Props) {
+export function Sidebar({ meetings, projects, filter, model, models, speechToolsReady, toolbar, onFile, onFilter, onChanged, onSignOut, onCorrections, onTypes, onShortcuts }: Props) {
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
+  /** The project whose meeting type is being chosen. */
+  const [typing, setTyping] = useState<string | null>(null);
+  const types = useMeetingTypes();
   const [problem, setProblem] = useState<string | null>(null);
 
   const live = meetings.filter((m) => m.archived === filter.archived);
@@ -108,10 +114,28 @@ export function Sidebar({ meetings, projects, filter, model, models, speechTools
                 }}
               />
             </li>
+          ) : typing === p.key ? (
+            <li key={p.key} className="nav-type">
+              <span className="nav-label">{p.name}</span>
+              <TypeSelect
+                value={p.meetingType ?? ""}
+                types={types.filter((t) => t.key !== "general")}
+                unset="General"
+                label={`Meeting type for ${p.name}`}
+                onChange={(type) => {
+                  setTyping(null);
+                  void act(() => setProjectType({ key: p.key, type: type || null }));
+                }}
+              />
+              <button className="icon" aria-label="Close" onClick={() => setTyping(null)}>
+                ×
+              </button>
+            </li>
           ) : (
             <NavItem
               key={p.key}
               label={p.name}
+              title={p.meetingType ? `Its meetings are ${typeName(p.meetingType, types)} unless one says otherwise` : undefined}
               dot={hue(p.key)}
               n={count((m) => m.projectKey === p.key)}
               on={filter.project === p.key}
@@ -119,6 +143,7 @@ export function Sidebar({ meetings, projects, filter, model, models, speechTools
               onDropMeeting={(sha) => onFile(sha, p.key)}
               menu={[
                 ["Rename", () => setRenaming(p.key)],
+                [`Meeting type: ${typeName(p.meetingType, types)}…`, () => setTyping(p.key)],
                 ["Archive", () => void act(() => archiveProject({ key: p.key, archived: true }))],
               ]}
             />
@@ -192,6 +217,11 @@ export function Sidebar({ meetings, projects, filter, model, models, speechTools
             Word corrections
           </button>
         )}
+        {inApp() && (
+          <button className="link foot-button" onClick={onTypes}>
+            Meeting types
+          </button>
+        )}
         <button className="link foot-button" onClick={onShortcuts}>
           Keyboard cheatsheet <kbd>?</kbd>
         </button>
@@ -212,6 +242,7 @@ export function Sidebar({ meetings, projects, filter, model, models, speechTools
 
 function NavItem({
   label,
+  title,
   n,
   on,
   dot,
@@ -220,6 +251,7 @@ function NavItem({
   onDropMeeting,
 }: {
   label: string;
+  title?: string;
   n: number;
   on: boolean;
   dot?: number;
@@ -234,7 +266,7 @@ function NavItem({
       className={`nav-item${on ? " on" : ""}${onDropMeeting ? " droppable" : ""}${over ? " drop-over" : ""}`}
       {...(onDropMeeting ? dropTarget(onDropMeeting, setOver) : {})}
     >
-      <button className="nav-main" onClick={onClick} aria-current={on ? "true" : undefined}>
+      <button className="nav-main" onClick={onClick} title={title} aria-current={on ? "true" : undefined}>
         {dot !== undefined && <span className="dot" style={{ background: `hsl(${dot} 65% 52%)` }} />}
         <span className="nav-label">{label}</span>
         <span className="n">{n}</span>

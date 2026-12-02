@@ -11,4 +11,7 @@ public enum ProjectTrigger
     Rename,
     Archive,
     Restore,
+
+    /// <summary>Sets the meeting type its meetings get by default.</summary>
+    SetType,
 }

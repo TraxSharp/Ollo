@@ -61,6 +61,7 @@ public sealed class MeetingCatalog(IDataContextProviderFactory trax)
                     Marks = e.Marks ?? [],
                     Reviewed = e.Reviewed ?? [],
                     AutoTagged = e.AutoTagged ?? [],
+                    MeetingType = e.MeetingType,
                     Archived = found && string.Equals(entry.State, nameof(EntryState.Archived), StringComparison.Ordinal),
                 };
             })
@@ -90,6 +91,7 @@ public sealed class MeetingCatalog(IDataContextProviderFactory trax)
                 {
                     Key = p.Key,
                     Name = p.Name,
+                    MeetingType = p.MeetingType,
                     Archived = string.Equals(r.State, nameof(ProjectState.Archived), StringComparison.Ordinal),
                 };
             })
@@ -175,6 +177,23 @@ public sealed class MeetingCatalog(IDataContextProviderFactory trax)
                 .FirstOrDefaultAsync(ct)
                 .ConfigureAwait(false);
             return context is null ? new CorrectionsContext() : Parse<CorrectionsContext>(context);
+        }
+    }
+
+    /// <summary>Your own meeting types (none until the page sets some); the built-in ones are <see cref="Summaries.MeetingTypes.BuiltIn"/>.</summary>
+    public async Task<IReadOnlyList<MeetingType>> MeetingTypes(CancellationToken ct)
+    {
+        var id = MachineInstanceId.For(MeetingTypesMachine.MachineId, MeetingTypesMachine.Key);
+        var db = await trax.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using (db.ConfigureAwait(false))
+        {
+            var context = await db
+                .SnapshotDrafts.AsNoTracking()
+                .Where(d => d.Machine == MeetingTypesMachine.MachineId && d.OwnerKind == SnapshotOwnerKind.System && d.Id == id)
+                .Select(d => d.Context)
+                .FirstOrDefaultAsync(ct)
+                .ConfigureAwait(false);
+            return context is null ? [] : Parse<MeetingTypesContext>(context).Types;
         }
     }
 

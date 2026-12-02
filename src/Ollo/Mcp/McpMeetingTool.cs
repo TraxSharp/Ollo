@@ -45,6 +45,12 @@ public sealed class McpMeetingTool(McpLibrary library)
         }
         answer["gist"] = n.Gist;
         answer["summary"] = n.Summary;
+        // The meeting type's sections (Standup's Blockers, say): the model's summary, not checked like decisions.
+        if (n.Sections is { Count: > 0 } sections)
+        {
+            answer["meeting_type"] = n.TypeName;
+            answer["sections"] = McpJson.Array(sections.Select(s => new JsonObject { ["name"] = s.Name, ["items"] = McpJson.Strings(s.Items) }));
+        }
         answer["decisions"] = McpJson.Array(n.Decisions.Select((d, i) => Item(d, n.EvidenceOfDecision(i)?.Maybe == true)));
         answer["action_items"] = McpJson.Array(read.Actions.Select(a =>
         {

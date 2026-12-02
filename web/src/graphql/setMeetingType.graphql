@@ -1,0 +1,10 @@
+mutation SetMeetingType($input: SetMeetingTypeCommandInput!) {
+  dispatch {
+    setMeetingType(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+query MeetingTypes {
+  discover {
+    app {
+      meetingTypes {
+        types {
+          key
+          name
+          builtIn
+          sections {
+            name
+            instruction
+          }
+        }
+      }
+    }
+  }
+}

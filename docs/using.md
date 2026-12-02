@@ -15,7 +15,8 @@ You can also drop audio or video files into `~/Ollo/inbox` (anything ffmpeg read
 ## While recording
 
 - **Live transcript:** your words and the call's, a second or two behind.
-- **Brief:** pick the meeting's project and see its open action items and recent decisions.
+- **Brief:** pick the meeting's project and see its open action items and recent decisions. Pick its type here too
+  (below).
 - **So far:** a three-line summary every few minutes.
 - **Flagged moments:** when something is decided, someone takes on a task, or a question is left open, the moment is
   noted on the recording. Less certain ones are offered to note.
@@ -55,6 +56,14 @@ Turn it on in **Settings → Calendar**. It's off until you do, and it reads onl
 - **Fix words:** select words in a transcript and **Fix a word**, or add rules in **Settings → Corrections**
   ("K 8 S" → "Kubernetes"). Summaries also suggest corrections there, to add or dismiss. Rules apply everywhere you
   read, past meetings included; the original transcript is kept.
+- **Meeting types:** a type adds sections to the summary. A standup gets Yesterday, Today and Blockers, per person.
+  The built-in types are General (the summary as it always was), 1:1, Standup, Interview, Customer call, Planning
+  and Retro. Make your own in **Settings → Meeting types** (in the Mac app, **Meeting types** in the sidebar): a name,
+  and a few sections, each with a line on what goes there. A project's **⋯** menu sets the type its meetings get. One
+  meeting can have its own, in its panel or in the brief while recording. Change the type of a meeting that's already
+  summarized, and the panel offers to **Summarize again**. The sections are the model's summary, like the summary's
+  text: they aren't checked against the transcript the way decisions and action items are. In Obsidian they sit under
+  a heading of the type's name, and the note's `type` property names it.
 - **Copy summary** and **Copy action items** put the notes on the clipboard twice over: as rich text, so a paste into
   Google Docs, Word, Notion, Apple Notes or Slack keeps the headings, lists and boxes, and as Markdown, for anything
   that takes plain text.

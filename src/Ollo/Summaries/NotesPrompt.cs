@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Ollo.Machines;
 using Ollo.Trains.Transcribe;
 
 namespace Ollo.Summaries;
@@ -76,6 +77,48 @@ public static class NotesPrompt
           "required": ["title", "gist", "summary", "decisions", "actionItems", "questions", "tags", "misheard"]
         }
         """)?.AsObject() ?? throw new InvalidOperationException("The notes schema does not parse.");
+
+    /// <summary>
+    /// What the model is told for a meeting of this type: <see cref="System"/>, and for a type with sections a few lines
+    /// on what goes in each. General is told exactly <see cref="System"/>.
+    /// </summary>
+    public static string SystemFor(MeetingType type)
+    {
+        if (type.Sections.Length == 0)
+            return System;
+        var sb = new StringBuilder(System).Append('\n');
+        sb.Append("Meeting type: ").Append(type.Name).Append(". Also fill sections: for each heading below, short points of ")
+            .Append("one sentence each, only from what was said. Empty if the meeting had nothing for it.\n");
+        foreach (var s in type.Sections)
+        {
+            sb.Append("- ").Append(s.Name);
+            if (s.Instruction.Trim().Length > 0)
+                sb.Append(": ").Append(s.Instruction.Trim());
+            sb.Append('\n');
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>The answer's shape for a meeting of this type: <see cref="Schema"/>, plus a list per section for a type with sections.</summary>
+    public static JsonObject SchemaFor(MeetingType type)
+    {
+        if (type.Sections.Length == 0)
+            return Schema;
+        var schema = Schema.DeepClone().AsObject();
+        var properties = new JsonObject();
+        foreach (var s in type.Sections)
+            properties[s.Name] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" } };
+        if (schema["properties"] is not JsonObject top || schema["required"] is not JsonArray required)
+            throw new InvalidOperationException("The notes schema has no properties.");
+        top["sections"] = new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = properties,
+            ["required"] = new JsonArray([.. type.Sections.Select(s => (JsonNode)s.Name)]),
+        };
+        required.Add("sections");
+        return schema;
+    }
 
     /// <summary>The transcript as the model reads it: one numbered turn per speaker turn, <c>#n [m:ss] Speaker: words</c>.</summary>
     public static IReadOnlyList<Turn> Turns(IReadOnlyList<TranscriptLine> lines)

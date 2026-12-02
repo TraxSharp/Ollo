@@ -48,6 +48,10 @@ public sealed record EntryContext
     [MaxLength(EntryLimits.Reviewed)]
     public ReviewedItem[]? Reviewed { get; init; }
 
+    /// <summary>The meeting type you chose for this meeting (its key); null follows the project's. Absent on older entries.</summary>
+    [MaxLength(MeetingTypesMachine.LongestKey)]
+    public string? MeetingType { get; init; }
+
     /// <summary>Every tag the summarizer ever added, so a tag you removed is not added again.</summary>
     [MaxLength(100)]
     public string[]? AutoTagged { get; init; }

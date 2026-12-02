@@ -11,6 +11,7 @@ type TraxQueryDiscover {
 
 type TraxQueryDiscoverApp {
   corrections: CorrectionsView!
+  meetingTypes: MeetingTypesView!
   settings: SettingsView!
 }
 
@@ -53,8 +54,11 @@ type TraxMutationDispatch {
   reviewItem(input: ReviewItemInput!): ReviewItemResponse
   saveCorrections(input: SaveCorrectionsCommandInput!): SaveCorrectionsResponse
   saveMarks(input: SaveMarksCommandInput!): SaveMarksResponse
+  saveMeetingTypes(input: SaveMeetingTypesCommandInput!): SaveMeetingTypesResponse
   setActionDone(input: SetActionDoneInput!): SetActionDoneResponse
   setAutoSync(input: SetAutoSyncInput!): SetAutoSyncResponse
+  setMeetingType(input: SetMeetingTypeCommandInput!): SetMeetingTypeResponse
+  setProjectType(input: SetProjectTypeCommandInput!): SetProjectTypeResponse
   startLive(input: StartLiveInput!): StartLiveResponse
   startRecording(input: StartRecordingInput!): StartRecordingResponse
   summarizeMeeting(input: SummarizeMeetingInput!): SummarizeMeetingResponse
@@ -281,6 +285,23 @@ type MeetingNotesView {
   toReview: Int!
 }
 
+input MeetingTypeInput {
+  key: String
+  name: String!
+  sections: [TypeSectionInput!]!
+}
+
+type MeetingTypeView {
+  key: String!
+  name: String!
+  builtIn: Boolean!
+  sections: [TypeSection!]!
+}
+
+type MeetingTypesView {
+  types: [MeetingTypeView!]!
+}
+
 type ModelView {
   role: String!
   name: String!
@@ -337,6 +358,11 @@ type NoteImportedResponse {
   output: MeetingAnswer
 }
 
+type NoteSection {
+  name: String!
+  items: [String!]!
+}
+
 input NoteWithdrawnInput {
   sha256: String!
 }
@@ -378,6 +404,7 @@ type ProjectSuggestion {
 type ProjectView {
   key: String!
   name: String!
+  meetingType: String
   archived: Boolean!
 }
 
@@ -504,6 +531,17 @@ type SaveMarksResponse {
   output: MeetingAnswer
 }
 
+input SaveMeetingTypesCommandInput {
+  types: [MeetingTypeInput!]!
+}
+
+type SaveMeetingTypesResponse {
+  externalId: String!
+  metadataId: Long
+  workQueueId: Long
+  output: MeetingAnswer
+}
+
 type SearchHitView {
   sha256: String!
   where: String!
@@ -543,6 +581,30 @@ type SetAutoSyncResponse {
   metadataId: Long
   workQueueId: Long
   output: MeetingAnswer
+}
+
+input SetMeetingTypeCommandInput {
+  sha256: String!
+  type: String
+}
+
+type SetMeetingTypeResponse {
+  externalId: String!
+  metadataId: Long
+  workQueueId: Long
+  output: MeetingAnswer
+}
+
+input SetProjectTypeCommandInput {
+  key: String!
+  type: String
+}
+
+type SetProjectTypeResponse {
+  externalId: String!
+  metadataId: Long
+  workQueueId: Long
+  output: ProjectAnswer
 }
 
 type SettingView {
@@ -623,6 +685,9 @@ type SummaryView {
   ready: Boolean!
   gist: String
   summary: String
+  type: String
+  typeName: String
+  sections: [NoteSection!]!
   decisions: [String!]!
   decisionNotes: [DecisionView!]!
   actionItems: [ActionItemView!]!
@@ -675,6 +740,7 @@ type TimelineMeeting {
   marks: [Mark!]!
   reviewed: [ReviewedItem!]!
   autoTagged: [String!]!
+  meetingType: String
   archived: Boolean!
 }
 
@@ -701,6 +767,16 @@ type TranscriptLineView {
 type TranscriptView {
   ready: Boolean!
   lines: [TranscriptLineView!]!
+}
+
+type TypeSection {
+  name: String!
+  instruction: String!
+}
+
+input TypeSectionInput {
+  name: String!
+  instruction: String
 }
 
 type VaultView {

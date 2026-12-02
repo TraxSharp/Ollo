@@ -5,6 +5,12 @@ query Summary($input: SummaryInput!) {
         ready
         gist
         summary
+        type
+        typeName
+        sections {
+          name
+          items
+        }
         decisions
         decisionNotes {
           text

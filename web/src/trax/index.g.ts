@@ -11,6 +11,7 @@ export { createProject, type CreateProjectResult } from "./documents/createProje
 export { discardMeeting, type DiscardMeetingResult } from "./documents/discardMeeting.g";
 export { editMeeting, type EditMeetingResult } from "./documents/editMeeting.g";
 export { endLive, type EndLiveResult } from "./documents/endLive.g";
+export { meetingTypes, type MeetingTypesResult } from "./documents/meetingTypes.g";
 export { nameSpeakers, type NameSpeakersResult } from "./documents/nameSpeakers.g";
 export { notes, type NotesResult } from "./documents/notes.g";
 export { recordingUploaded, type RecordingUploadedResult } from "./documents/recordingUploaded.g";
@@ -20,9 +21,12 @@ export { retryMeeting, type RetryMeetingResult } from "./documents/retryMeeting.
 export { reviewItem, type ReviewItemResult } from "./documents/reviewItem.g";
 export { saveCorrections, type SaveCorrectionsResult } from "./documents/saveCorrections.g";
 export { saveMarks, type SaveMarksResult } from "./documents/saveMarks.g";
+export { saveMeetingTypes, type SaveMeetingTypesResult } from "./documents/saveMeetingTypes.g";
 export { search, type SearchResult } from "./documents/search.g";
 export { setActionDone, type SetActionDoneResult } from "./documents/setActionDone.g";
 export { setAutoSync, type SetAutoSyncResult } from "./documents/setAutoSync.g";
+export { setMeetingType, type SetMeetingTypeResult } from "./documents/setMeetingType.g";
+export { setProjectType, type SetProjectTypeResult } from "./documents/setProjectType.g";
 export { settings, type SettingsResult } from "./documents/settings.g";
 export { startLive, type StartLiveResult } from "./documents/startLive.g";
 export { startRecording, type StartRecordingResult } from "./documents/startRecording.g";

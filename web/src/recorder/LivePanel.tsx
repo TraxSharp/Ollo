@@ -6,6 +6,8 @@ import type { Meeting } from "../format";
 import type { LiveFlag, LiveLink } from "./live";
 import { RecordingControls } from "./RecorderBar";
 import type { Recorder } from "./useRecorder";
+import { TypeSelect, useMeetingTypes } from "../MeetingTypes";
+import { GENERAL, typeName } from "../meetingTypes";
 
 const flagLabel: Record<LiveFlag["kind"], string> = { decision: "Decision", action: "Action item", question: "Open question" };
 
@@ -77,7 +79,7 @@ export function LivePanel({ link, recording, onDismiss, recorder, projects, meet
         )}
       </header>
       {recording && recorder.live && <RecordingControls recorder={recorder} live={recorder.live} />}
-      <Brief projects={projects} meetings={meetings} initial={project} recording={recording} />
+      <Brief projects={projects} meetings={meetings} initial={project} recording={recording} onType={recording ? recorder.setType : null} />
       {link.gist && (
         <p className="live-gist">
           <span className="muted small">So far: </span>
@@ -131,7 +133,9 @@ export function LivePanel({ link, recording, onDismiss, recorder, projects, meet
 }
 
 /**
- * The project's open action items and recent decisions, for the start of its meeting. In the Mac app with its
+/**
+ * The project's open action items and recent decisions, for the start of its meeting, and the meeting's type: the
+ * project's unless you pick another. The type goes to the meeting once the app has it. In the Mac app with its
  * calendar on, the meeting happening now is named above them, and its project (from earlier meetings of the same
  * series or title) is picked when none was.
  */
@@ -140,22 +144,25 @@ function Brief({
   meetings,
   initial,
   recording,
+  onType,
 }: {
   projects: TimelineResult["projects"];
   meetings: Meeting[];
   initial: string | null;
   recording: boolean;
+  /** Sets the recording's meeting type; null once it has stopped. */
+  onType: ((type: string | null) => void) | null;
 }) {
   const [key, setKey] = useState<string | null>(initial);
   const [data, setData] = useState<BriefResult | null>(null);
   const [open, setOpen] = useState(true);
   const event = useCalendarNow(recording);
   const kept = useKeptMeetings();
-  const picked = useRef(initial !== null);
+  const projectPicked = useRef(initial !== null);
   const suggested = event ? suggestProject(event, "", meetings, kept, new Set(projects.map((p) => p.key))) : null;
   useEffect(() => {
-    if (suggested && !picked.current) {
-      picked.current = true;
+    if (suggested && !projectPicked.current) {
+      projectPicked.current = true;
       setKey(suggested);
     }
   }, [suggested]);
@@ -167,6 +174,14 @@ function Brief({
       {people.length > 0 && <> · with {people.slice(0, 6).join(", ")}{people.length > 6 ? ` and ${people.length - 6} more` : ""}</>}
     </p>
   );
+  const [picked, setPicked] = useState("");
+  const types = useMeetingTypes();
+  const projectType = projects.find((p) => p.key === key)?.meetingType ?? null;
+  const chosen = picked || projectType || null;
+
+  useEffect(() => {
+    onType?.(chosen);
+  }, [chosen, onType]);
 
   useEffect(() => {
     let live = true;
@@ -177,29 +192,40 @@ function Brief({
     };
   }, [key]);
 
-  if (projects.length === 0) return calendarLine || null;
+  if (projects.length === 0 && types.length === 0) return calendarLine || null;
   return (
     <>
     {calendarLine}
     <details className="live-brief" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
-        Brief for{" "}
-        <select
-          value={key ?? ""}
-          onChange={(e) => {
-            picked.current = true;
-            setKey(e.target.value || null);
-          }}
-          onClick={(e) => e.stopPropagation()}
-          aria-label="Project"
-        >
-          <option value="">no project</option>
-          {projects.map((p) => (
-            <option key={p.key} value={p.key}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+        {projects.length > 0 && (
+          <>
+            Brief for{" "}
+            <select value={key ?? ""} onChange={(e) => {
+                projectPicked.current = true;
+                setKey(e.target.value || null);
+              }} onClick={(e) => e.stopPropagation()} aria-label="Project">
+              <option value="">no project</option>
+              {projects.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+        {types.length > 0 && (
+          <>
+            {projects.length > 0 ? " as " : "Meeting type: "}
+            <TypeSelect
+              value={picked}
+              types={projectType ? types : types.filter((t) => t.key !== GENERAL)}
+              unset={projectType ? `its type: ${typeName(projectType, types)}` : "General"}
+              disabled={!onType}
+              onChange={setPicked}
+            />
+          </>
+        )}
       </summary>
       {key && data && data.openItems.length === 0 && data.decisions.length === 0 && <p className="muted small">Nothing open from its last meetings.</p>}
       {data && data.openItems.length > 0 && (

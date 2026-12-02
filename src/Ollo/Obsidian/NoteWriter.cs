@@ -6,8 +6,9 @@ using Ollo.Catalog;
 namespace Ollo.Obsidian;
 
 /// <summary>
-/// Writes a meeting as an Obsidian note: properties (meeting, title, date, minutes, project as a link, tags, speakers,
-/// status), the gist, summary, decisions, action items as checkboxes, your notes, and the transcript.
+/// Writes a meeting as an Obsidian note: properties (meeting, title, date, minutes, project as a link, the meeting type
+/// unless General, tags, speakers, status), the gist, summary, the type's sections, decisions, action items as
+/// checkboxes, your notes, and the transcript.
 /// </summary>
 /// <remarks>
 /// Deterministic: the same meeting gives the same text, so the export train offers a new version only when something
@@ -20,6 +21,9 @@ public static class NoteWriter
 
     public const string MyNotesHeading = "## My notes";
     public const string ActionsHeading = "## Action items";
+    /// <summary>The property naming the meeting type a summary was made as, when it isn't General.</summary>
+    public const string TypeProperty = "type";
+
     public const string MyNotesHint = "%% Anything you write under My notes is saved with the meeting, and shown on the Ollo page. %%";
 
     public static string Render(NoteSource source, TimeZoneInfo zone)
@@ -36,6 +40,8 @@ public static class NoteWriter
             sb.Append("minutes: ").Append(Math.Max(1, (int)Math.Round(seconds / 60, MidpointRounding.AwayFromZero)).ToString(CultureInfo.InvariantCulture)).Append('\n');
         if (source.ProjectName is { } project)
             Property(sb, "project", $"[[{project}]]");
+        if (notes?.TypeName is { } type)
+            Property(sb, TypeProperty, type);
         List(sb, "tags", [Tag, .. m.Tags.Where(t => !string.Equals(t, Tag, StringComparison.OrdinalIgnoreCase))]);
         List(sb, "speakers", source.Lines.Select(l => Named(m, l.Speaker)).Distinct(StringComparer.Ordinal).ToList());
         Property(sb, "status", m.Archived ? "Archived" : m.State);
@@ -50,6 +56,7 @@ public static class NoteWriter
         {
             if (notes.Summary.Trim().Length > 0)
                 sb.Append("## Summary\n").Append(notes.Summary.Trim()).Append("\n\n");
+            Sections(sb, notes);
             Bullets(sb, "## Decisions", notes.Decisions.Select((d, i) => Decision(d, notes.EvidenceOfDecision(i))).ToList());
             if (notes.ActionItems.Count > 0)
             {
@@ -166,6 +173,19 @@ public static class NoteWriter
             "SummarizeFailed" => "The summary failed; summarize it again from the Ollo page.",
             _ => "Waiting for the summary (the model server).",
         };
+
+    /// <summary>
+    /// The type's sections, under a heading of the type's name (<c>## Standup</c>), each a <c>###</c> heading with its
+    /// points. <see cref="NoteImport"/> finds them by the <c>type</c> property.
+    /// </summary>
+    private static void Sections(StringBuilder sb, Summaries.MeetingNotes notes)
+    {
+        if (notes.TypeName is not { } type || notes.Sections is not { Count: > 0 } sections)
+            return;
+        sb.Append("## ").Append(OneLine(type)).Append('\n');
+        foreach (var section in sections.Where(s => s.Items.Count > 0))
+            Bullets(sb, "### " + OneLine(section.Name), section.Items);
+    }
 
     /// <summary>A decision, with where it was made, and "maybe" when the transcript did not clearly back it up.</summary>
     private static string Decision(string text, Summaries.Evidence? evidence)

@@ -1,0 +1,10 @@
+mutation SaveMeetingTypes($input: SaveMeetingTypesCommandInput!) {
+  dispatch {
+    saveMeetingTypes(input: $input) {
+      output {
+        state
+        problem
+      }
+    }
+  }
+}

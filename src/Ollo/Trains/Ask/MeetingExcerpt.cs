@@ -49,6 +49,8 @@ internal static class MeetingExcerpt
         {
             sb.Append("Gist: ").Append(n.Gist).Append('\n');
             sb.Append("Summary: ").Append(n.Summary).Append('\n');
+            foreach (var section in n.Sections ?? [])
+                sb.Append(section.Name).Append(": ").AppendJoin("; ", section.Items).Append('\n');
             foreach (var d in n.Decisions)
                 sb.Append("Decision: ").Append(d).Append('\n');
             foreach (var a in n.ActionItems)

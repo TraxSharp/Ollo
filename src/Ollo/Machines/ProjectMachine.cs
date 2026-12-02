@@ -9,7 +9,7 @@ namespace Ollo.Machines;
 /// <summary>
 /// A project meetings can be filed under.
 /// <code>
-/// Active ⇄ Archived    (Rename while Active)
+/// Active ⇄ Archived    (Rename and SetType while Active)
 /// </code>
 /// An archived project keeps its meetings but takes no new ones (<c>editMeeting</c> refuses it).
 /// </summary>
@@ -33,6 +33,10 @@ public sealed class ProjectMachine : Machine<ProjectState, ProjectTrigger>
             .When(Input((RenameProjectInput i) => i.Name).NonEmpty())
             .Because("A project needs a name.")
             .Reduce(SetAll(Set((ProjectContext c) => c.Name).FromInput((RenameProjectInput i) => i.Name)))
+            .To(ProjectState.Active)
+            .On(ProjectTrigger.SetType)
+            .WithInput<SetTypeInput>()
+            .Reduce(SetAll(Set((ProjectContext c) => c.MeetingType).FromInput((SetTypeInput i) => i.Type)))
             .To(ProjectState.Active)
             .On(ProjectTrigger.Archive)
             .To(ProjectState.Archived);

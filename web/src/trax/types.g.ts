@@ -61,6 +61,12 @@ export interface MeetingArrivedInput {
   sha256: string;
 }
 
+export interface MeetingTypeInput {
+  key?: string | null;
+  name: string;
+  sections: Array<TypeSectionInput>;
+}
+
 export interface NameSpeakersCommandInput {
   sha256: string;
   names: Array<SpeakerNameInput>;
@@ -130,6 +136,10 @@ export interface SaveMarksCommandInput {
   merge?: boolean | null;
 }
 
+export interface SaveMeetingTypesCommandInput {
+  types: Array<MeetingTypeInput>;
+}
+
 export interface SearchInput {
   text: string;
 }
@@ -142,6 +152,16 @@ export interface SetActionDoneInput {
 
 export interface SetAutoSyncInput {
   enabled: boolean;
+}
+
+export interface SetMeetingTypeCommandInput {
+  sha256: string;
+  type?: string | null;
+}
+
+export interface SetProjectTypeCommandInput {
+  key: string;
+  type?: string | null;
 }
 
 export interface SpeakerNameInput {
@@ -183,4 +203,9 @@ export interface SyncProgressInput {
 
 export interface TranscriptInput {
   sha256: string;
+}
+
+export interface TypeSectionInput {
+  name: string;
+  instruction?: string | null;
 }

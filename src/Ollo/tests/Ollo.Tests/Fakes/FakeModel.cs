@@ -50,7 +50,13 @@ public sealed class FakeModel : HttpMessageHandler
     /// </summary>
     public Func<string, JsonObject, JsonObject>? Decide { get; set; }
 
+    /// <summary>The sections the notes answer with (a meeting type's), when set.</summary>
+    public JsonNode? Sections { get; set; }
+
     public ConcurrentQueue<string> Prompts { get; } = new();
+
+    /// <summary>The system prompt of every chat completion, in order.</summary>
+    public ConcurrentQueue<string> Systems { get; } = new();
 
     /// <summary>The states and question ids of every System One request.</summary>
     public ConcurrentQueue<(string State, string[] Questions)> Decisions { get; } = new();
@@ -75,8 +81,10 @@ public sealed class FakeModel : HttpMessageHandler
             await hold.ConfigureAwait(false);
         var user = body["messages"]?[1]?["content"]?.GetValue<string>() ?? "";
         Prompts.Enqueue(user);
+        Systems.Enqueue(body["messages"]?[0]?["content"]?.GetValue<string>() ?? "");
         var notes = Answer ?? JsonSerializer.Serialize(new
         {
+            sections = Sections?.DeepClone(),
             title = "Fake meeting title",
             gist = $"Notes {Prompts.Count}",
             summary = "They talked.",

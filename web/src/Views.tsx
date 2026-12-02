@@ -6,7 +6,7 @@ import { clock, hue, problemText, speakerName, title, when, type Meeting, type P
 import { SendTasks, TaskAppPicker, taskOf } from "./Export";
 import { inApp } from "./key";
 
-export type View = "timeline" | "notes" | "actions" | "tags" | "decisions" | "ask" | "settings" | "corrections";
+export type View = "timeline" | "notes" | "actions" | "tags" | "decisions" | "ask" | "settings" | "corrections" | "types";
 
 export const VIEWS: [View, string][] = [
   ["timeline", "Timeline"],

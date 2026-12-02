@@ -62,14 +62,15 @@ a chain of small, typed steps, recorded run by run.
 | Machine | One per | States | Moved by |
 |---|---|---|---|
 | **Meeting** | recording (its SHA-256) | Announced, Transcribing, Transcribed, Summarizing, Summarized, plus TranscribeFailed, Cancelled, SummarizeFailed, Discarded, WaitingForTools (no speech tools yet), and Restoring, RestoringTranscript (brought back from its note) | the sync job and the page (announce, arrived), the health train (summarize), you (retry, discard), the sync job (a note to bring back) |
-| **Entry** | recording | Filed, Archived | you, on the page or in Obsidian (title, date, project, tags, notes, ticked action items); the health train (auto-tags) |
-| **Project** | project | Active, Archived | you; a project named in a note starts one |
+| **Entry** | recording | Filed, Archived | you, on the page or in Obsidian (title, date, project, tags, notes, ticked action items) and on the page (meeting type); the health train (auto-tags) |
+| **Project** | project | Active, Archived | you (rename, archive, its meeting type); a project named in a note starts one |
 | **Live** | recording session | Live, Ended | the page's Record and Stop (and a 6-hour timeout) |
 | **ModelLink** | the model server | Unknown, Available, Busy, Unavailable | the health train every 30 s; summaries claim and release it |
 | **Note** | a meeting's Obsidian note | Offered, Delivered, Withdrawn, Gone | the export train (offer), the sync job (fetched, removed), discarding the meeting (withdraw) |
 | **Corrections** | the app (one) | Active | you, in Word Corrections (each rule is applied whenever a transcript or summary is read, so it fixes past meetings too) |
+| **MeetingTypes** | the app (one) | Active | you, in Settings → Meeting types (your own types; the built-in ones are in the code) |
 | **Vault** | the notes vault | NotSetUp, Idle, SyncRequested, Syncing, Failed | the sync job (report, progress, auto-sync), you (Sync now, the auto-sync switch) |
-| **Recording** (browser) | a recording, in IndexedDB | Recording, Announcing, Uploading, Confirming, Sent, Failed | the page's capture, and each answer from the app |
+| **Recording** (browser) | a recording, in IndexedDB | Recording, Announcing, Uploading, Confirming, Sent, Failed | the page's capture (and the notes and meeting type you add while recording), and each answer from the app |
 | **LiveLink** (browser) | a live session | Opening, Streaming, Closing, Closed, Lost | the page, from the app's answers |
 
 ### The Meeting machine
@@ -182,6 +183,14 @@ reads it from either field.
 The transcript the model reads is numbered by turn (`#12 [3:04] Dana: …`), and each decision and action item comes back
 with the turns it was made in. The page links each one to its place in the transcript.
 
+**Meeting types** add sections to the summary. A meeting's type is its own, else its project's, else General. General
+asks the model exactly what it asked before types existed. Any other type adds a few lines to the prompt, one per
+section, and asks for `sections`: an object with a list of short points per heading. Local models are small, so this
+is kept simple, and the answer is read loosely: a heading in another case, a single string of lines, or a section
+left out is fine; an empty section is dropped. The sections aren't checked against the transcript like decisions and
+action items: each check is a call to the decision model, and a list of points is a summary, not a claim. They are
+kept apart, as the model's summary. Changing a type doesn't touch a summary already made; summarizing again does.
+
 ## Decisions
 
 The notes are checked after they are written, by small trains that each ask one typed question and route on the answer
@@ -216,8 +225,11 @@ for Parakeet TDT with modified beam search, but on test speech it changed nothin
 
 ## Obsidian notes
 
-Each meeting is one Markdown note: front matter (for Obsidian Bases), the gist, the summary, the decisions, the action
-items as checkboxes, a **My notes** section, and the full transcript. The sync job writes each note readable by your
+Each meeting is one Markdown note: front matter (for Obsidian Bases), the gist, the summary, the meeting type's
+sections, the decisions, the action items as checkboxes, a **My notes** section, and the full transcript. A type's
+sections sit under a heading of its name (`## Standup`, then `### Blockers`), and the `type` property names it; a
+General meeting's note has neither, so it reads as it did before types. Reading a note back finds the sections by that
+property, so a type this copy of Ollo doesn't know still comes back with its sections. The sync job writes each note readable by your
 user only, and its log names meetings by their hash, never by title.
 
 - **What comes back:** when you edit the note, the sync job sends it back. The app keeps your title, date, project,

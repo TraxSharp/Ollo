@@ -29,6 +29,15 @@ public sealed record MeetingNotes
     /// <summary>Words the summarizer thinks were misheard, before they are checked (see <see cref="MeetingSummary.Suggestions"/>).</summary>
     public IReadOnlyList<MisheardWords>? Misheard { get; init; }
 
+    /// <summary>The key of the meeting type the notes were made as. Null: General, or a summary from before types.</summary>
+    public string? Type { get; init; }
+
+    /// <summary>That type's name when it isn't General ("Standup"): the heading its sections sit under in the note.</summary>
+    public string? TypeName { get; init; }
+
+    /// <summary>The type's extra sections that have something in them, in the type's order. Null for General.</summary>
+    public IReadOnlyList<NoteSection>? Sections { get; init; }
+
     /// <summary>The evidence for the decision at <paramref name="i"/>, or null.</summary>
     public Evidence? EvidenceOfDecision(int i) => DecisionEvidence is { } e && i < e.Count ? e[i] : null;
 }

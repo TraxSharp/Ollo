@@ -184,6 +184,13 @@ const problems: Record<string, string> = {
   BAD_QUESTION: "Ask a question of 3 to 500 characters.",
   NO_MEETINGS: "There are no transcribed meetings to answer from yet.",
   MODEL_FAILED: "The model server couldn't answer. Try again, or check it's running.",
+  NO_TYPE: "That meeting type no longer exists.",
+  BAD_TYPE_NAME:
+    "Each type needs its own name of 40 characters at most, not a built-in type's, and not a heading the note uses (Summary, Decisions…).",
+  NO_SECTIONS: "A type needs at least one section.",
+  TOO_MANY_SECTIONS: "A type can have 8 sections at most.",
+  BAD_SECTION: "Each section needs its own name of 40 characters at most, and what goes there in 300 characters at most.",
+  TOO_MANY_TYPES: "There can be 30 types of your own at most.",
 };
 
 export function problemText(code: string): string {

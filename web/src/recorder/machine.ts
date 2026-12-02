@@ -2,6 +2,7 @@
 //
 //   Idle --Start--> Recording --Stop------> Announcing --Announced----> Uploading --Uploaded--> Confirming --Confirmed--> Sent
 //                     │  └─Interrupted─┘        └──AlreadyThere──────────────────────────────────────────────────────────┘
+//                     ├─Mark, Type─> Recording (a note at a moment; the meeting type picked in the brief)
 //                     └─Discard─> Idle    Announcing / Uploading / Confirming --Fail--> Failed --Retry--> Announcing
 //                                                                                          └──Discard─> Idle
 //
@@ -23,7 +24,8 @@ export type RecTrigger =
   | "Confirmed"
   | "Fail"
   | "Retry"
-  | "Mark";
+  | "Mark"
+  | "Type";
 
 export interface RecContext {
   id: string;
@@ -39,6 +41,8 @@ export interface RecContext {
   imported?: boolean;
   /** Notes made while recording, each at its second into the recording; sent once the app has the meeting. */
   marks?: RecMark[];
+  /** The meeting type picked in the brief while recording (its key); set on the meeting once the app has it. */
+  meetingType?: string | null;
 }
 
 export interface RecMark {
@@ -68,6 +72,7 @@ const definition: MachineDefinition<RecState, RecTrigger> = {
       to: "Recording",
       reduce: (ctx, input) => ({ ...ctx, marks: [...((ctx.marks as RecMark[] | undefined) ?? []), input as RecMark] }),
     },
+    { from: "Recording", trigger: "Type", to: "Recording", reduce: merge },
     { from: "Announcing", trigger: "Announced", to: "Uploading", reduce: merge },
     { from: "Announcing", trigger: "AlreadyThere", to: "Sent", reduce: merge },
     { from: "Uploading", trigger: "Uploaded", to: "Confirming" },

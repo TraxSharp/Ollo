@@ -42,7 +42,8 @@ public class LoadTranscript(MeetingPaths paths, MeetingCatalog catalog, IOptions
         }
 
         // No words (a recording of silence) is no parts: AskModel then writes that, without asking the model.
-        var used = (await catalog.Timeline(CancellationToken).ConfigureAwait(false))
+        var timeline = await catalog.Timeline(CancellationToken).ConfigureAwait(false);
+        var used = timeline
             .Meetings.SelectMany(m => m.Tags)
             .GroupBy(t => t.ToLowerInvariant(), StringComparer.Ordinal)
             .OrderByDescending(g => g.Count())
@@ -56,7 +57,7 @@ public class LoadTranscript(MeetingPaths paths, MeetingCatalog catalog, IOptions
         var corrector = await catalog.Corrector(CancellationToken).ConfigureAwait(false);
         lines = [.. corrector.Fix(lines)];
         var terms = corrector.Rules.Select(r => r.To).Where(t => t.Length > 0).Distinct(StringComparer.Ordinal).Take(60).ToList();
-        var projects = (await catalog.Timeline(CancellationToken).ConfigureAwait(false)).Projects.Select(p => p.Name);
+        var projects = timeline.Projects.Select(p => p.Name);
         terms = [.. terms.Concat(projects).Distinct(StringComparer.OrdinalIgnoreCase).Take(80)];
         if (terms.Count > 0)
             about.Append("\nNames and terms spelled this way: ").AppendJoin(", ", terms);
@@ -66,6 +67,14 @@ public class LoadTranscript(MeetingPaths paths, MeetingCatalog catalog, IOptions
             lines = lines.Select(l => l with { Speaker = Machines.SpeakerName.For(names, l.Speaker) }).ToList();
         var turns = NotesPrompt.Turns(lines);
         var parts = NotesPrompt.Parts(turns.Select(t => t.Line).ToList(), options.Value.SummaryPartChars);
-        return new TranscriptForModel(input.Sha256, about.ToString(), parts, turns);
+        return new TranscriptForModel(input.Sha256, about.ToString(), parts, turns, await TypeOf(entry, timeline).ConfigureAwait(false));
+    }
+
+    /// <summary>The meeting's type: its own, else its project's, else General.</summary>
+    private async Task<Machines.MeetingType> TypeOf(Machines.EntryContext? entry, TimelineView timeline)
+    {
+        var project = timeline.Projects.FirstOrDefault(p => string.Equals(p.Key, entry?.ProjectKey, StringComparison.Ordinal));
+        var custom = await catalog.MeetingTypes(CancellationToken).ConfigureAwait(false);
+        return MeetingTypes.Of(entry?.MeetingType, project?.MeetingType, custom);
     }
 }

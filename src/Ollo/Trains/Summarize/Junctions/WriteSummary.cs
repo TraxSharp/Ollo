@@ -35,6 +35,8 @@ public class WriteSummary(MeetingPaths paths, ModelClient model, TimeProvider cl
     {
         var sb = new StringBuilder();
         sb.Append("> ").Append(notes.Gist.Trim()).Append("\n\n").Append(notes.Summary.Trim()).Append('\n');
+        foreach (var s in notes.Sections ?? [])
+            Section(sb, s.Name, s.Items);
         Section(sb, "Decisions", notes.Decisions.Where((_, i) => notes.EvidenceOfDecision(i)?.Maybe != true).ToList());
         Section(sb, "Action items", notes.ActionItems.Where(a => a.Evidence?.Maybe != true).Select(a => $"**{a.Owner}**: {a.Task}").ToList());
         Section(sb, "Open questions", notes.Questions);

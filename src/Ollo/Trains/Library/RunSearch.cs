@@ -32,6 +32,8 @@ public class RunSearch(MeetingCatalog catalog, MeetingPaths paths) : Junction<Se
             if (corrector.Fix(await Stored.Read(paths.Summary(m.Sha256), CancellationToken).ConfigureAwait(false)) is { } s)
             {
                 Add("summary", s.Notes.Gist + " " + s.Notes.Summary);
+                foreach (var section in s.Notes.Sections ?? [])
+                    Add("summary", string.Join(' ', section.Items));
                 foreach (var d in s.Notes.Decisions)
                     Add("decision", d);
                 foreach (var a in s.Notes.ActionItems)

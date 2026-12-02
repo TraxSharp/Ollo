@@ -53,7 +53,8 @@ public class ImportNote(IMachineInstances instances, MeetingCatalog catalog, Mee
         if (await catalog.StateOfMeeting(input.Sha256, CancellationToken).ConfigureAwait(false) is { } state)
             return MeetingAnswer.Refused(string.Equals(state, nameof(MeetingState.Discarded), StringComparison.Ordinal) ? "DISCARDED" : "KNOWN", state);
         var zone = Zones.Of(options.Value);
-        if (NoteImport.Parse(text, zone) is not { } note || !string.Equals(note.Sha256, input.Sha256, StringComparison.Ordinal))
+        var custom = await catalog.MeetingTypes(CancellationToken).ConfigureAwait(false);
+        if (NoteImport.Parse(text, zone, custom) is not { } note || !string.Equals(note.Sha256, input.Sha256, StringComparison.Ordinal))
             return MeetingAnswer.Refused("NOT_A_MEETING_NOTE");
 
         await WriteFiles(note).ConfigureAwait(false);
@@ -99,7 +100,7 @@ public class ImportNote(IMachineInstances instances, MeetingCatalog catalog, Mee
         return await Advance.Meeting(instances, note.Sha256, trigger, Advance.Input(restore), CancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Filed as the note says: title, date, project, tags, My notes, ticks, notes at moments, archived.</summary>
+    /// <summary>Filed as the note says: title, date, project, tags, My notes, ticks, notes at moments, meeting type, archived.</summary>
     private async Task FileIt(ImportedNote note)
     {
         var view = await catalog.Timeline(CancellationToken).ConfigureAwait(false);
@@ -114,6 +115,8 @@ public class ImportNote(IMachineInstances instances, MeetingCatalog catalog, Mee
         var marks = note.Marks.Take(EntryLimits.Marks).Select(m => m.At > latest ? m with { At = latest } : m).ToArray();
         if (marks.Length > 0)
             await Advance.Fire<EntryMachine>(instances, key, nameof(EntryTrigger.SetMarks), Advance.Input(new SetMarksInput { Marks = marks }), CancellationToken).ConfigureAwait(false);
+        if (note.Notes?.Type is { } type)
+            await Advance.Fire<EntryMachine>(instances, key, nameof(EntryTrigger.SetType), Advance.Input(new SetTypeInput { Type = type }), CancellationToken).ConfigureAwait(false);
         if (note.Archived)
             await Advance.Fire<EntryMachine>(instances, key, nameof(EntryTrigger.Archive), input: null, CancellationToken).ConfigureAwait(false);
     }

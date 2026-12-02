@@ -32,6 +32,8 @@ export interface Recorder {
   toggleMute: () => void;
   /** Adds a note to the recording now under way, at a second into it. */
   addMark: (at: number, text: string) => void;
+  /** The meeting type for the recording under way (its key, or null for none), set on the meeting once it's sent. */
+  setType: (type: string | null) => void;
   /** Sends an audio or video file from disk the same way as a recording: kept here until the app has it. */
   importFile: (file: File) => Promise<void>;
   stop: () => Promise<void>;
@@ -231,6 +233,14 @@ export function useRecorder(onSent: () => void): Recorder {
     [move],
   );
 
+  const setType = useCallback(
+    (type: string | null) => {
+      const snapshot = Object.values(itemsRef.current).find((s) => s.state === "Recording");
+      if (snapshot && (context(snapshot).meetingType ?? null) !== type) move(context(snapshot).id, "Type", { meetingType: type });
+    },
+    [move],
+  );
+
   // Chrome's media controls (and some headsets) offer a microphone button for pages that are capturing.
   useEffect(() => {
     if (!live || !("mediaSession" in navigator)) return;
@@ -277,6 +287,7 @@ export function useRecorder(onSent: () => void): Recorder {
     muted,
     toggleMute,
     addMark,
+    setType,
     importFile,
     stop,
     retry: (id) => move(id, "Retry"),

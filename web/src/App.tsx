@@ -22,6 +22,7 @@ import { notifyChanges, notifyOn } from "./notify";
 import { askApp, inApp, tellApp, tellAppVault } from "./key";
 import { CorrectionsView } from "./Corrections";
 import { useCalendarRecordings } from "./calendar/hooks";
+import { MeetingTypesView } from "./MeetingTypes";
 
 const REFRESH_MS = 4000;
 const AUTH_CODES = new Set(["TRAX_AUTHORIZATION", "AUTH_NOT_AUTHENTICATED", "AUTH_NOT_AUTHORIZED", "UNAUTHENTICATED", "FORBIDDEN"]);
@@ -36,7 +37,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
     try {
       const v = window.localStorage.getItem("ollo.view") as View | null;
       // In the Mac app, Settings is the app's own window, not a page here.
-      return v && (VIEWS.some(([k]) => k === v) || v === "corrections" || (v === "settings" && !inApp())) ? v : "timeline";
+      return v && (VIEWS.some(([k]) => k === v) || v === "corrections" || v === "types" || (v === "settings" && !inApp())) ? v : "timeline";
     } catch {
       return "timeline";
     }
@@ -202,9 +203,9 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
   // The list j and k move through: what the current view shows, newest first.
   const order = view === "timeline" && !searching ? shown : filtered;
   /** Settings and the word corrections aren't about the meetings shown: no meeting count above them. */
-  const ownPage = (view === "settings" || view === "corrections") && !searching;
-  /** The word corrections are reached from the sidebar or the Mac app, not a tab: no tabs, and a way back. */
-  const aside = view === "corrections" && !searching;
+  const ownPage = (view === "settings" || view === "corrections" || view === "types") && !searching;
+  /** The word corrections and meeting types are reached from the sidebar or the Mac app, not a tab: no tabs, and a way back. */
+  const aside = (view === "corrections" || view === "types") && !searching;
   const step = (by: 1 | -1) => {
     if (order.length === 0) return;
     const at = order.findIndex((m) => m.sha256 === selected);
@@ -244,6 +245,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
       pickView("timeline");
     },
     corrections: () => (setSearch(""), pickView("corrections")),
+    types: () => (setSearch(""), pickView("types")),
   });
 
   // An audio or video file dropped anywhere on the page is imported (meetings dragged onto projects are not files).
@@ -293,13 +295,14 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
         onChanged={refresh}
         onSignOut={() => onSignOut()}
         onCorrections={() => (setSearch(""), pickView("corrections"))}
+        onTypes={() => (setSearch(""), pickView("types"))}
         onShortcuts={() => setHelpOpen(true)}
       />
       <SidebarResizer width={sidebarWidth} onResize={setSidebarWidth} />
       <main className="main">
         <header className="main-head">
           <div>
-            <h1>{ownPage ? (view === "settings" ? "Settings" : "Word corrections") : heading(filter, projects)}</h1>
+            <h1>{ownPage ? (view === "settings" ? "Settings" : view === "types" ? "Meeting types" : "Word corrections") : heading(filter, projects)}</h1>
             <p className="muted">
               {aside ? (
                 <button className="link" onClick={() => pickView("timeline")}>
@@ -430,6 +433,8 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
           />
         ) : view === "corrections" ? (
           <CorrectionsView />
+        ) : view === "types" ? (
+          <MeetingTypesView />
         ) : view === "decisions" ? (
           <DecisionsView meetings={filtered} notes={notes} projects={projects} onSelect={select} onChanged={changed} />
         ) : (
