@@ -53,6 +53,12 @@ public sealed class FakeModel : HttpMessageHandler
     /// <summary>The sections the notes answer with (a meeting type's), when set.</summary>
     public JsonNode? Sections { get; set; }
 
+    /// <summary>
+    /// Without <see cref="Sections"/>: answers every section the system prompt asks for (a meeting type's, after its
+    /// "Meeting type:" line) with one point, "&lt;section&gt; from the meeting", so any type, yours too, gets its own.
+    /// </summary>
+    public bool SectionsFromPrompt { get; set; }
+
     public ConcurrentQueue<string> Prompts { get; } = new();
 
     /// <summary>The system prompt of every chat completion, in order.</summary>
@@ -80,11 +86,12 @@ public sealed class FakeModel : HttpMessageHandler
         if (Hold is { } hold)
             await hold.ConfigureAwait(false);
         var user = body["messages"]?[1]?["content"]?.GetValue<string>() ?? "";
+        var system = body["messages"]?[0]?["content"]?.GetValue<string>() ?? "";
         Prompts.Enqueue(user);
-        Systems.Enqueue(body["messages"]?[0]?["content"]?.GetValue<string>() ?? "");
+        Systems.Enqueue(system);
         var notes = Answer ?? JsonSerializer.Serialize(new
         {
-            sections = Sections?.DeepClone(),
+            sections = Sections?.DeepClone() ?? (SectionsFromPrompt ? PromptSections(system) : null),
             title = "Fake meeting title",
             gist = $"Notes {Prompts.Count}",
             summary = "They talked.",
@@ -102,6 +109,21 @@ public sealed class FakeModel : HttpMessageHandler
                 ["message"] = new JsonObject { ["content"] = "", ["reasoning_content"] = notes },
             }),
         });
+    }
+
+    /// <summary>One point for each section listed under the system prompt's "Meeting type:" line; null when it has none.</summary>
+    private static JsonObject? PromptSections(string system)
+    {
+        var at = system.IndexOf("\nMeeting type: ", StringComparison.Ordinal);
+        if (at < 0)
+            return null;
+        var sections = new JsonObject();
+        foreach (var line in system[at..].Split('\n').Where(l => l.StartsWith("- ", StringComparison.Ordinal)))
+        {
+            var name = line[2..].Split(':')[0].Trim();
+            sections[name] = new JsonArray(JsonValue.Create($"{name} from the meeting"));
+        }
+        return sections;
     }
 
     private JsonObject LMStudio(string path)

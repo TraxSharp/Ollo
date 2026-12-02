@@ -12,10 +12,15 @@
     <PackageVersion Include="Microsoft.Testing.Extensions.VSTestBridge" Version="2.5.3" />
     <PackageVersion Include="Microsoft.Testing.Platform.MSBuild" Version="2.5.3" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
+    <!-- The page scenarios' browser driver (tests/Ollo.PageTests). Its Chromium is in the workbench image, installed
+         for this same version: ops/docker/Dockerfile's ARG PLAYWRIGHT and playwright.sha256 move with it. -->
+    <PackageVersion Include="Microsoft.Playwright" Version="1.65.2" />
     <PackageVersion Include="NUnit" Version="5.0.0" />
     <PackageVersion Include="org.k2fsa.sherpa.onnx" Version="2.0.3" />
     <PackageVersion Include="NUnit.Analyzers" Version="4.15.0" />
     <PackageVersion Include="NUnit3TestAdapter" Version="6.3.0" />
+    <!-- The page scenarios' Gherkin runner (tests/Ollo.PageTests). -->
+    <PackageVersion Include="Reqnroll.NUnit" Version="3.3.4" />
     <PackageVersion Include="Trax.Analyzers" Version="1.72.0" />
     <PackageVersion Include="Trax.Api.Auth.ApiKey" Version="1.72.0" />
     <PackageVersion Include="Trax.Api.Auth.Jwt" Version="1.72.0" />

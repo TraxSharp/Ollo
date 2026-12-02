@@ -16,6 +16,8 @@ ARG SDK=mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:8c6edfb26c85153f236d26efe
 ARG ASPNET=mcr.microsoft.com/dotnet/aspnet:10.0-noble@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21
 ARG NODE=node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
 ARG UBUNTU=ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+# Only the workbench's page scenarios: Playwright's Chromium, at Microsoft.Playwright's version (see the workbench).
+ARG PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
 
 FROM ${SDK} AS build
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
@@ -114,9 +116,10 @@ ENV HOME=/ollo OLLO_INBOX=/ollo/inbox OLLO_SENT=/ollo/sent OLLO_REFUSED=/ollo/re
 ENTRYPOINT ["/bin/bash", "-c", "while :; do /bin/bash /usr/local/bin/ollo-sync.sh; sleep 30; done"]
 
 # The workbench: where the tests run (ops/test/run.sh), never on your machine itself. The SDK, Node 22, ffmpeg, jq, git,
-# python3, the trax CLI and the same checked models as the app. Run as `agent`, on the build network (its one way out:
-# the proxy).
+# python3, the trax CLI, the same checked models as the app, and Playwright's Chromium for the page scenarios. Run as
+# `agent`, on the build network (its one way out: the proxy).
 FROM ${NODE} AS node
+FROM ${PLAYWRIGHT_IMAGE} AS playwright
 
 FROM ${SDK} AS workbench
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg jq git python3 curl ca-certificates bzip2 bc \
@@ -126,12 +129,37 @@ COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 COPY --from=models /opt/stt /opt/stt
+# Playwright's Chromium (its headless shell) for the page scenarios (ops/test/page-tests.sh), copied from Microsoft's
+# Playwright image (pinned above) rather than downloaded: Playwright's CDN sends Chromium to Google's storage, which the
+# egress proxy doesn't allow. The libraries it needs come from Ubuntu's archive, installed by the driver inside the
+# Microsoft.Playwright package the scenarios use, its .nupkg checked against playwright.sha256. All three are the same
+# version as src/Ollo/Directory.Packages.props (page-tests.sh checks the two agree): bump them together.
+ARG PLAYWRIGHT=1.65.2
+ARG TARGETARCH
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+COPY ops/docker/playwright.sha256 /tmp/playwright/
+RUN --mount=type=bind,from=playwright,source=/ms-playwright,target=/mnt/ms-playwright set -eux; \
+    case "${TARGETARCH:-arm64}" in arm64) NODE=linux-arm64 ;; amd64) NODE=linux-x64 ;; *) exit 1 ;; esac; \
+    mkdir -p "$PLAYWRIGHT_BROWSERS_PATH"; \
+    cp -a /mnt/ms-playwright/chromium_headless_shell-* "$PLAYWRIGHT_BROWSERS_PATH/"; \
+    cd /tmp/playwright; \
+    curl -fsSL --retry 3 -o microsoft.playwright.nupkg \
+        "https://api.nuget.org/v3-flatcontainer/microsoft.playwright/${PLAYWRIGHT}/microsoft.playwright.${PLAYWRIGHT}.nupkg"; \
+    sha256sum -c playwright.sha256; \
+    python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall("pkg")' microsoft.playwright.nupkg; \
+    chmod +x "pkg/.playwright/node/$NODE/node"; \
+    "pkg/.playwright/node/$NODE/node" pkg/.playwright/package/cli.js install-deps chromium; \
+    echo "$PLAYWRIGHT" > "$PLAYWRIGHT_BROWSERS_PATH/version"; \
+    chmod -R a+rX "$PLAYWRIGHT_BROWSERS_PATH"; \
+    cd / && rm -rf /tmp/playwright /var/lib/apt/lists/*
 # The test scripts source this: the proxy, by name (containers here get Docker's DNS).
 RUN printf '%s\n' 'export HTTP_PROXY=http://egress:3128 HTTPS_PROXY=http://egress:3128' \
         'export http_proxy=$HTTP_PROXY https_proxy=$HTTPS_PROXY NO_PROXY=localhost,127.0.0.1 no_proxy=localhost,127.0.0.1' \
         >/etc/profile.d/proxy.sh \
     && useradd -m -u 1001 -s /bin/bash agent
 USER agent
-ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/agent/.dotnet/tools
+# Reqnroll (the page scenarios' Gherkin runner) sends usage data when it builds and runs unless this is 0; Ollo sends none.
+ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 REQNROLL_TELEMETRY_ENABLED=0 \
+    PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/agent/.dotnet/tools
 RUN dotnet tool install -g trax.cli --version 1.72.0
 WORKDIR /home/agent

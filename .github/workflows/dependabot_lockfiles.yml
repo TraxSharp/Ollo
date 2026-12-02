@@ -7,17 +7,18 @@ name: Dependabot lock files
 #     <PackageReference Include="Some.Package" VersionOverride="1.2.3" />
 # Under Central Package Management the project files carry no versions, so there is no legitimate change to keep.
 #
-# This workflow reverts the project files, regenerates the three lock files and commits them to the pull request's
+# This workflow reverts the project files, regenerates the four lock files and commits them to the pull request's
 # branch, so the pull request heals itself:
-#     src/Ollo/packages.lock.json                    the server and the image build
-#     src/Ollo/packages.mac.lock.json                the Mac app's server (-p:OlloMac=true, osx-arm64)
-#     src/Ollo/tests/Ollo.Tests/packages.lock.json  the tests
+#     src/Ollo/packages.lock.json                        the server and the image build
+#     src/Ollo/packages.mac.lock.json                    the Mac app's server (-p:OlloMac=true, osx-arm64)
+#     src/Ollo/tests/Ollo.Tests/packages.lock.json      the tests
+#     src/Ollo/tests/Ollo.PageTests/packages.lock.json  the page scenarios
 # If the revert leaves a genuine conflict, the restore fails and the pull request stays red. That is the intended
 # outcome: a pin needs raising by hand, which is a review, not a regeneration.
 #
 # Two jobs, on purpose. `dotnet restore` resolves and downloads third-party packages, which is dependency code, and it
 # must not share a job with a write credential. The resolve job holds a read-only token and hands over a patch
-# restricted to the three lock files; the commit job runs nothing but git, re-derives the project-file revert itself
+# restricted to the four lock files; the commit job runs nothing but git, re-derives the project-file revert itself
 # rather than trusting it from the job that ran dependency code, and checks the patch before applying it.
 #
 # The restore runs in the .NET SDK image ops/docker/Dockerfile pins (the ARG SDK digest), the same image the image
@@ -142,13 +143,15 @@ jobs:
           fi
           docker run --rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges:true \
             -e HOME=/tmp/home -e DOTNET_CLI_HOME=/tmp/home -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 \
+            -e REQNROLL_TELEMETRY_ENABLED=0 \
             -v "$PWD":/src -w /src "$sdk" bash -c "$RESTORE"
         env:
           RESTORE: >-
             set -e;
             dotnet restore src/Ollo -p:OlloMac=true --force-evaluate -p:NuGetAudit=false;
             dotnet restore src/Ollo --force-evaluate -p:NuGetAudit=false;
-            dotnet restore src/Ollo/tests/Ollo.Tests/Ollo.Tests.csproj --force-evaluate -p:NuGetAudit=false
+            dotnet restore src/Ollo/tests/Ollo.Tests/Ollo.Tests.csproj --force-evaluate -p:NuGetAudit=false;
+            dotnet restore src/Ollo/tests/Ollo.PageTests/Ollo.PageTests.csproj --force-evaluate -p:NuGetAudit=false
 
       - name: Collect the lock-file changes
         id: collect
@@ -165,7 +168,7 @@ jobs:
             echo "The lock files and project files already agree with the manifest; nothing to do."
           fi
         env:
-          LOCKFILES: src/Ollo/packages.lock.json src/Ollo/packages.mac.lock.json src/Ollo/tests/Ollo.Tests/packages.lock.json
+          LOCKFILES: src/Ollo/packages.lock.json src/Ollo/packages.mac.lock.json src/Ollo/tests/Ollo.Tests/packages.lock.json src/Ollo/tests/Ollo.PageTests/packages.lock.json
 
       - name: Upload the patch
         if: steps.collect.outputs.changed == 'true'
@@ -226,7 +229,7 @@ jobs:
 
       - name: Apply, restricted to the lock files
         # The patch comes from a job that ran dependency code, so it is treated as untrusted: it may name only the
-        # three lock files, may not change a mode or a path, is applied to those files alone, and the working tree is
+        # four lock files, may not change a mode or a path, is applied to those files alone, and the working tree is
         # checked afterwards in case either restriction ever slips.
         run: |
           patch="$RUNNER_TEMP/lockfiles/lockfiles.patch"
@@ -249,14 +252,14 @@ jobs:
           fi
 
           unexpected=$(git status --porcelain --untracked-files=all | cut -c4- \
-            | grep -vxE 'src/Ollo/packages(\.mac)?\.lock\.json|src/Ollo/tests/Ollo\.Tests/packages\.lock\.json|.*\.csproj' || true)
+            | grep -vxE 'src/Ollo/packages(\.mac)?\.lock\.json|src/Ollo/tests/Ollo\.(Page)?Tests/packages\.lock\.json|.*\.csproj' || true)
           if [ -n "$unexpected" ]; then
             echo "::error::The heal touched files other than the lock files and project files:"
             echo "$unexpected"
             exit 1
           fi
         env:
-          LOCKFILES: src/Ollo/packages.lock.json src/Ollo/packages.mac.lock.json src/Ollo/tests/Ollo.Tests/packages.lock.json
+          LOCKFILES: src/Ollo/packages.lock.json src/Ollo/packages.mac.lock.json src/Ollo/tests/Ollo.Tests/packages.lock.json src/Ollo/tests/Ollo.PageTests/packages.lock.json
 
       - name: Build the commit
         # Every path is read off disk below, so each must be a regular file inside the checkout. This step holds no

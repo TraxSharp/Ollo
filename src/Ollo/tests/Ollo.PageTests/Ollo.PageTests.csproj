@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The page scenarios: Gherkin specs (specs/*.feature) that drive the real page in Playwright's Chromium against the
+       real host on a loopback port, with the NUnit suite's fake speech tools and fake model. Run them in the workbench:
+       bash ops/test/run.sh 'bash ops/test/page-tests.sh' (docs/development.md, "Page scenarios"). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>Ollo.PageTests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Ollo.csproj" />
+  </ItemGroup>
+
+  <!-- The NUnit suite's fakes, shared as files: the same fake ffmpeg and sherpa-onnx, and the same fake model server. -->
+  <ItemGroup>
+    <Compile Include="..\Ollo.Tests\Fakes\*.cs" Link="Fakes\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Versions live in Directory.Packages.props, at the root of the project. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="Reqnroll.NUnit" />
+    <PackageReference Include="Microsoft.Testing.Extensions.VSTestBridge" />
+    <PackageReference Include="Microsoft.Testing.Platform.MSBuild" />
+  </ItemGroup>
+
+  <!-- Trax.Analyzers: the analyzer profile Trax builds its own code under, every rule an error.
+       https://traxsharp.net/docs/reference/templates#the-strict-option -->
+  <ItemGroup>
+    <PackageReference Include="Trax.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

@@ -1,17 +1,18 @@
 #!/bin/bash
 # ---------------------------------------------------------------------------
 # Runs the tests in a container, never on your machine itself (Docker Desktop, or any Docker):
-#   bash ops/test/run.sh                       the host's unit and integration tests, then the sync job's and keys.sh's checks,
-#                                              then (beside the workbench, with Docker) ops/test/images-test.sh
+#   bash ops/test/run.sh                       the host's unit and integration tests, the page scenarios, then the sync job's
+#                                              and keys.sh's checks, then (beside the workbench, with Docker) images-test.sh
 #   bash ops/test/run.sh 'bash ops/test/host-tests.sh'          one script (run from the copy's root)
 #   bash ops/test/run.sh --out src/Ollo/packages.lock.json 'dotnet restore src/Ollo'
 #                                              copy a file or folder back from the container afterwards
-#   bash ops/test/run.sh --clean               remove the workbench image afterwards (about 3.5 GB)
+#                                              (--out TestResults/page: a failed page scenario's trace and screenshot)
+#   bash ops/test/run.sh --clean               remove the workbench image afterwards (about 4 GB)
 #   OLLO_TEST_CONTAINER=name                the test container's name, to run several copies at once
 #   OLLO_WORKBENCH=ollo-workbench:latest use this image instead (built if missing), e.g. to skip a rebuild
 #
-# The workbench image (ops/docker/Dockerfile, target workbench: the .NET SDK, Node, ffmpeg, the speech models) is built
-# in Docker's VM through the egress proxy. Its tag is a hash of the Dockerfile and the checksum files
+# The workbench image (ops/docker/Dockerfile, target workbench: the .NET SDK, Node, ffmpeg, the speech models, Playwright's
+# Chromium) is built in Docker's VM through the egress proxy. Its tag is a hash of the Dockerfile and the checksum files
 # (ops/test/workbench-tag.sh), so a change to a base image, a pin or a model builds it again; older ones are removed.
 # The repository is copied in (never mounted), so nothing the tests do can touch your checkout except what --out names.
 # The container's one way out is the proxy's build allowlist.
@@ -30,7 +31,7 @@ while [ $# -gt 0 ]; do
 done
 ALL=no
 [ $# -gt 0 ] || ALL=yes
-CMD=${1:-'bash ops/test/host-tests.sh && bash ops/test/ops-test.sh && bash ops/test/sync-test.sh && bash ops/test/keys-test.sh'}
+CMD=${1:-'bash ops/test/host-tests.sh && bash ops/test/page-tests.sh && bash ops/test/ops-test.sh && bash ops/test/sync-test.sh && bash ops/test/keys-test.sh'}
 
 docker compose build -q egress
 docker compose up -d egress

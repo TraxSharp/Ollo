@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   host:
-    name: Server tests (NUnit, in the workbench)
+    name: Server tests (NUnit and the page scenarios, in the workbench)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -30,9 +30,21 @@ jobs:
           persist-credentials: false
       # The workbench is built through the egress proxy, as on a Mac (ops/test/run.sh). The sync job's checks
       # (sync-test.sh) need a real meeting recording in the ollo_ami volume, which the repository doesn't ship, so
-      # only the NUnit suite, the sync job's quick checks (against a stand-in app) and keys.sh's checks run here.
+      # only the NUnit suite, the page scenarios (Playwright's Chromium against the host), the sync job's quick checks
+      # (against a stand-in app) and keys.sh's checks run here. The workbench sets REQNROLL_TELEMETRY_ENABLED=0: the
+      # scenarios' runner sends no usage data.
       - name: Run the tests
-        run: bash ops/test/run.sh 'bash ops/test/host-tests.sh && bash ops/test/ops-test.sh && bash ops/test/keys-test.sh'
+        run: bash ops/test/run.sh --out TestResults/page 'bash ops/test/host-tests.sh && bash ops/test/page-tests.sh && bash ops/test/ops-test.sh && bash ops/test/keys-test.sh'
+      # A failed page scenario's trace (open it at trace.playwright.dev, or with Playwright's show-trace), screenshot,
+      # console and the whole log.
+      - name: Keep the page scenarios' results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: page-scenarios
+          path: TestResults/page
+          retention-days: 7
+          if-no-files-found: ignore
       # The egress proxy's and the server pod's images, which need Docker itself.
       - name: Check the images' configuration
         run: bash ops/test/images-test.sh

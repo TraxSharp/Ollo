@@ -7,7 +7,7 @@
 version: 2
 updates:
   - package-ecosystem: nuget
-    # Directory.Packages.props pins every package for the server and its tests; the three lock files sit beside the
+    # Directory.Packages.props pins every package for the server and its tests; the four lock files sit beside the
     # projects. A pull request here leaves the lock files stale, which the image build's locked restore refuses:
     # .github/workflows/dependabot_lockfiles.yml regenerates them on the pull request's branch.
     directory: /src/Ollo
@@ -43,6 +43,10 @@ updates:
       # (ops/docker/Dockerfile, sherpa-*.sha256) and the Mac app's (mac/Sources/Ollo/SpeechTools.swift,
       # mac/Resources/stt-macos.sha256). A bot pull request can only move the package, so bump them by hand, together.
       - dependency-name: "org.k2fsa.sherpa.onnx"
+      # The page scenarios' browser driver must match the Chromium in the workbench image (ops/docker/Dockerfile's
+      # PLAYWRIGHT and PLAYWRIGHT_IMAGE, playwright.sha256); ops/test/page-tests.sh stops when they differ. A bot pull
+      # request can only move the package, so bump them by hand, together.
+      - dependency-name: "Microsoft.Playwright"
 
   - package-ecosystem: npm
     directories:
@@ -94,6 +98,10 @@ updates:
     groups:
       docker:
         patterns: ["*"]
+    ignore:
+      # The workbench's Chromium comes from Playwright's image, which must stay at the Microsoft.Playwright version the
+      # page scenarios use (see the NuGet ignore above): moved by hand, together.
+      - dependency-name: "*playwright"
 
   # Sparkle, the Mac app's updater, through mac/Package.swift and Package.resolved. Dependabot resolves Swift packages
   # on Linux, and Sparkle's binary target (an xcframework zip on its GitHub release) resolves there too. But a Sparkle
