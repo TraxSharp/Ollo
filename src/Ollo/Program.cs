@@ -91,6 +91,7 @@ if (!string.IsNullOrEmpty(syncKey) || !string.IsNullOrEmpty(userKey))
 builder.Services.AddAuthentication();
 builder.Services.AddAuthorization();
 builder.Services.AddHostAndFraming(options.AllowedHosts);
+builder.Services.AddIdentityProof();
 
 // -- Trax ------------------------------------------------------------------------
 // SQLite: one host, one file. It holds the runs, the work queue and every Meeting's snapshot.
@@ -187,6 +188,7 @@ var app = builder.Build();
 app.UseHostAndFraming();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.UseTraxGraphQL();
 app.MapHealthChecks("/trax/health");
 
@@ -202,6 +204,8 @@ app.MapLiveAudio();
 app.MapNoteFiles();
 // "Open in Browser" from the Mac app hands the page the user key through a one-time code (Intake/KeyHandoff.cs).
 app.MapKeyHandoff();
+// Before sending a key, the Mac app, the page and the sync job check it is this server that answers (Intake/Identity.cs).
+app.MapIdentity();
 
 // The Ollo page (web/, built into wwwroot). Like the console's shell it carries no data; it asks for the user
 // key and reads everything through GraphQL.

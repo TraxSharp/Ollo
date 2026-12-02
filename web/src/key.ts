@@ -1,5 +1,7 @@
-// The user key. In a browser it is kept in this browser's storage for the server's origin. Storage can be unavailable
-// (private window, blocked site data), so every access is guarded and the page then just asks again.
+// The user key. In a browser it is kept in this tab's session storage for the server's origin, so it is gone when the
+// tab closes rather than left for whatever answers at this address later. Storage can be unavailable (private window,
+// blocked site data), so every access is guarded and the page then just asks again. Pages before this kept it in local
+// storage: it is moved once, and deleted there.
 // In the Mac app (mac/), the app hands over the key it keeps for this Mac (made fresh, from the macOS Keychain, from
 // a command such as a password manager's, or typed when it asks) as window.olloApp before this page runs; it is never stored here,
 // since the app already keeps it.
@@ -104,16 +106,31 @@ export async function redeemHandoff(
 export function readKey(): string | null {
   if (inApp()) return window.olloApp?.userKey ?? null;
   try {
-    return window.localStorage.getItem(STORAGE);
+    const kept = window.sessionStorage.getItem(STORAGE);
+    if (kept) return kept;
+  } catch {
+    // Not available; look for an older page's copy.
+  }
+  return moveOldKey();
+}
+
+/** A key an older page kept in local storage, where it outlived the tab: moved to this tab's storage, and deleted. */
+function moveOldKey(): string | null {
+  let old: string | null;
+  try {
+    old = window.localStorage.getItem(STORAGE);
+    window.localStorage.removeItem(STORAGE);
   } catch {
     return null;
   }
+  if (old) saveKey(old);
+  return old;
 }
 
 export function saveKey(key: string): void {
   if (inApp()) return;
   try {
-    window.localStorage.setItem(STORAGE, key);
+    window.sessionStorage.setItem(STORAGE, key);
   } catch {
     // Not remembered; it works for this visit.
   }
@@ -122,9 +139,10 @@ export function saveKey(key: string): void {
 export function forgetKey(): void {
   current = null;
   if (inApp()) return;
-  try {
-    window.localStorage.removeItem(STORAGE);
-  } catch {
-    // Nothing to forget.
-  }
+  for (const storage of ["sessionStorage", "localStorage"] as const)
+    try {
+      window[storage].removeItem(STORAGE);
+    } catch {
+      // Nothing to forget.
+    }
 }

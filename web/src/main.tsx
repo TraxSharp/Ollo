@@ -3,19 +3,27 @@ import { createRoot } from "react-dom/client";
 import { configureTrax } from "./trax/index.g";
 import { App } from "./App";
 import { Logo } from "./Logo";
-import { askApp, forgetKey, inApp, readKey, redeemHandoff, saveKey, takeHandoff, useKeyForSession } from "./key";
+import { checkServer, guardFetch, ServerTrust, socketParams } from "./identity";
+import { askApp, forgetKey, inApp, readKey, redeemHandoff, saveKey, sessionKey, takeHandoff, useKeyForSession } from "./key";
 import { Working } from "./Working";
 import "./styles.css";
+
+// Every request that carries the key waits until the server has proved it holds it (identity.ts): the GraphQL client,
+// the recorder's uploads, live audio and playback all go through this fetch.
+const nativeFetch = window.fetch.bind(window);
+const trust = new ServerTrust(sessionKey, (key) => checkServer(key, nativeFetch));
+window.fetch = guardFetch(nativeFetch, trust);
 
 // The page is served by the host itself, so GraphQL is on this origin (127.0.0.1:5400 through the tunnel).
 function connect(key: string) {
   useKeyForSession(key);
+  trust.recheck();
   const origin = window.location.origin;
   configureTrax({
     url: `${origin}/trax/graphql`,
     socketUrl: `${origin.replace(/^http/, "ws")}/trax/graphql`,
     headers: () => ({ "X-Api-Key": key }),
-    connectionParams: () => ({ apiKey: key }),
+    connectionParams: socketParams(trust, key),
     user: "user",
   });
 }
@@ -33,6 +41,8 @@ function Root() {
   });
   const [handingOver, setHandingOver] = useState(fromHandoff !== null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [notOurs, setNotOurs] = useState(trust.notOurs);
+  useEffect(() => trust.subscribe(() => setNotOurs(true)), []);
   useEffect(() => {
     if (!fromHandoff) return;
     let live = true;
@@ -49,6 +59,7 @@ function Root() {
     };
   }, []);
 
+  if (notOurs) return <NotYourServer />;
   if (handingOver)
     return (
       <div className="loading-screen">
@@ -106,6 +117,30 @@ function Reconnecting({ notice }: { notice: string | null }) {
   );
 }
 
+/** Whatever answers at this address couldn't prove it holds the key, so the page stopped before sending it. */
+function NotYourServer() {
+  return (
+    <main className="gate">
+      <div className="gate-card">
+        <h1>
+          <Logo height={34} />
+        </h1>
+        <p>
+          <strong>This isn't your Ollo server.</strong> Something answered at this address but couldn't prove it holds
+          your key, so the page stopped and didn't send it.
+        </p>
+        <p className="muted">
+          Another program may be using Ollo's port while Ollo isn't running. Start Ollo again (or quit the other
+          program), then reload.
+        </p>
+        <button className="primary" onClick={() => (inApp() ? askApp("reload") : window.location.reload())}>
+          Reload
+        </button>
+      </div>
+    </main>
+  );
+}
+
 function KeyGate({ notice, onKey }: { notice: string | null; onKey: (key: string) => void }) {
   const [value, setValue] = useState("");
   const trimmed = value.trim();
@@ -129,7 +164,7 @@ function KeyGate({ notice, onKey }: { notice: string | null; onKey: (key: string
         ) : (
           <p>
             Paste your <strong>Ollo user key</strong> to sign in. It's in your password manager as “Ollo user key”
-            (the setup printed it once). It stays in this browser only.
+            (the setup printed it once). This tab keeps it until you close it.
           </p>
         )}
         {notice && <p className="gate-notice">{notice}</p>}
