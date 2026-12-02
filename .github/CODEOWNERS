@@ -17,6 +17,7 @@
 /src/Ollo/packages.lock.json           @Theauxm
 /src/Ollo/packages.mac.lock.json       @Theauxm
 /src/Ollo/tests/Ollo.Tests/packages.lock.json @Theauxm
+/src/Ollo/tests/Ollo.PageTests/packages.lock.json @Theauxm
 
 # The page's packages.
 /web/package.json                       @Theauxm

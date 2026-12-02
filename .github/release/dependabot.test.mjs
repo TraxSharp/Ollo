@@ -1,5 +1,5 @@
 // Dependabot's side of the supply chain: dependabot_lockfiles.yml's split (a read-only job runs the restore in the SDK
-// image the Dockerfile pins and hands over a patch of the three lock files; a job that runs nothing but git checks the
+// image the Dockerfile pins and hands over a patch of the four lock files; a job that runs nothing but git checks the
 // patch and commits it through the API), dependabot.yml's choices, and CODEOWNERS. The shell steps are run here as
 // written in the workflow, against temporary repositories and a fake docker.
 import assert from 'node:assert/strict';
@@ -20,6 +20,7 @@ const LOCKFILES = [
   'src/Ollo/packages.lock.json',
   'src/Ollo/packages.mac.lock.json',
   'src/Ollo/tests/Ollo.Tests/packages.lock.json',
+  'src/Ollo/tests/Ollo.PageTests/packages.lock.json',
 ];
 const PROJECTS = ['src/Ollo/Ollo.csproj', 'src/Ollo/tests/Ollo.Tests/Ollo.Tests.csproj'];
 
@@ -39,7 +40,7 @@ const git = (cwd, ...args) =>
     encoding: 'utf8',
   });
 
-// A repository with the three lock files, the two projects and a source file, committed.
+// A repository with the four lock files, the two projects and a source file, committed.
 const repo = () => {
   const dir = mkdtempSync(join(tmpdir(), 'ollo-deps-'));
   git(dir, 'init', '-q');
@@ -109,7 +110,7 @@ describe('resolve job: runs the restore, with a read-only token', () => {
     assert.equal(step(resolve, 'Checkout the pull request branch').with['persist-credentials'], false);
   });
 
-  it('regenerates all three lock files: the Mac variant first, then the server, then the tests', () => {
+  it('regenerates all four lock files: the Mac variant first, then the server, the tests and the page scenarios', () => {
     const restore = step(resolve, 'Regenerate the lock files').env.RESTORE;
     assert.deepEqual(
       restore.split(';').map((s) => s.trim()),
@@ -118,6 +119,7 @@ describe('resolve job: runs the restore, with a read-only token', () => {
         'dotnet restore src/Ollo -p:OlloMac=true --force-evaluate -p:NuGetAudit=false',
         'dotnet restore src/Ollo --force-evaluate -p:NuGetAudit=false',
         'dotnet restore src/Ollo/tests/Ollo.Tests/Ollo.Tests.csproj --force-evaluate -p:NuGetAudit=false',
+        'dotnet restore src/Ollo/tests/Ollo.PageTests/Ollo.PageTests.csproj --force-evaluate -p:NuGetAudit=false',
       ],
     );
   });
@@ -155,7 +157,7 @@ describe('resolve job: runs the restore, with a read-only token', () => {
     assert.deepEqual(args, []);
   });
 
-  it('hands over a patch of the three lock files alone', () => {
+  it('hands over a patch of the four lock files alone', () => {
     const dir = repo();
     for (const f of [...LOCKFILES, 'src/Ollo/Program.cs']) writeFileSync(join(dir, f), 'changed\n');
     mkdirSync(join(dir, 'src', 'Ollo', 'obj'));
