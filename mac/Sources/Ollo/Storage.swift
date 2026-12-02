@@ -9,6 +9,28 @@ enum Storage {
     static let notes = olloFolder.appendingPathComponent("notes", isDirectory: true)
     static let lmStudioModels = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".lmstudio/models", isDirectory: true)
 
+    /// ~/Ollo and the folders in it that Ollo and the sync job use.
+    static func folders(home: URL) -> [URL] {
+        let root = home.appendingPathComponent("Ollo", isDirectory: true)
+        return [root] + ["inbox", "notes", "refused", "sent"].map { root.appendingPathComponent($0, isDirectory: true) }
+    }
+
+    /// Makes ~/Ollo and its folders for their owner only (0700), and tightens any that are looser: recordings and
+    /// notes on their way are nobody else's on this Mac. What is inside keeps its own modes; the folder already
+    /// keeps others out.
+    static func secureFolders(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        let fm = FileManager.default
+        for folder in folders(home: home) {
+            try? fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let mode = ((try? fm.attributesOfItem(atPath: folder.path)[.posixPermissions]) as? NSNumber)?.intValue
+            if let mode, mode != 0o700 { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
+        }
+    }
+
+    /// Files the app makes from now on are its owner's only (umask 077), and so are those of the server and the sync
+    /// job, which inherit it. Called first thing at launch.
+    static func restrictNewFiles() { umask(0o077) }
+
     /// The bytes a folder takes on disk (0 if it isn't there). Off the main thread: a big folder takes a moment.
     static func size(_ url: URL) async -> Int64 {
         await Task.detached(priority: .utility) { sizeNow(url) }.value

@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Run from its disk image or a translocated copy, it offers to move to Applications first.
         if AppLocation.offerMove() { return }
+        Storage.secureFolders()
         SyncJob.refreshAgentScript()
         Config.migrateKeySettings()
         Keys.showFresh = { FreshKeysSheet.show($0) }

@@ -98,6 +98,9 @@ works but transcription. Settings → AI Models → *Download…* asks again, an
 | Logs | `~/Library/Logs/Ollo/server.log`, `sync.log` |
 | Inbox and Obsidian notes | `~/Ollo`, as before |
 
+The app makes `~/Ollo` and its `inbox`, `notes`, `refused` and `sent` folders for you alone (0700), and tightens
+them if they're looser. It runs with umask 077, so every file it, the server and the sync job write is yours only.
+
 The notes and inbox sync is the same script as the sync job's (`ops/mac/ollo-sync.sh`), run by the app every 30
 seconds against 127.0.0.1. If the sync job for a server (`net.traxsharp.ollo.sync`) is on, the app offers to turn it off, so
 recordings and notes don't go to both; switching back to a server turns it on again.
