@@ -1,7 +1,8 @@
 # Recording the other side of a call
 
 **First, tell the people on the call that you're recording it.** Where you or they are, recording a call may need
-everyone's consent, not just yours; when in doubt, ask, and stop if anyone says no. Ollo doesn't tell anyone for you.
+everyone's consent, not just yours; when in doubt, ask, and stop if anyone says no. Ollo doesn't tell anyone for you
+(the Mac app reminds you once, before your first recording).
 
 **In the Mac app you don't need BlackHole.** Choose **Everything this Mac plays** for "Other people on a call" (it's
 the default there): the app records what the Mac plays, apart from Ollo itself, through a Core Audio tap (macOS

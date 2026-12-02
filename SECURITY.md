@@ -34,10 +34,12 @@ This section is about the Docker-only and server setups. The Mac app's "This Mac
   app has to prove it holds the same key (see [The app proves who it is](#the-app-proves-who-it-is)). A program that
   took the port while Ollo was down gets no key.
 - **Transcripts going to a model server on the internet.** The model server must be on the same machine or a private
-  network: loopback, RFC 1918 and IPv6 unique-local or link-local addresses, Tailscale (100.64.0.0/10,
-  fd7a:115c:a1e0::/48, `*.ts.net`), `.local` names and Docker's `host.docker.internal`. The app refuses any other
-  address at startup, and checks the address of every connection it makes, so a DNS answer can't swap in a public
-  one later.
+  network: 127.0.0.0/8 and ::1, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7, fe80::/10, Tailscale
+  (100.64.0.0/10 and fd7a:115c:a1e0::/48), or the names `localhost`, `host.docker.internal`, `*.ts.net` and
+  `*.local`. 169.254.0.0/16 (where cloud metadata services live) is refused, and so is every other address. The
+  server refuses anything else at startup, and checks the resolved address of every connection it makes, so a DNS
+  answer can't swap in a public one later. The Mac app's Settings applies the same table, and refuses other host
+  names (such as `gpu-box.lan`): use the machine's IP address, or its `.local` or `.ts.net` name.
 - **A compromised container.** Containers run as non-root users, with read-only file systems, every Linux capability
   dropped, and `no-new-privileges`. On a server they also run under a dedicated no-login user with its own range of
   user IDs, and the app gets a seccomp profile that refuses new user namespaces, the mount API and the kernel keyring.
@@ -164,16 +166,19 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   and shipped inside the app), ffmpeg and the sherpa-onnx speech tools, and the sync job (`ops/mac/ollo-sync.sh`)
   all run as your own user. There is no seccomp profile, no egress proxy and no firewall: they can reach anything
   your user can, the network included. The server listens on `127.0.0.1` only, and every request still needs a key.
-  The model server it talks to must be on this Mac or your own network; Settings refuses any other address.
+  The model server it talks to must be on this Mac or your own network; Settings refuses any other address. Your
+  files are made readable by you only (the app runs with umask 077, and `~/Ollo` and its folders are 0700).
   The app you download from the releases is built from a tagged commit by this repository's release workflow
   (`.github/workflows/release.yml`) on GitHub's runners; you can also build it yourself (`mac/build.sh`). Releases are
   signed ad hoc for now, not with an Apple Developer ID, so macOS asks you to approve the first launch. Transcripts go
   only to the model server you choose in Settings → AI Models.
 - **What is downloaded, once you agree.** About 600 MB of speech tools and models, into
   `~/Library/Application Support/Ollo/stt`: sherpa-onnx and the models from sherpa-onnx's GitHub releases, and
-  ffmpeg from ffmpeg.martin-riedl.de, a third-party build host for ffmpeg. Every archive and every file is checked against a SHA-256 sum that ships inside the app (the same
-  `ops/docker/models.sha256` the image uses, and `mac/Resources/stt-macos.sha256` for the macOS tools). The folder
-  is put in place only once every file matches; anything that doesn't is deleted, never run. ffmpeg and ffprobe are
+  ffmpeg from ffmpeg.martin-riedl.de, a third-party build host for ffmpeg. Every archive and every file is checked
+  against a SHA-256 sum that ships inside the app (the same `ops/docker/models.sha256` the image uses, and
+  `mac/Resources/stt-macos.sha256` for the macOS tools). Each archive is unpacked into a folder of its own, and only
+  the pinned files it should hold are installed; anything else is deleted, never run. The tools are hashed again
+  before they run. ffmpeg and ffprobe are
   GPL builds, run as separate programs and never shipped inside the app; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
   lists what each download is and its license.
 - **Updates.** The app checks for updates with [Sparkle](https://sparkle-project.org): it fetches `appcast.xml`

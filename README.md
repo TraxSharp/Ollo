@@ -30,7 +30,7 @@ there comes back.
 
 - **Speech is recognized on your machine.** It runs on the CPU with open models: on your Mac, or on your own server.
 - **Summaries come from a model server on this Mac or your own network** (your LAN, or Tailscale), such as LM Studio
-  or Ollama. Ollo refuses any other address. That server reads whole transcripts
+  or Ollama. Ollo refuses any other address, and checks every connection's address. That server reads whole transcripts
   ([what it sees](docs/data.md#what-the-model-server-sees)), and LM Studio keeps a log of every request in
   `~/.lmstudio/server-logs` until you delete it ([docs/data.md](docs/data.md#the-model-servers-own-logs)).
 - **No Ollo service, no account, no telemetry.** Ollo doesn't count, track or report anything about you or your
