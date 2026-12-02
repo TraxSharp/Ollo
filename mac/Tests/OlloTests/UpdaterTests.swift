@@ -18,6 +18,14 @@ import Testing
         let info = try #require(NSDictionary(contentsOf: plist) as? [String: Any])
         #expect(info["SUEnableSystemProfiling"] as? Bool == false)
     }
+
+    /// The feed itself must carry the release key's signature (the release workflow signs it), so a feed someone
+    /// else serves can't offer an update, show notes or point anywhere.
+    @Test func theFeedMustBeSigned() throws {
+        let plist = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Resources/Info.plist")
+        let info = try #require(NSDictionary(contentsOf: plist) as? [String: Any])
+        #expect(info["SURequireSignedFeed"] as? Bool == true)
+    }
 }
 
 /// Sparkle fetches the feed with URLSession's default configuration, which uses the shared cookie storage: once
