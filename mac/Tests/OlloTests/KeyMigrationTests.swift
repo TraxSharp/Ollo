@@ -77,7 +77,7 @@ import Testing
 
     @Test func aNewInstallKeepsTheStandardSource() {
         // No mode yet (first launch): a sync job's item from long ago doesn't choose for it, and choosing This Mac
-        // afterwards leaves the standard source (the Keychain).
+        // afterwards leaves the standard source (nowhere).
         let d = suite()
         #expect(KeyMigration.run(d, syncJobRef: "op://V/Ollo sync key/password") == nil)
         d.set("local", forKey: "Mode")
@@ -106,7 +106,7 @@ import Testing
 
     @Test func everySourceFitsBothModes() {
         #expect(KeySource.allCases == [.nothing, .keychain, .command])
-        #expect(KeySource.standard == .keychain)
+        #expect(KeySource.standard == .nothing)
         #expect(KeySource.nothing.name(for: .local) != KeySource.nothing.name(for: .remote))
     }
 }

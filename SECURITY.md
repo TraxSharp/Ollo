@@ -195,9 +195,10 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
 - **`ollo://` links** that record, mute or sync always ask first, whichever app is in front, since a link can come
   from any app or web page. Shortcuts actions and Ollo's own menus act at once.
 - **Where the keys can be kept** (Settings → General → *Keep them in*):
-  - **This Mac's Keychain** (the default): generic passwords of service "Ollo" in your login Keychain.
-  - **Nowhere:** in memory only. In this mode, two random keys made each launch; with a server, typed when the app
-    opens and kept until it quits.
+  - **Nowhere** (the default): in memory only. On this Mac, two random keys made each launch; with a server, typed
+    when the app opens and kept until it quits. Nothing is stored, and no password is asked.
+  - **This Mac's Keychain** (opt-in): generic passwords of service "Ollo" in your login Keychain. macOS asks for your
+    password the first time Ollo reads them, and again after each update while Ollo has no Developer ID.
   - **A command:** one per key, such as your password manager's (`op read …`, `bw get password …`, `pass show …`,
     `security find-generic-password … -w`). Ollo runs it with `/bin/sh -c`, no input and a 60-second limit, and the
     first line it prints is the key. It shows a failing command's error output, never what it printed. Ollo only

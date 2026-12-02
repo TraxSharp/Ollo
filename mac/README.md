@@ -119,9 +119,9 @@ in* chooses one place, and a failed read says so: it never falls back to another
 
 | Where | | |
 |---|---|---|
-| **This Mac's Keychain** (the default) | Either mode | Generic passwords "Ollo user key" and "Ollo sync key" in the login Keychain. On this Mac they're made once; for a server, the app asks for the ones its setup printed. |
-| **Nowhere** | This Mac | Two random keys each launch, in memory only. They only keep other apps and websites from reaching Ollo on 127.0.0.1. |
+| **Nowhere** (the default) | This Mac | Two random keys each launch, in memory only. They only keep other apps and websites from reaching Ollo on 127.0.0.1. Nothing is stored and no password is asked. |
 | | A server | The app asks for them when it opens and keeps them until it quits. |
+| **This Mac's Keychain** (opt-in) | Either mode | Generic passwords "Ollo user key" and "Ollo sync key" in the login Keychain. On this Mac they're made once; for a server, the app asks for the ones its setup printed. macOS asks for your password the first time Ollo reads them, and again after each update while Ollo has no Developer ID. |
 | **A command** | Either mode | Two commands you set, one per key, such as your password manager's command-line tool. Ollo only reads them: it never writes a key there. |
 
 A command runs as `/bin/sh -c '<command>'`, with no stdin, `/opt/homebrew/bin` and `/usr/local/bin` added to the

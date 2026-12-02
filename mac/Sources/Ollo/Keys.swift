@@ -31,8 +31,11 @@ enum KeySource: String, CaseIterable {
         }
     }
 
-    /// For someone who hasn't chosen, in either mode.
-    static let standard: KeySource = .keychain
+    /// For someone who hasn't chosen, in either mode: nothing stored and no password asked. The Keychain is opt-in.
+    static let standard: KeySource = .nothing
+
+    /// Said wherever the Keychain is offered or chosen.
+    static let keychainNote = "macOS asks for your password the first time Ollo reads them, and again after each update while Ollo isn't signed with an Apple Developer ID."
 }
 
 enum KeyName: String {

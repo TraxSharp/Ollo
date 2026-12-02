@@ -328,15 +328,15 @@ private final class GeneralPane: NSViewController {
         case .nothing:
             keys.stringValue = "Ollo asks for your server's keys each time it opens, and keeps them only until it quits. Nothing is stored on this Mac."
         case .keychain where mode == .local:
-            keys.stringValue = "Two random keys, made once and kept in your login Keychain (“Ollo user key” and “Ollo sync key”), so they stay the same between launches."
+            keys.stringValue = "Two random keys, made once and kept in your login Keychain (“Ollo user key” and “Ollo sync key”), so they stay the same between launches. " + KeySource.keychainNote
             keyButtons.setViews([ClosureButton(title: "Make New Keys") { [weak self] in
                 Keychain.delete()
                 self?.onRestartServer?()
             }], in: .leading)
         case .keychain:
             keys.stringValue = Keychain.has
-                ? "Your server's keys are in your login Keychain (“Ollo user key” and “Ollo sync key”)."
-                : "Ollo asks for your server's keys (its setup printed them) and keeps them in your login Keychain."
+                ? "Your server's keys are in your login Keychain (“Ollo user key” and “Ollo sync key”). " + KeySource.keychainNote
+                : "Ollo asks for your server's keys (its setup printed them) and keeps them in your login Keychain. " + KeySource.keychainNote
             keyButtons.setViews([ClosureButton(title: "Enter the Keys Again…") { [weak self] in
                 do { try Keys.ask(save: true); self?.onRestartServer?() } catch {}
                 self?.showKeys()

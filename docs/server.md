@@ -170,8 +170,9 @@ Chrome; and Obsidian, if you want the notes there. To record the other side of c
 Choose **A server** at first launch and give it the page's address. Settings → General → *Keep them in* is where it
 gets the two keys ([mac/README.md](../mac/README.md)):
 
-- **This Mac's Keychain** (the default): it asks for them once, and keeps them there.
-- **Nowhere:** it asks each time it opens, and keeps them in memory until it quits.
+- **Nowhere** (the default): it asks each time it opens, and keeps them in memory until it quits.
+- **This Mac's Keychain** (opt-in): it asks for them once, and keeps them there. macOS asks for your password the
+  first time Ollo reads them, and again after each update while Ollo has no Developer ID.
 - **A command:** one per key, as for `keys.sh` above, such as `op read …`, `bw get password …`, `pass show …` or
   `security find-generic-password … -w`. Ollo only reads keys this way, never writes them. **Test** in Settings runs
   a command and says whether it printed a valid key.
