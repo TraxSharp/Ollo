@@ -3,6 +3,7 @@
 # Tests ops/mac/ollo-sync.sh in the workbench, as `agent`, against a real Release build of the app (real models)
 # on port 5401 with its own data folder, over HTTP as on the tailnet. Only the password manager is stubbed:
 #   ollo-key   the key command (OLLO_SYNC_KEY_COMMAND): prints the key in $TEST_KEY, and notes that it was run
+# and, where a check needs something that isn't the app, ops/test/fake-app.py stands in for it.
 #   bash ops/test/run.sh 'bash ops/test/sync-test.sh'
 # ---------------------------------------------------------------------------
 set -euo pipefail
@@ -75,6 +76,7 @@ check "the first run runs the command once, to report the new vault (ran $asked 
 rm -f "$KEY_ASKED"
 sync; sync
 check "idle runs after that never run it" test ! -e "$KEY_ASKED"
+check "the app proved it holds the sync key, so the job used it" test "$(grep -c "did not prove" "$T/sync.log")" = 0
 
 echo "2. a new recording waits one run, then is announced, copied and arrives"
 cp "$T/clip.wav" "$OLLO_INBOX/standup.wav"
@@ -102,10 +104,10 @@ check "deleted here" test ! -e "$OLLO_INBOX/standup copy.wav" -a ! -e "$OLLO_SEN
 check "not copied again" test ! -e "$DATA/intake/$SHA"
 check "logged as already in the app" grep -q "the app already has it (Transcribed)" "$T/sync.log"
 
-echo "4. the wrong key is refused, and the recording stays"
+echo "4. the wrong key is never sent: the app can't prove it holds it, and the recording stays"
 cp "$T/other.wav" "$OLLO_INBOX/it's \"quoted\" & spaced.wav"
 TEST_KEY=$USER_KEY sync; TEST_KEY=$USER_KEY sync
-check "refused for authorization" grep -q "refused (TRAX_AUTHORIZATION)" "$T/sync.log"
+check "the run says the app did not prove it holds this key" grep -q "did not prove it holds the sync key" "$T/sync.log"
 check "still in the inbox" test -f "$OLLO_INBOX/it's \"quoted\" & spaced.wav"
 
 echo "5. the app unreachable: the recording stays"
@@ -114,8 +116,17 @@ check "logged that the app did not answer" grep -q "the app did not answer" "$T/
 check "still in the inbox" test -f "$OLLO_INBOX/it's \"quoted\" & spaced.wav"
 
 echo "6. a copy that fails after the announce is finished by the next run"
-OLLO_FILES_URL=http://127.0.0.1:5499 sync
-check "logged the failed upload" grep -q "it stays in the inbox for the next run" "$T/sync.log"
+# The uploads go to a stand-in that holds the sync key (so it proves itself) and answers every upload 500.
+fake() { # $1: port, $2: mode, $3: the key it holds; then extra environment
+    local port=$1 mode=$2 held=$3; shift 3
+    env "$@" FAKE_KEY="$held" FAKE_LOG="$T/fake-$port.log" python3 "$ROOT/ops/test/fake-app.py" "$port" "$mode" &
+    for _ in $(seq 50); do curl -fs "http://127.0.0.1:$port/sync/state" >/dev/null 2>&1 && break; sleep 0.1; done
+}
+fake 5402 honest "$SYNC_KEY" FAKE_PUT_STATUS=500; FAKE=$!
+OLLO_FILES_URL=http://127.0.0.1:5402 sync
+kill $FAKE; wait $FAKE 2>/dev/null || true
+check "logged the failed upload" grep -q "upload: the app answered HTTP 500" "$T/sync.log"
+check "and kept it for the next run" grep -q "it stays in the inbox for the next run" "$T/sync.log"
 check "stopped at the upload: it was not said to have arrived" test "$(grep -c "arrived .*refused" "$T/sync.log")" = 0
 check "the meeting waits in Announced" test "$(state_of "$OTHER")" = Announced
 OLLO_KEEP_RECORDINGS=1 sync
@@ -329,6 +340,20 @@ check "and so is none" grep -q "set exactly one of" <<<"$out"
 out=$(OLLO_SYNC_KEY_COMMAND='printf "  %s \r\nsecond line\n" "$TEST_KEY"' sync)
 check "the first line, trimmed, is the key: the app knows the recording" grep -q "keyless.wav (.*): the app already has it" <<<"$out"
 check "the key never reached the log" test "$(grep -c -- "$SYNC_KEY" "$T/sync.log")" = 0
+
+echo "19. something else on the app's address never gets the sync key"
+for mode in wrong none; do
+    rm -f "$T/fake-5403.log"
+    fake 5403 "$mode" "$SYNC_KEY"; FAKE=$!
+    cp "$T/clip.wav" "$OLLO_INBOX/squatted.wav"
+    out=$(OLLO_URL=http://127.0.0.1:5403/trax/graphql OLLO_STATE=$T/state-fake; export OLLO_URL OLLO_STATE; sync; sync)
+    kill $FAKE; wait $FAKE 2>/dev/null || true
+    check "a stand-in with $([ $mode = wrong ] && echo "the wrong proof" || echo "no /identity") got no key ($(grep -c key=yes "$T/fake-5403.log" || true) requests had it)" \
+        test "$(grep -c key=yes "$T/fake-5403.log" || true)" = 0
+    check "and the run said why" grep -q "did not prove it holds the sync key" <<<"$out"
+done
+check "the recording stayed in the inbox" test -f "$OLLO_INBOX/squatted.wav"
+rm -f "$OLLO_INBOX/squatted.wav"
 
 echo
 echo "$pass passed, $fail failed"

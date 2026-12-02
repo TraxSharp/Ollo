@@ -34,7 +34,7 @@
 #
 # The app is at OLLO_URL (required): a server over Tailscale with HTTPS, or the app container in the Docker-only
 # setup. This job only talks HTTP to it.
-# Built only from what macOS ships (bash, curl, jq, shasum, git). Nothing here is compiled.
+# Built only from what macOS ships (bash, curl, jq, shasum, openssl, git). Nothing here is compiled.
 #
 # The sync key comes from exactly one of:
 #   OLLO_SYNC_KEY_STDIN=1      on stdin, once (the Mac app, with the keys in its Keychain or made fresh);
@@ -47,7 +47,8 @@
 #     It runs with /bin/sh -c, no stdin, and up to OLLO_SYNC_KEY_TIMEOUT seconds (default 60: an unlock prompt may be
 #     waiting), and only on a run that has something to send (a recording, a note fetched or edited, a vault change
 #     to report, a sync), so an idle run never asks. Its stderr goes to the log; what it prints never does.
-# The key goes to curl through a config read from a pipe, so it never appears in argv.
+# The key goes to curl through a config read from a pipe, so it never appears in argv. Before it is sent anywhere in a
+# run, the app must prove it holds the same key (POST /identity): whatever else answers at OLLO_URL never gets it.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 umask 077
@@ -120,16 +121,56 @@ key_command() {
     return "$status"
 }
 
-# The sync key, on first use in a run: from the file or the command, once per run (a failure too). Only a run that
-# has something to send gets here. Each step that needs the key calls this itself before its first $(gql ...), since
-# a key read inside $(...) would be gone again afterwards. Messages go to stderr: callers run inside $(...), which
-# would swallow a line on stdout. Neither the key nor anything else the command printed is ever logged.
-KEY_FAILED=0
+b64url() { base64 | tr '+/' '-_' | tr -d '=\n'; }
+
+# HMAC-SHA256 of $2 with the key $1, as unpadded base64url. Worked out from openssl's plain SHA-256, with the key
+# padded and mixed in by the shell, so the key is never an argument of any process (`openssl dgst -hmac <key>` would
+# put it in the process list).
+hmac_sha256() {
+    local hex i b x ipad="" opad=""
+    hex=$(printf '%s' "$1" | od -An -v -tx1 | tr -d ' \n')
+    [ ${#hex} -le 128 ] || hex=$(printf '%s' "$1" | openssl dgst -sha256 -binary | od -An -v -tx1 | tr -d ' \n')
+    for ((i = 0; i < 64; i++)); do
+        b=0
+        [ $((2 * i)) -ge ${#hex} ] || b=$((16#${hex:2*i:2}))
+        printf -v x '\\x%02x' $((b ^ 0x36)); ipad+=$x
+        printf -v x '\\x%02x' $((b ^ 0x5c)); opad+=$x
+    done
+    { printf "$opad"; { printf "$ipad"; printf '%s' "$2"; } | openssl dgst -sha256 -binary; } |
+        openssl dgst -sha256 -binary | b64url
+}
+
+# Asks the app at $1 (an origin) to prove it holds the sync key: it answers HMAC-SHA256(key, "ollo-identity:" + a
+# fresh nonce). Sends no key. Fails, with a line on stderr, when the answer is missing or wrong.
+prove_identity() {
+    local origin=$1 nonce reply proof
+    nonce=$(openssl rand 32 | b64url)
+    [ ${#nonce} = 43 ] || { log "could not make a nonce with openssl; the sync key was not sent" >&2; return 1; }
+    if ! reply=$(jq -n --arg n "$nonce" '{nonce: $n, key: "sync"}' |
+        curl -fsS --max-time 15 -H 'Content-Type: application/json' --data-binary @- "$origin/identity" 2>&1); then
+        log "the app did not answer at $origin/identity, or did not prove it holds the sync key ($(tail -1 <<<"$reply")); the key was not sent" >&2
+        return 1
+    fi
+    proof=$(jq -r '.proof // empty' <<<"$reply" 2>/dev/null || true)
+    if [ -z "$proof" ] || [ "$proof" != "$(hmac_sha256 "$KEY" "ollo-identity:$nonce")" ]; then
+        log "the app at $origin did not prove it holds the sync key, so the key was not sent: either something else is listening there, or this sync key is wrong" >&2
+        return 1
+    fi
+}
+
+# The sync key, on first use in a run: from the file or the command (or what came on stdin), once per run (a failure
+# too), and only once the app has proved it holds the same key. Only a run that has something to send gets here.
+# Each step that needs the key calls this itself before its first $(gql ...), since a key read inside $(...) would be
+# gone again afterwards. Messages go to stderr: callers run inside $(...), which would swallow a line on stdout.
+# Neither the key nor anything else the command printed is ever logged.
+KEY_STATE=unread # unread, then ok or failed
 load_key() {
-    [ -z "$KEY" ] || return 0
-    [ "$KEY_FAILED" = 0 ] || return 1
-    KEY_FAILED=1
-    if [ -n "${OLLO_SYNC_KEY_FILE:-}" ]; then
+    [ "$KEY_STATE" != ok ] || return 0
+    [ "$KEY_STATE" != failed ] || return 1
+    KEY_STATE=failed
+    if [ -n "$KEY" ]; then
+        : # it came on stdin
+    elif [ -n "${OLLO_SYNC_KEY_FILE:-}" ]; then
         KEY=$(tr -d '\r\n' <"$OLLO_SYNC_KEY_FILE") && [ -n "$KEY" ] ||
             { log "could not read the sync key from $OLLO_SYNC_KEY_FILE" >&2; KEY=""; return 1; }
     elif [ -n "${OLLO_SYNC_KEY_COMMAND:-}" ]; then
@@ -154,7 +195,10 @@ load_key() {
         log "no sync key came on stdin" >&2
         return 1
     fi
-    KEY_FAILED=0
+    # The key goes to the GraphQL endpoint and to the files routes beside it: each must prove itself.
+    prove_identity "${URL%/trax/graphql}" || { KEY=""; return 1; }
+    [ "$BASE" = "${URL%/trax/graphql}" ] || prove_identity "$BASE" || { KEY=""; return 1; }
+    KEY_STATE=ok
 }
 gql() { # $1: the GraphQL document. Prints the response body; fails on a transport error.
     load_key || return 1
