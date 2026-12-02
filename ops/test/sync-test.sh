@@ -361,7 +361,7 @@ check "the recording stayed in the inbox" test -f "$OLLO_INBOX/squatted.wav"
 rm -f "$OLLO_INBOX/squatted.wav"
 
 echo "20. the log names recordings and meetings by their hash, never by file name or title"
-named=$(grep -iE "standup|spaced|keyless|huge\.wav|squatted|From another copy|Back again|My title|Their title" "$T/sync.log" | head -3)
+named=$(grep -iE "standup|spaced|keyless|huge\.wav|squatted|From another copy|Back again|My title|Their title" "$T/sync.log" | head -3 || true)
 check "no file name or title in it${named:+: $named}" test -z "$named"
 
 echo
