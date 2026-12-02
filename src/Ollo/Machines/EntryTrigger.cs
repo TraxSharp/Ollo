@@ -32,4 +32,7 @@ public enum EntryTrigger
 
     /// <summary>Keeps or dismisses one of the summary's items after the meeting.</summary>
     SetReviewed,
+
+    /// <summary>The meeting was discarded: everything you wrote about it goes.</summary>
+    Forget,
 }

@@ -8,7 +8,8 @@ using Trax.StateMachine.Persistence;
 namespace Ollo.Trains.Commands.Discard;
 
 /// <summary>
-/// What is left of a discarded meeting: nothing made from it. Its recording (if still there), work folder, transcript,
+/// What is left of a discarded meeting: nothing made from it or written about it. Its entry is forgotten
+/// (<see cref="DiscardedEntry"/>), and its recording (if still there), work folder, transcript,
 /// summary, search index and Obsidian note (offered, or sent in from the vault) are deleted, and a note the Mac was
 /// offered or has is withdrawn, so the sync job deletes the vault's copy too. The discard does this, and each export
 /// does it again for every discarded meeting (<see cref="Notes.Junctions.TidyNotes"/>), so whatever one run missed is
@@ -23,15 +24,17 @@ internal static class DiscardedMeeting
     /// Deletes the meeting's files and, unless told it has no note to withdraw (<paramref name="withdraw"/> false),
     /// withdraws its note; true when a note was withdrawn.
     /// </summary>
-    public static Task<bool> Clear(
+    public static async Task<bool> Clear(
         IMachineInstances instances,
         MeetingCatalog catalog,
         MeetingPaths paths,
         string sha,
         bool withdraw,
         CancellationToken ct
-    ) =>
-        NoteGate.Run(
+    )
+    {
+        await DiscardedEntry.Forget(instances, catalog, sha, ct).ConfigureAwait(false);
+        return await NoteGate.Run(
             async () =>
             {
                 DeleteFiles(paths, sha);
@@ -41,7 +44,8 @@ internal static class DiscardedMeeting
                 return true;
             },
             ct
-        );
+        ).ConfigureAwait(false);
+    }
 
     private static void DeleteFiles(MeetingPaths paths, string sha)
     {

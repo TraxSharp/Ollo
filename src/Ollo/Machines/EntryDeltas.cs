@@ -15,6 +15,7 @@ public static class EntryDeltas
     public const string ReviewName = "entry:review";
     public const string AddMarksName = "entry:add-marks";
     public const string AutoTagName = "entry:auto-tag";
+    public const string ForgetName = "entry:forget";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -72,6 +73,10 @@ public static class EntryDeltas
         next["autoTagged"] = JsonSerializer.SerializeToNode<List<string>>([.. autoTagged, .. fresh], Json);
         return next;
     }
+
+    /// <summary>Keeps only the entry's key: title, notes, tags, marks, speaker names, ticks and reviews all go.</summary>
+    public static JsonObject Forget(JsonObject context, JsonNode? input) =>
+        new() { ["sha256"] = context["sha256"]?.DeepClone(), ["tags"] = new JsonArray() };
 
     private static T Read<T>(JsonNode? node)
         where T : new() => node is null ? new T() : node.Deserialize<T>(Json) ?? new T();

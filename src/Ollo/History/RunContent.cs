@@ -1,9 +1,12 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Ollo.Catalog;
 using Ollo.Machines;
+using Ollo.Trains.Commands.Discard;
 using Trax.Effect.Data.Services.DataContext;
 using Trax.Effect.Data.Services.IDataContextFactory;
 using Trax.Effect.Enums;
+using Trax.StateMachine.Persistence;
 
 namespace Ollo.History;
 
@@ -17,11 +20,12 @@ namespace Ollo.History;
 /// <item>the plain SHA-256 of each decision's state, which older versions recorded (a hash keyed for one run of the app
 /// is what is recorded now: Program.cs);</item>
 /// <item>a discarded meeting's file name and gist, and its withdrawn note's file name, which meetings discarded before
-/// discards cleared them still have.</item>
+/// discards cleared them still have, and its entry (title, notes, tags, marks, speaker names, ticks, reviews), which
+/// is forgotten (<see cref="DiscardedEntry"/>).</item>
 /// </list>
 /// Run once when the app starts (<see cref="ForgetOnStart"/>) and before each export of notes, every 20 s.
 /// </summary>
-public sealed class RunContent(IDataContextProviderFactory trax, ILogger<RunContent> log)
+public sealed class RunContent(IDataContextProviderFactory trax, IMachineInstances instances, MeetingCatalog catalog, ILogger<RunContent> log)
 {
     /// <summary>What a discarded meeting's file name becomes: the field must not be empty.</summary>
     public const string DiscardedFileName = "discarded";
@@ -46,6 +50,9 @@ public sealed class RunContent(IDataContextProviderFactory trax, ILogger<RunCont
                 .ConfigureAwait(false);
             var meetings = await ForgetIn(db, MeetingMachine.MachineId, [nameof(MeetingState.Discarded)], DiscardedFileName, ct).ConfigureAwait(false)
                 + await ForgetIn(db, NoteMachine.MachineId, [nameof(NoteState.Withdrawn), nameof(NoteState.Gone)], WithdrawnFileName, ct).ConfigureAwait(false);
+            foreach (var sha in await catalog.MeetingsIn(MeetingState.Discarded, ct).ConfigureAwait(false))
+                if (await DiscardedEntry.Forget(instances, catalog, sha, ct).ConfigureAwait(false))
+                    meetings++;
             if (runs + queued + decisions + meetings > 0)
                 log.LogInformation(
                     "Cleared meeting content from {Runs} runs, {Queued} queue entries, {Decisions} decisions and {Meetings} discarded meetings",

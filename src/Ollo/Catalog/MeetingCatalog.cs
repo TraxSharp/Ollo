@@ -216,6 +216,10 @@ public sealed class MeetingCatalog(IDataContextProviderFactory trax)
         }
     }
 
+    /// <summary>The state of the meeting's entry, or null when it has none.</summary>
+    public async Task<string?> StateOfEntry(string sha256, CancellationToken ct) =>
+        await State(EntryMachine.MachineId, EntryMachine.KeyFor(sha256), ct).ConfigureAwait(false);
+
     /// <summary>The project's state, or null when there is no such project.</summary>
     public async Task<string?> StateOfProject(string key, CancellationToken ct) =>
         await State(ProjectMachine.MachineId, ProjectMachine.KeyFor(key), ct).ConfigureAwait(false);

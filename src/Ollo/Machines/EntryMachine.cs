@@ -10,6 +10,7 @@ namespace Ollo.Machines;
 /// The user's filing of a meeting, apart from the meeting itself.
 /// <code>
 /// Filed ⇄ Archived    (Edit in both, staying put)
+/// Filed, Archived --Forget (the meeting was discarded)--> Forgotten (only the key is left)
 /// </code>
 /// </summary>
 /// <remarks>
@@ -44,6 +45,8 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
 
     private static readonly Reduction AddToMarks = new Reduction.Custom(EntryDeltas.AddMarksName);
 
+    private static readonly Reduction ForgetAll = new Reduction.Custom(EntryDeltas.ForgetName);
+
     public static MachineKey KeyFor(string sha256) => MachineKey.Of(sha256);
 
     public static JsonObject ContextFor(string sha256, string? recordedAt) =>
@@ -63,15 +66,20 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
             .CustomReducer(EntryDeltas.TickDoneName, EntryDeltas.TickDone)
             .CustomReducer(EntryDeltas.ReviewName, EntryDeltas.Review)
             .CustomReducer(EntryDeltas.AddMarksName, EntryDeltas.AddMarks)
-            .CustomReducer(EntryDeltas.AutoTagName, EntryDeltas.AutoTag);
+            .CustomReducer(EntryDeltas.AutoTagName, EntryDeltas.AutoTag)
+            .CustomReducer(EntryDeltas.ForgetName, EntryDeltas.Forget);
         Filed(m);
         Archived(m);
+        m.In(EntryState.Forgotten).Context<EntryContext>();
     }
 
     private static void Filed(IMachineBuilder<EntryState, EntryTrigger> m)
     {
         m.In(EntryState.Filed)
             .Context<EntryContext>()
+            .On(EntryTrigger.Forget)
+            .Reduce(ForgetAll)
+            .To(EntryState.Forgotten)
             .On(EntryTrigger.Edit)
             .WithInput<EditEntryInput>()
             .Reduce(ReplaceAll)
@@ -112,6 +120,9 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
     {
         m.In(EntryState.Archived)
             .Context<EntryContext>()
+            .On(EntryTrigger.Forget)
+            .Reduce(ForgetAll)
+            .To(EntryState.Forgotten)
             .On(EntryTrigger.Edit)
             .WithInput<EditEntryInput>()
             .Reduce(ReplaceAll)

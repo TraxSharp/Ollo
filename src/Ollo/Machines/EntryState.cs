@@ -10,4 +10,7 @@ public enum EntryState
 {
     Filed,
     Archived,
+
+    /// <summary>The meeting was discarded: the entry keeps only its key, and nothing changes it any more.</summary>
+    Forgotten,
 }

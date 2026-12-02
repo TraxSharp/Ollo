@@ -41,7 +41,18 @@ public class RunHistoryTests
     private const string LiveSummary = "dugonglive";
     private const string Old = "oldcontentmarker";
 
-    private static readonly string[] Content = [Spoken, Summary, Decision, Gist, FileName, Question, Answer, LiveLine, LiveSummary, Old];
+    // What you wrote about the meeting, kept in its entry.
+    private const string Title = "lemurtitle";
+    private const string Notes = "ibexnotes";
+    private const string Tag = "civettag";
+    private const string Mark = "yakmark";
+    private const string Speaker = "Zorilla";
+    private const string Ticked = "marmotdone";
+
+    private static readonly string[] Content =
+    [
+        Spoken, Summary, Decision, Gist, FileName, Question, Answer, LiveLine, LiveSummary, Old, Title, Notes, Tag, Mark, Speaker, Ticked,
+    ];
 
     private string _root = "";
     private FakeModel _model = new();
@@ -113,7 +124,7 @@ public class RunHistoryTests
 
         Assert.That((await Discard(sha).ConfigureAwait(false)).Problem, Is.Null);
         await ExportNotes().ConfigureAwait(false);
-        Assert.That(string.Join("; ", await Found(skipMeetingRecords: false).ConfigureAwait(false)), Is.Empty, "a discarded meeting keeps neither its file name nor its gist");
+        Assert.That(string.Join("; ", await Found(skipMeetingRecords: false).ConfigureAwait(false)), Is.Empty, "a discarded meeting keeps neither its file name, its gist, nor anything you wrote about it");
     }
 
     [Test]
@@ -125,14 +136,15 @@ public class RunHistoryTests
         await StopHost().ConfigureAwait(false);
 
         // As an older version left it: every run's input and output, a hash of each decision's state, and the
-        // discarded meeting's file name and gist, and its withdrawn note's file name.
+        // discarded meeting's file name and gist, its withdrawn note's file name, and its entry as you left it.
         const string content = "name NOT LIKE '%IHealthTrain%' AND name NOT LIKE '%IExportNotesTrain%'";
         await Execute(
                 $"UPDATE metadata SET input = '{{\"lines\":\"{Old}\"}}', output = '{{\"text\":\"{Old}\"}}' WHERE {content}",
                 $"UPDATE metadata SET invoke_output = '{{\"gist\":\"{Old}\"}}' WHERE name LIKE '%Summarize%'",
                 $"UPDATE work_queue SET input = '{{\"fileName\":\"{Old}.m4a\"}}' WHERE manifest_id IS NULL",
                 "UPDATE decision SET state_hash = 'c0ffee'",
-                $"UPDATE snapshot_draft SET context = json_set(context, '$.gist', '{Old}', '$.fileName', '{Old}.m4a') WHERE machine IN ('meeting', 'note')"
+                $"UPDATE snapshot_draft SET context = json_set(context, '$.gist', '{Old}', '$.fileName', '{Old}.m4a') WHERE machine IN ('meeting', 'note')",
+                $"UPDATE snapshot_draft SET state = 'Filed', context = json_set(context, '$.title', '{Old}', '$.notes', '{Old}') WHERE machine = 'entry'"
             )
             .ConfigureAwait(false);
         Assert.That(await Found(skipMeetingRecords: false).ConfigureAwait(false), Is.Not.Empty);
@@ -146,10 +158,15 @@ public class RunHistoryTests
     /// <summary>A meeting transcribed and summarized, then read, asked about, searched, and tagged and summed up live.</summary>
     private async Task<string> UsedEverywhere()
     {
-        _model.Answer = Notes();
+        _model.Answer = ModelNotes();
         var sha = await Transcribed(FileName).ConfigureAwait(false);
         await Health().ConfigureAwait(false);
         Assert.That(await WaitFor(sha, "Summarized").ConfigureAwait(false), Is.EqualTo("Summarized"));
+
+        Assert.That((await Do("editMeeting", $"{{ sha256: \"{sha}\", title: \"{Title}\", notes: \"{Notes}\", tags: [\"{Tag}\"] }}", UserKey).ConfigureAwait(false)).Problem, Is.Null);
+        Assert.That((await Do("saveMarks", $"{{ sha256: \"{sha}\", marks: [{{ at: 1, text: \"{Mark}\" }}] }}", UserKey).ConfigureAwait(false)).Problem, Is.Null);
+        Assert.That((await Do("nameSpeakers", $"{{ sha256: \"{sha}\", names: [{{ label: \"Speaker 1\", name: \"{Speaker}\" }}] }}", UserKey).ConfigureAwait(false)).Problem, Is.Null);
+        Assert.That((await Do("setActionDone", $"{{ sha256: \"{sha}\", task: \"{Ticked}\", done: true }}", UserKey).ConfigureAwait(false)).Problem, Is.Null);
 
         using (var read = await Post($"query {{ discover {{ meetings {{ transcript(input: {{ sha256: \"{sha}\" }}) {{ lines {{ text }} }} summary(input: {{ sha256: \"{sha}\" }}) {{ summary decisions }} }} }} }}", UserKey).ConfigureAwait(false))
             Assert.That(read.RootElement.ToString(), Does.Contain(Spoken).And.Contain(Summary));
@@ -174,7 +191,7 @@ public class RunHistoryTests
         return sha;
     }
 
-    private static string Notes() =>
+    private static string ModelNotes() =>
         JsonSerializer.Serialize(new
         {
             title = "A title",
