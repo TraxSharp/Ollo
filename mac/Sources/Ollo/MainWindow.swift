@@ -134,6 +134,10 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     /// can say so.
     private func startSystemAudio() {
         stopSystemAudio()
+        guard RecordingNotice.allow(ask: RecordingNotice.show) else {
+            web.evaluateJavaScript("window.olloSystemAudioFailed && window.olloSystemAudioFailed(\"Recording was cancelled.\")")
+            return
+        }
         let audio = SystemAudio { [weak self] data, rate in
             let text = data.base64EncodedString()
             DispatchQueue.main.async {
@@ -409,7 +413,11 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         guard let server else { return decisionHandler(.deny) }
         let ours = origin.protocol == server.scheme && origin.host.lowercased() == server.host?.lowercased()
             && (origin.port == (server.port ?? 0) || (origin.port == 0 && server.port == nil))
-        decisionHandler(ours && type == .microphone ? .grant : .deny)
+        guard ours && type == .microphone else { return decisionHandler(.deny) }
+        // The first recording: what recording a call means, once (RecordingNotice). Shown after WebKit's call returns.
+        DispatchQueue.main.async {
+            decisionHandler(RecordingNotice.allow(ask: RecordingNotice.show) ? .grant : .deny)
+        }
     }
 
     // MARK: confirm(), alert() and file pickers, as a browser has them

@@ -175,6 +175,9 @@ Settings (⌘,) has six tabs:
 - **Recording**: the microphone and where the other people come from (*Everything this Mac plays*, BlackHole, or
   nobody), with a *Test* showing both levels, and the buttons for the permissions they need. Record uses these every
   time and just starts; its ▾ picks other inputs for one meeting. The page gets them by the inputs' names.
+  Before the first recording, Ollo says once that you should tell the people on the call you're recording, that
+  recording may need everyone's consent where you or they are, and that *Everything this Mac plays* records all the
+  sound the Mac plays, not just the call. It remembers that you've read it.
 - **AI Models**: finds LM Studio or Ollama, lists their models, and says in plain words what's missing, with the button
   that fixes it: *Get LM Studio*, *Start LM Studio's Server*, *Load It Now*, or *Reload With More Room* when a model is
   loaded with too little context for long meetings (it uses LM Studio's `lms`). The server sends the model as much
