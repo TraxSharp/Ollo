@@ -1,10 +1,11 @@
 #!/bin/bash
 # ---------------------------------------------------------------------------
-# Checks of the proxy's configuration that need Docker itself, so they run beside the workbench,
+# Checks of the proxy's and the server pod's configuration that need Docker itself, so they run beside the workbench,
 # not in it (from a Mac or Linux with Docker; nothing is built or run on the machine itself):
 #   bash ops/test/images-test.sh
 # - the egress proxy's squid.conf parses, and a CONNECT to an address is never let through because that address's
-#   reverse DNS name is on an allowlist (`dstdomain -n`).
+#   reverse DNS name is on an allowlist (`dstdomain -n`);
+# - the pod's Tailscale container starts tailscaled with log uploads off.
 # Its containers and network are its own (named ollo-images-test-*) and are removed afterwards; the running egress
 # proxy is never touched.
 # ---------------------------------------------------------------------------
@@ -18,7 +19,7 @@ check() { # $1: description, then a command
     if "$@"; then echo "  ok    $what"; pass=$((pass + 1)); else echo "  FAIL  $what"; fail=$((fail + 1)); fi
 }
 cleanup() {
-    docker rm -f "$NAME-proxy" >/dev/null 2>&1
+    docker rm -f "$NAME-proxy" "$NAME-ts" >/dev/null 2>&1
     docker network rm "$NAME" >/dev/null 2>&1
     docker rmi "$IMG" >/dev/null 2>&1
 }
@@ -44,6 +45,28 @@ by_name=$(connect registry.npmjs.org:443)
 check "an allowed name is let through to be tried ($by_name)" bash -c "[[ '$by_name' != *' 403 '* ]]"
 by_address=$(connect 198.51.100.7:443)
 check "an address whose reverse name is allowed is still refused ($by_address)" bash -c "[[ '$by_address' == *' 403 '* ]]"
+
+echo "2. the server pod's Tailscale container"
+TS=$(sed -n 's/^ *image: \(docker\.io\/tailscale\/tailscale@sha256:[0-9a-f]\{64\}\)$/\1/p' ops/server/pod.yaml.in | head -1)
+docker image inspect "$TS" >/dev/null 2>&1 || docker pull -q "$TS" >/dev/null
+# Its environment as pod.yaml.in sets it, in userspace mode and with no auth key, serve config or network.
+envs=()
+while IFS=$'\t' read -r k v; do
+    case "$k" in TS_USERSPACE | TS_SERVE_CONFIG | TS_STATE_DIR | TS_DEBUG_FIREWALL_MODE) continue ;; esac
+    envs+=(-e "$k=$v")
+done < <(sed -n '/^    - name: ts$/,/^    - name: netfw$/p' ops/server/pod.yaml.in |
+    sed -n 's/^ *- {name: \(TS_[A-Z_]*\), value: "\(.*\)"}$/\1\t\2/p')
+docker run -d --name "$NAME-ts" --network none "${envs[@]}" -e TS_USERSPACE=true -e TS_STATE_DIR=/tmp/ts \
+    "$TS" >/dev/null
+args=""
+for _ in $(seq 30); do
+    args=$(docker exec "$NAME-ts" sh -c 'for p in /proc/[0-9]*; do tr "\0" " " <"$p/cmdline"; echo; done' 2>/dev/null |
+        grep '^tailscaled ' | head -1)
+    [ -n "$args" ] && break
+    sleep 0.5
+done
+check "tailscaled runs ($args)" test -n "$args"
+check "with log uploads off (--no-logs-no-support)" grep -q -- "--no-logs-no-support" <<<"$args"
 
 echo
 echo "$pass passed, $fail failed"

@@ -2,7 +2,7 @@
 # A template: install.sh fills in the @NAMES@ from deploy/settings.env (written by ops/server/deploy.sh from your
 # server.env) and writes deploy/pod.yaml.
 #   ts     -> tailnet node "@TS_HOSTNAME@" (@TS_TAG@), TUN mode. `tailscale serve` (serve.json) terminates HTTPS on 443
-#             and proxies to the app on this pod's 127.0.0.1:5400. Its auth key: Secret ollo-ts.
+#             and proxies to the app on this pod's 127.0.0.1:5400. Its auth key: Secret ollo-ts. Log uploads off.
 #   netfw  -> the pod's egress lockdown (netfw.sh), plus: the app's user (uid 1654) may use loopback only.
 #   app    -> the Ollo app (localhost/ollo-app:current, built here by build.sh). No network of its own: it is
 #             reached through the ts container's serve, and reaches the model server through a Unix socket (/run/llm),
@@ -28,6 +28,8 @@ spec:
       imagePullPolicy: Never
       env:
         - {name: TS_EXTRA_ARGS, value: "--advertise-tags=@TS_TAG@"}
+        # tailscaled uploads its own logs to Tailscale unless told not to (this also opts out of Tailscale's support).
+        - {name: TS_TAILSCALED_EXTRA_ARGS, value: "--no-logs-no-support"}
         - {name: TS_HOSTNAME, value: "@TS_HOSTNAME@"}
         - {name: TS_USERSPACE, value: "false"}
         - {name: TS_DEBUG_FIREWALL_MODE, value: "nftables"}
