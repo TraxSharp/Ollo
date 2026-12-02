@@ -1,39 +1,112 @@
-# Weekly proposals for everything pinned here: the actions' commit SHAs, the NuGet and npm lock files, and the base
-# images' digests. Each ecosystem's updates come as one grouped pull request, which CI tests like any other.
+# Weekly proposals for everything pinned here: the NuGet and npm lock files, the actions' commit SHAs, the base images'
+# digests and Sparkle. CI tests each pull request like any other, and each is merged by hand.
+#
+# Every ecosystem waits seven days before proposing a release (cooldown), so a hijacked version is usually caught and
+# pulled from its registry before a pull request names it. Security updates are not delayed by the cooldown nor capped
+# by the limits below (they have a fixed limit of their own).
 version: 2
 updates:
+  - package-ecosystem: nuget
+    # Directory.Packages.props pins every package for the server and its tests; the three lock files sit beside the
+    # projects. A pull request here leaves the lock files stale, which the image build's locked restore refuses:
+    # .github/workflows/dependabot_lockfiles.yml regenerates them on the pull request's branch.
+    directory: /src/Ollo
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    # A bump that needs a human costs a review either way, and a deep pile only outlasts the week's attention.
+    open-pull-requests-limit: 5
+    groups:
+      # Trax (the owner's framework, on nuget.org) in a pull request of its own, majors included: its packages are
+      # released together at one version and must move together. Kept apart from the week's other bumps, so a Trax
+      # release that needs code changes doesn't hold them up. Not ignored, as Trax's own repository ignores it: here it
+      # is a third-party dependency like any other. The image's trax.cli (ops/docker/Dockerfile) names the same version
+      # and moves in the same pull request, by hand.
+      trax:
+        patterns: ["Trax.*"]
+      # Minor and patch updates of everything else in one pull request; each major comes in its own, to be read.
+      nuget-minor-patch:
+        patterns: ["*"]
+        exclude-patterns: ["Trax.*"]
+        update-types: ["minor", "patch"]
+      # Security fixes in one pull request instead of one per package.
+      nuget-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      # HotChocolate comes through Trax.Api.GraphQL. A major is a breaking migration, taken with the Trax release that
+      # moves to it, not a bot pull request.
+      - dependency-name: "HotChocolate*"
+        update-types: ["version-update:semver-major"]
+      # The live transcription library must be the same sherpa-onnx release as the image's command-line tools
+      # (ops/docker/Dockerfile, sherpa-*.sha256) and the Mac app's (mac/Sources/Ollo/SpeechTools.swift,
+      # mac/Resources/stt-macos.sha256). A bot pull request can only move the package, so bump them by hand, together.
+      - dependency-name: "org.k2fsa.sherpa.onnx"
+
+  - package-ecosystem: npm
+    directories:
+      # The page.
+      - /web
+      # The release tooling (semantic-release), which release.yml runs with the write token.
+      - /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      # The state machine's client is released with Trax, at the version Directory.Packages.props names: in a pull
+      # request of its own, to merge with the NuGet one's Trax group.
+      trax:
+        patterns: ["@traxsharp/*"]
+      # Minor and patch updates of both directories in one pull request; each major comes in its own.
+      npm-minor-patch:
+        patterns: ["*"]
+        exclude-patterns: ["@traxsharp/*"]
+        update-types: ["minor", "patch"]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
   - package-ecosystem: github-actions
+    # "/" covers .github/workflows.
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
 
-  - package-ecosystem: nuget
-    directory: /src/Ollo
-    schedule:
-      interval: weekly
-    groups:
-      nuget:
-        patterns: ["*"]
-
-  - package-ecosystem: npm
-    directory: /web
-    schedule:
-      interval: weekly
-    groups:
-      npm:
-        patterns: ["*"]
-
-  # ops/docker/Dockerfile names its base images in ARGs, which Dependabot may not follow; if no pull request comes for
-  # them, update their digests by hand (docs/development.md, "A base image").
+  # The base images, pinned by digest, so without these nothing ever moves them. ops/docker/Dockerfile names its images
+  # in ARGs, which Dependabot may not follow; if no pull request comes for them, update their digests by hand
+  # (docs/development.md, "A base image").
   - package-ecosystem: docker
     directories:
       - /ops/docker
       - /ops/docker/egress
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       docker:
+        patterns: ["*"]
+
+  # Sparkle, the Mac app's updater, through mac/Package.swift and Package.resolved. Dependabot resolves Swift packages
+  # on Linux, and Sparkle's binary target (an xcframework zip on its GitHub release) resolves there too. But a Sparkle
+  # version is pinned with the release workflow's tools (SPARKLE and SPARKLE_SHA256 in release.yml), the notices
+  # (ops/licenses/notices.py and the licence text) and docs/releasing.md, which a bot pull request cannot move, and a
+  # merged half-bump would still pass CI. So a limit of zero turns version updates off and leaves security updates on:
+  # an advisory against Sparkle still opens a pull request, which is finished by hand.
+  - package-ecosystem: swift
+    directory: /mac
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      swift-security:
+        applies-to: security-updates
         patterns: ["*"]
