@@ -5,7 +5,8 @@ import WebKit
 /// The page, served by the Ollo server, in a window of its own. Closing the window only hides it: the page keeps
 /// running (a recording in progress goes on, and the app's commands still reach it) and the app stays in the menu bar.
 @MainActor
-final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
+final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler,
+    @preconcurrency NSSharingServicePickerDelegate {
     /// The server whose page is shown; nil while a status page is.
     private(set) var server: URL?
     private(set) var window: NSWindow!
@@ -122,6 +123,10 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         case .action(let action): onPageAction?(action)
         case .syncRequested: onSyncRequested?()
         case .recording(let recording, let muted): onRecording?(recording, muted)
+        case .calendarNow: onCalendarNow?()
+        case .share(let share): showShare(share)
+        case .print(let title): printPage(title: title)
+        case .reminders(let request): onReminders?(request)
         }
     }
 
@@ -348,6 +353,68 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         web.loadHTMLString(html, baseURL: nil)
     }
 
+    // MARK: The calendar, sharing, printing and Reminders, for the page (web/src/calendar, appBridge.ts)
+
+    /// The page asked for the calendar event happening now: the app answers with sendCalendarNow.
+    var onCalendarNow: (() -> Void)?
+    /// The page asked to add items to Reminders: the app answers with sendRemindersDone.
+    var onReminders: ((RemindersRequest) -> Void)?
+    private var shareTitle = ""
+
+    /// The event (CalendarChoice.json: an object, or null) for the page, if it is shown.
+    func sendCalendarNow(_ json: String) {
+        guard server != nil, !statusShown else { return }
+        web.evaluateJavaScript("window.olloCalendarNow && window.olloCalendarNow(\(json))")
+    }
+
+    /// How adding to Reminders went: `{ added: n }` or `{ error: "…" }`.
+    func sendRemindersDone(added: Int?, error: String?) {
+        guard server != nil, !statusShown else { return }
+        let body: String
+        if let added {
+            body = "{\"added\":\(added)}"
+        } else {
+            body = "{\"error\":" + String(data: try! JSONEncoder().encode(error ?? "Reminders didn't answer."), encoding: .utf8)! + "}"
+        }
+        web.evaluateJavaScript("window.olloRemindersDone && window.olloRemindersDone(\(body))")
+    }
+
+    /// The share menu (Mail, Messages, Notes, AirDrop…) at the top of the window, with the page's text and link.
+    private func showShare(_ share: ShareRequest) {
+        show()
+        shareTitle = share.title
+        var items: [Any] = [share.text]
+        if let url = share.url { items.append(url) }
+        let picker = NSSharingServicePicker(items: items)
+        picker.delegate = self
+        let b = web.bounds
+        let top = web.isFlipped ? b.minY + 8 : b.maxY - 8
+        picker.show(relativeTo: NSRect(x: b.midX - 1, y: top, width: 2, height: 1), of: web,
+                    preferredEdge: web.isFlipped ? .maxY : .minY)
+    }
+
+    func sharingServicePicker(_ picker: NSSharingServicePicker, didChoose service: NSSharingService?) {
+        // Mail takes it as the subject.
+        service?.subject = shareTitle
+    }
+
+    /// Prints what the page shows, with its print stylesheet; the print panel's PDF menu saves it instead.
+    private func printPage(title: String) {
+        show()
+        let info = NSPrintInfo.shared.copy() as! NSPrintInfo
+        info.horizontalPagination = .fit
+        info.verticalPagination = .automatic
+        info.isHorizontallyCentered = false
+        info.isVerticallyCentered = false
+        let op = web.printOperation(with: info)
+        op.jobTitle = title.isEmpty ? "Ollo" : title
+        op.showsPrintPanel = true
+        op.showsProgressPanel = true
+        // Without a size the web view prints blank pages.
+        op.view?.frame = web.bounds
+        op.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+    }
+
     // MARK: Staying on the server; everything else opens in the browser
 
     private func isServer(_ url: URL?) -> Bool {
@@ -361,7 +428,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         let url = action.request.url
         let scheme = url?.scheme?.lowercased() ?? ""
         if isServer(url) || ["about", "blob", "data"].contains(scheme) { return decisionHandler(.allow) }
-        if action.targetFrame?.isMainFrame ?? true, let url, ["http", "https", "mailto"].contains(scheme) {
+        if action.targetFrame?.isMainFrame ?? true, let url, ExternalLink.opens(url) {
             NSWorkspace.shared.open(url)
         }
         decisionHandler(.cancel)
@@ -372,10 +439,11 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         decisionHandler(response.canShowMIMEType ? .allow : .download)
     }
 
-    /// target="_blank" links (the Trax console, links in notes) open in the default browser.
+    /// target="_blank" links (the Trax console, links in notes) open in the default browser, and the allowlist's
+    /// other links (mailto:, things:, omnifocus:, todoist:) in their apps (ExternalLink).
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if let url = action.request.url, ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
+        if let url = action.request.url, ExternalLink.opens(url) {
             NSWorkspace.shared.open(url)
         }
         return nil
@@ -489,7 +557,8 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
-/// What the page tells the app (web/src/key.ts and recorder/capture.ts post these). Anything else is ignored.
+/// What the page tells the app (web/src/key.ts, recorder/capture.ts, calendar/ and appBridge.ts post these).
+/// Anything else is ignored.
 enum PageMessage: Equatable {
     /// How the vault's sync is going, for Settings → Notes & Sync.
     case vault(VaultInfo)
@@ -501,8 +570,34 @@ enum PageMessage: Equatable {
     case syncRequested
     /// Whether the page is recording, and muted, for the menu bar item.
     case recording(Bool, muted: Bool)
+    /// The calendar event happening now, for the page (answered with window.olloCalendarNow).
+    case calendarNow
+    /// The share menu, with this text (web/src/appBridge.ts).
+    case share(ShareRequest)
+    /// Print the page (Save as PDF is in the print panel).
+    case print(title: String)
+    /// Add these to Apple Reminders (answered with window.olloRemindersDone).
+    case reminders(RemindersRequest)
 
     init?(_ body: [String: Any]) {
+        // The bridge's messages are checked strictly: one key, and a body of the right shape (PageBridge.swift).
+        if body.keys.contains(where: { ["calendarNow", "share", "print", "reminders"].contains($0) }) {
+            guard body.count == 1 else { return nil }
+            if let ask = body["calendarNow"] {
+                guard let yes = ask as? NSNumber, CFGetTypeID(yes) == CFBooleanGetTypeID(), yes.boolValue else { return nil }
+                self = .calendarNow
+            } else if let share = ShareRequest(body["share"]) {
+                self = .share(share)
+            } else if let p = body["print"] as? [String: Any], Bridge.only(p, ["title"]),
+                      let title = Bridge.text(p["title"], max: Bridge.maxTitle) {
+                self = .print(title: title)
+            } else if let reminders = RemindersRequest(body["reminders"]) {
+                self = .reminders(reminders)
+            } else {
+                return nil
+            }
+            return
+        }
         if let vault = body["vault"] as? [String: Any] {
             // The page's dates are JavaScript's toISOString, with milliseconds.
             let at = (vault["syncedAt"] as? String).flatMap {

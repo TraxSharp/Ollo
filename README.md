@@ -35,6 +35,9 @@ there comes back.
   `~/.lmstudio/server-logs` until you delete it ([docs/data.md](docs/data.md#the-model-servers-own-logs)).
 - **No Ollo service, no account, no telemetry.** Ollo doesn't count, track or report anything about you or your
   meetings.
+- **Your calendar stays on your Mac.** The Mac app can read the calendars macOS already has, to name the meeting you
+  record and its people, and remind you to record. It's off until you turn it on, and asks macOS first: no Google or
+  Microsoft sign-in ([mac/README.md](mac/README.md#calendar-sharing-printing-and-reminders)).
 - **Your data is files you own:** a database and Markdown notes on your disk, readable by your user only. Discarding a
   meeting deletes it from Ollo; copies outside Ollo, such as Time Machine backups and a notes repo's history, are
   yours to clear ([docs/data.md](docs/data.md)).

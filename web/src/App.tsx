@@ -21,6 +21,7 @@ import { keyHint, useShortcuts } from "./shortcuts";
 import { notifyChanges, notifyOn } from "./notify";
 import { askApp, inApp, tellApp, tellAppVault } from "./key";
 import { CorrectionsView } from "./Corrections";
+import { useCalendarRecordings } from "./calendar/hooks";
 
 const REFRESH_MS = 4000;
 const AUTH_CODES = new Set(["TRAX_AUTHORIZATION", "AUTH_NOT_AUTHENTICATED", "AUTH_NOT_AUTHORIZED", "UNAUTHENTICATED", "FORBIDDEN"]);
@@ -138,6 +139,8 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
     if (vault) tellAppVault({ state: vault.state, autoSync: vault.autoSync, syncedAt: vault.syncedAt });
   }, [vault?.state, vault?.autoSync, vault?.syncedAt]);
 
+  // In the Mac app with its calendar on: each recording's event, and a new meeting's title from it.
+  useCalendarRecordings(recorder, data ? meetings : null, refresh);
   const current: Meeting | undefined = meetings.find((m) => m.sha256 === selected);
   const projects = data?.projects ?? [];
 
@@ -388,6 +391,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
             onDismiss={recorder.dismissLive}
             recorder={recorder}
             projects={projects.filter((p) => !p.archived)}
+            meetings={meetings}
             project={filter.project !== "all" && filter.project !== "unfiled" ? filter.project : null}
           />
         )}
@@ -453,6 +457,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
         <MeetingPanel
           key={current.sha256}
           meeting={current}
+          meetings={meetings}
           projects={projects}
           onClose={() => select(null)}
           onChanged={refresh}

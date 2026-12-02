@@ -47,6 +47,13 @@ your own user, with your user's network access. The server listens on `127.0.0.1
 | The page's own storage: its session (the key, while the window is open), a recording in progress (IndexedDB `ollo-recorder`), caches | `~/Library/WebKit/net.traxsharp.ollo`, `~/Library/Caches/net.traxsharp.ollo`, `~/Library/HTTPStorages/net.traxsharp.ollo` | A recording until it's uploaded; the rest until you uninstall |
 | The two keys | Your login Keychain (service "Ollo"), in memory only (new each launch), or wherever your key commands read them from, such as a password manager: Settings → General → *Keep them in* | Until you change them |
 | The notes repo's access token, for an `https://` remote | Your login Keychain, through git's `osxkeychain` helper, for that repo only | Until you disconnect the repo or uninstall |
+| A recording's calendar event, if Settings → Calendar is on: its title, times, calendar, place, series id, and the people invited (names and emails) | The page's storage (`~/Library/WebKit/net.traxsharp.ollo`), with the recording, then with its meeting | 30 days, or until you discard the meeting. Only the title reaches the server, as the meeting's title when it has none |
+
+**Your calendar** is read on this Mac, with macOS's EventKit, only once you turn it on in Settings → Calendar: when
+you record, when the live transcript's Brief opens, and every 15 seconds for the reminder to record if that is on.
+Ollo keeps no copy of your calendars. What it keeps is the one event a recording was of, as above. Items you add to
+Reminders go to Apple's Reminders, which syncs them as your Reminders account does. Uninstalling doesn't take back
+macOS's permissions: `tccutil reset Calendar net.traxsharp.ollo` and `tccutil reset Reminders net.traxsharp.ollo` do.
 
 **Deleting everything:** Settings → Storage → **Uninstall Ollo…**, with **Also delete my meetings** ticked, removes
 the app, its data, speech tools, logs and settings, the page's WebKit storage and caches, Ollo's keys in your

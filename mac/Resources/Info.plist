@@ -26,5 +26,7 @@
   </array>
   <key>NSMicrophoneUsageDescription</key><string>Ollo records your meetings: your microphone, and the call through BlackHole if you use it.</string>
   <key>NSAudioCaptureUsageDescription</key><string>Ollo records the other people on your calls: the sound this Mac plays, while you record a meeting.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Ollo reads the meeting happening now from your calendars when you record, and reminds you to record if you ask it to. Only once you turn it on in Settings → Calendar; nothing leaves this Mac.</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>Ollo adds a meeting's action items to Reminders when you ask it to.</string>
 </dict>
 </plist>

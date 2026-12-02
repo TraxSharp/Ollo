@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let settings = SettingsWindow()
     private let acknowledgements = Acknowledgements()
     private let updater = Updater()
+    private let reminder = RecordReminder(calendar: .shared)
     private var statusItem: NSStatusItem!
     private let recordItem = NSMenuItem(title: "Start Recording", action: #selector(menuRecord), keyEquivalent: "")
     private let noteItem = NSMenuItem(title: "Note at This Moment", action: #selector(menuNote), keyEquivalent: "")
@@ -42,7 +43,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         HotKeys.shared.registerAll()
         main.onReload = { [weak self] in self?.connect(restart: false) }
         main.onRecording = { [weak self] recording, muted in
-            if recording, self?.recording == false { DispatchQueue.main.async { self?.warnNoSpeechTools() } }
+            if recording, self?.recording == false {
+                DispatchQueue.main.async { self?.warnNoSpeechTools() }
+                // The meeting this recording is of, from the calendar (null when it's off or there's none).
+                self?.main.sendCalendarNow(MeetingCalendar.shared.nowJSON())
+            }
             self?.recording = recording
             self?.muted = muted
             self?.updateIcon()
@@ -77,6 +82,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.runSync()
         }
         main.onPageAction = { [weak self] in self?.pageAction($0) }
+        main.onCalendarNow = { [weak self] in self?.main.sendCalendarNow(MeetingCalendar.shared.nowJSON()) }
+        main.onReminders = { [weak self] request in
+            Task {
+                do {
+                    let added = try await MeetingCalendar.shared.addReminders(request)
+                    self?.main.sendRemindersDone(added: added, error: nil)
+                } catch let failure as MeetingCalendar.RemindersFailure {
+                    self?.main.sendRemindersDone(added: nil, error: failure.message)
+                } catch {
+                    self?.main.sendRemindersDone(added: nil, error: error.localizedDescription)
+                }
+            }
+        }
+        // Record on a calendar reminder: the window, then Record as its shortcut does (unless already recording).
+        reminder.onRecord = { [weak self] in
+            guard let self else { return }
+            self.main.show()
+            if !self.recording { self.perform(.record) }
+        }
+        reminder.onOpen = { [weak self] in self?.main.show() }
+        settings.reminder = reminder
+        reminder.update()
         main.onStatusAction = { [weak self] in self?.statusAction($0) }
 
         guard Config.mode != nil || Config.chooseMode() != nil else { NSApp.terminate(nil); return }
@@ -372,8 +399,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for url in urls where url.scheme?.lowercased() == "ollo" {
             let host = (url.host ?? "").lowercased()
             if host == "settings" {
-                // ollo://settings, or ollo://settings/recording (general, recording, models, notes, shortcuts, storage)
-                let tabs: [String: SettingsWindow.Tab] = ["general": .general, "recording": .recording, "models": .models,
+                // ollo://settings, or ollo://settings/recording (general, recording, calendar, models, notes, shortcuts,
+                // storage)
+                let tabs: [String: SettingsWindow.Tab] = ["general": .general, "recording": .recording, "calendar": .calendar, "models": .models,
                                                           "notes": .notes, "shortcuts": .shortcuts, "storage": .storage]
                 settings.show(tabs[url.pathComponents.dropFirst().first?.lowercased() ?? ""])
                 continue

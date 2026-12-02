@@ -2130,6 +2130,12 @@ kbd {
   margin: 0;
   padding-left: 18px;
 }
+/* The meeting happening now, from the Mac app's calendar (calendar/). */
+.live-calendar {
+  margin: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+}
 .live-gist {
   margin: 0;
   padding: 8px 14px;
@@ -2254,6 +2260,13 @@ kbd {
   padding: 6px 10px;
   border-radius: var(--radius);
   background: var(--accent-soft);
+}
+/* From the meeting's calendar event (calendar/), under the form. */
+.calendar-filing {
+  margin: 12px 0 0;
+}
+.speaker-choices {
+  margin: 0;
 }
 
 /* The timeline as a calendar (Calendar.tsx): a week by the hour, or a month of days. */

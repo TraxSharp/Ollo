@@ -23,6 +23,9 @@ import { keyHint } from "./shortcuts";
 import { askApp, inApp } from "./key";
 import { actionsHtml, actionsMarkdown, copyRich, meetingWhen, summaryHtml, summaryMarkdown } from "./copy";
 import { ExportMenu, FollowUpButton, SendTasks, taskOf } from "./Export";
+import { useKeptMeetings, useMeetingEvent } from "./calendar/hooks";
+import { forgetMeetingEvent } from "./calendar/app";
+import { attendeeNames, meetingTitle, suggestProject, type Kept } from "./calendar/event";
 import {
   clock,
   duration,
@@ -42,6 +45,8 @@ import {
 
 type Props = {
   meeting: Meeting;
+  /** Every meeting, for the project a calendar event suggests. */
+  meetings: Meeting[];
   projects: Project[];
   onClose: () => void;
   onChanged: () => Promise<void>;
@@ -72,7 +77,7 @@ function formOf(m: Meeting): Form {
 const same = (a: Form, b: Form) =>
   a.title === b.title && a.at === b.at && a.project === b.project && a.notes === b.notes && a.tags.join("\n") === b.tags.join("\n");
 
-export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, focusAt, keepAudio, onStep, canStep, onReview }: Props) {
+export function MeetingPanel({ meeting, meetings, projects, onClose, onChanged, onResize, focusAt, keepAudio, onStep, canStep, onReview }: Props) {
   const player = useRef<HTMLAudioElement | null>(null);
   const [playingAt, setPlayingAt] = useState<number | null>(null);
   // A citation in the summary that was clicked: the transcript scrolls there. Nudged by a hair each click, so clicking
@@ -98,6 +103,7 @@ export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, 
     window.setTimeout(() => setSaid((s) => (s === text ? null : s)), 6000);
   };
   const dirty = !same(form, base);
+  const kept = useMeetingEvent(meeting.sha256);
 
   // The timeline refreshes every few seconds. Take the server's values when nothing here is being edited.
   useEffect(() => {
@@ -266,6 +272,17 @@ export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, 
         </div>
       </form>
 
+      {kept && (
+        <CalendarFiling
+          meeting={meeting}
+          kept={kept}
+          form={form}
+          meetings={meetings}
+          projects={active}
+          onFiling={(title, project) => setForm((f) => ({ ...f, title: title ?? f.title, project: project ?? f.project }))}
+        />
+      )}
+
       <div className="panel-actions">
         {canRetry && (
           <button disabled={busy} onClick={() => void run(() => retryMeeting({ sha256: meeting.sha256 }), "Transcribing again")}>
@@ -294,7 +311,11 @@ export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, 
             disabled={busy}
             onClick={() => {
               if (window.confirm(`Discard “${title(meeting)}”? It leaves the timeline for good.`))
-                void run(() => discardMeeting({ sha256: meeting.sha256 })).then((ok) => ok && onClose());
+                void run(() => discardMeeting({ sha256: meeting.sha256 })).then((ok) => {
+                  if (!ok) return;
+                  forgetMeetingEvent(meeting.sha256);
+                  onClose();
+                });
             }}
           >
             Discard
@@ -319,7 +340,14 @@ export function MeetingPanel({ meeting, projects, onClose, onChanged, onResize, 
         onFiling={(title, project) => setForm((f) => ({ ...f, title: title ?? f.title, project: project ?? f.project }))}
       />
       {keepAudio && hasTranscript(meeting.state) && <Player meeting={meeting} player={player} onTime={setPlayingAt} />}
-      <Transcript meeting={meeting} focusAt={cited ?? focusAt} playingAt={playingAt} onSeek={seek} onChanged={onChanged} />
+      <Transcript
+        meeting={meeting}
+        focusAt={cited ?? focusAt}
+        playingAt={playingAt}
+        onSeek={seek}
+        onChanged={onChanged}
+        attendees={attendeeNames(kept?.event ?? null)}
+      />
     </aside>
   );
 }
@@ -453,12 +481,15 @@ function Transcript({
   playingAt,
   onSeek,
   onChanged,
+  attendees,
 }: {
   meeting: Meeting;
   focusAt: number | null;
   playingAt: number | null;
   onSeek: (t: number) => boolean;
   onChanged: () => Promise<void>;
+  /** The people of the meeting's calendar event, offered as names. */
+  attendees: string[];
 }) {
   const [data, setData] = useState<TranscriptResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -565,6 +596,7 @@ function Transcript({
         <SpeakerNames
           meeting={meeting}
           labels={labels}
+          attendees={attendees}
           onDone={() => {
             setNaming(false);
             void onChanged();
@@ -681,7 +713,8 @@ function MarkForm({ at, onSave, onCancel }: { at: number; onSave: (text: string)
 }
 
 /** Names for each speaker label in this meeting; the transcript, summary, note and next summary use them. */
-function SpeakerNames({ meeting, labels, onDone }: { meeting: Meeting; labels: string[]; onDone: () => void }) {
+function SpeakerNames({ meeting, labels, attendees, onDone }: { meeting: Meeting; labels: string[]; attendees: string[]; onDone: () => void }) {
+  const choices = `speaker-choices-${meeting.sha256.slice(0, 12)}`;
   const [names, setNames] = useState<Record<string, string>>(() =>
     Object.fromEntries(labels.map((l) => [l, meeting.speakerNames.find((n) => n.label === l)?.name ?? ""])),
   );
@@ -713,9 +746,43 @@ function SpeakerNames({ meeting, labels, onDone }: { meeting: Meeting; labels: s
       {labels.map((l) => (
         <label key={l}>
           <span style={{ color: `hsl(${hue(l)} 60% var(--speaker-l))` }}>{l}</span>
-          <input maxLength={60} placeholder={l} value={names[l] ?? ""} onChange={(e) => setNames({ ...names, [l]: e.target.value })} />
+          <input
+            maxLength={60}
+            placeholder={l}
+            list={attendees.length ? choices : undefined}
+            value={names[l] ?? ""}
+            onChange={(e) => setNames({ ...names, [l]: e.target.value })}
+          />
         </label>
       ))}
+      {attendees.length > 0 && (
+        <>
+          <datalist id={choices}>
+            {attendees.map((a) => (
+              <option key={a} value={a} />
+            ))}
+          </datalist>
+          <p className="muted small speaker-choices">
+            From your calendar:{" "}
+            {attendees.map((a, i) => (
+              <Fragment key={a}>
+                {i > 0 && ", "}
+                <button
+                  type="button"
+                  className="link small"
+                  title="Use this name for the first speaker without one"
+                  onClick={() => {
+                    const free = labels.find((l) => !(names[l] ?? "").trim());
+                    if (free) setNames({ ...names, [free]: a });
+                  }}
+                >
+                  {a}
+                </button>
+              </Fragment>
+            ))}
+          </p>
+        </>
+      )}
       <div className="form-actions">
         <button type="submit" className="primary" disabled={busy}>
           Save names
@@ -842,6 +909,49 @@ function Summary({
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * From the meeting's calendar event: its title, when the meeting has another one (one without a title took the
+ * event's by itself), and the project of earlier meetings of the same series or title, while it has none. Use fills
+ * the form, as Suggested filing does; you save.
+ */
+function CalendarFiling({
+  meeting,
+  kept,
+  form,
+  meetings,
+  projects,
+  onFiling,
+}: {
+  meeting: Meeting;
+  kept: Kept;
+  form: Form;
+  meetings: Meeting[];
+  projects: Project[];
+  onFiling: (title: string | null, project: string | null) => void;
+}) {
+  const all = useKeptMeetings();
+  const event = meetingTitle(kept.event);
+  const title = event && !kept.filled && form.title.trim().toLowerCase() !== event.toLowerCase() ? event : null;
+  const key =
+    meeting.projectKey || form.project
+      ? null
+      : suggestProject(kept.event, meeting.sha256, meetings, all, new Set(projects.filter((p) => !p.archived).map((p) => p.key)));
+  const project = key ? (projects.find((p) => p.key === key) ?? null) : null;
+  if (!title && !project) return null;
+  return (
+    <p className="filing calendar-filing">
+      <span className="muted small">From your calendar: </span>
+      {title && <>“{title}”</>}
+      {title && project && <span className="muted"> in </span>}
+      {project && <strong>{project.name}</strong>}{" "}
+      <button className="link small" onClick={() => onFiling(title, project?.key ?? null)}>
+        Use
+      </button>
+      <span className="muted small"> (then Save)</span>
+    </p>
   );
 }
 

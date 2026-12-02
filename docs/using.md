@@ -22,6 +22,20 @@ You can also drop audio or video files into `~/Ollo/inbox` (anything ffmpeg read
 - **Note** (`n`) writes your own note at that second, such as a link. **Mute me** (`m`) leaves your voice out; your
   call app's own mute can't be seen from the browser, so mute here too.
 
+## Your calendar (the Mac app)
+
+Turn it on in **Settings → Calendar**. It's off until you do, and it reads only the calendars on your Mac.
+
+- **When you record,** Ollo finds the meeting happening now or starting within 5 minutes. It skips all-day events
+  and ones you declined, and prefers one with other people in it.
+- **The meeting's title** comes from the event when the meeting has none. If it has another, the panel suggests the
+  event's: **Use** fills it in, and you save.
+- **The project:** the panel and the Brief suggest the project of your earlier meetings from the same series, or
+  with the same title.
+- **Name speakers** offers the people invited. Click a name to give it to the next speaker without one.
+- **Remind me to record:** a notification about a minute before a meeting with other people. **Record** in it starts
+  recording. Ollo never starts on its own.
+
 ## After the meeting
 
 - **Meetings from your notes:** a note in your vault for a meeting this copy of Ollo doesn't have (recorded by

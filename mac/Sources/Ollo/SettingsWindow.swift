@@ -2,12 +2,12 @@ import AVFoundation
 import AppKit
 import ServiceManagement
 
-/// Settings (⌘,), in six tabs: General (where Ollo runs, opening at login), Recording (the inputs Record uses, with a
-/// Test), Notes & Sync (the vault, its git repo, syncing), AI Models (finding and fixing the AI
+/// Settings (⌘,), in seven tabs: General (where Ollo runs, opening at login), Recording (the inputs Record uses, with a
+/// Test), Calendar (the meeting a recording is of, and reminders to record), Notes & Sync (the vault, its git repo, syncing), AI Models (finding and fixing the AI
 /// app that writes summaries), Shortcuts, and Storage (what Ollo keeps on this Mac, deleting it, Uninstall).
 @MainActor
 final class SettingsWindow: NSObject, NSWindowDelegate {
-    enum Tab: Int { case general, recording, models, notes, shortcuts, storage }
+    enum Tab: Int { case general, recording, calendar, models, notes, shortcuts, storage }
 
     /// The app applies a change of where Ollo runs, restarts its server (after a model change), or stops it (before
     /// deleting what it uses).
@@ -45,10 +45,17 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         set { general.updater = newValue }
     }
 
+    /// Calendar: the reminders to record, started or stopped as its switches change.
+    var reminder: RecordReminder? {
+        get { calendar.reminder }
+        set { calendar.reminder = newValue }
+    }
+
     private var window: NSWindow?
     private var tabs: NSTabViewController?
     private let general = GeneralPane()
     private let recording = RecordingPane()
+    private let calendar = CalendarPane()
     private let models = ModelsPane()
     private let notes = NotesPane()
     private let shortcuts = ShortcutsPane()
@@ -77,7 +84,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
         let controller = NSTabViewController()
         controller.tabStyle = .toolbar
-        for (pane, title, symbol) in [(general as NSViewController, "General", "gearshape"), (recording, "Recording", "mic"), (models, "AI Models", "sparkles"),
+        for (pane, title, symbol) in [(general as NSViewController, "General", "gearshape"), (recording, "Recording", "mic"),
+                                      (calendar, "Calendar", "calendar"), (models, "AI Models", "sparkles"),
                                       (notes, "Notes & Sync", "arrow.triangle.2.circlepath"),
                                       (shortcuts, "Shortcuts", "keyboard"), (storage, "Storage", "internaldrive")] {
             let item = NSTabViewItem(viewController: pane)
@@ -100,6 +108,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private func refresh() {
         general.refresh()
         recording.refresh()
+        calendar.refresh()
         models.refresh()
         notes.refresh()
         shortcuts.refresh()
@@ -110,7 +119,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     /// Each tab's size, from its page: the window takes it when the tab is chosen. Without it the window kept the
     /// toolbar's width, narrower than the pages, and cut their text off.
     private func fit() {
-        for pane in [general, recording, models, notes, shortcuts, storage] as [NSViewController] {
+        for pane in [general, recording, calendar, models, notes, shortcuts, storage] as [NSViewController] {
             pane.view.layoutSubtreeIfNeeded()
             let size = pane.view.fittingSize
             pane.preferredContentSize = NSSize(width: max(size.width, UI.width + 48), height: size.height)
@@ -1188,6 +1197,141 @@ private final class NotesPane: NSViewController {
         onImportNotes?()
         UI.tell("Importing your notes", "The meetings appear on the timeline over the next minute or two.")
     }
+}
+
+// MARK: - Calendar
+
+/// The calendars on this Mac, off until turned on here: which meeting a recording is of (its title, its people for
+/// Name speakers), which calendars count, and a reminder to record a minute before a meeting with other people.
+@MainActor
+private final class CalendarPane: NSViewController {
+    var reminder: RecordReminder?
+    private let cal = MeetingCalendar.shared
+    private let useBox = NSButton(checkboxWithTitle: "Use the calendars on this Mac", target: nil, action: nil)
+    private let remindBox = NSButton(checkboxWithTitle: "Remind me to record, a minute before a meeting with other people", target: nil, action: nil)
+    private let accessNote = UI.note("")
+    private let accessFixes = UI.row([])
+    private let list = UI.stack([], spacing: 6)
+    private let scroll = NSScrollView()
+
+    override func loadView() {
+        useBox.target = self
+        useBox.action = #selector(toggleUse)
+        remindBox.target = self
+        remindBox.action = #selector(toggleRemind)
+        let clip = FlippedView()
+        clip.translatesAutoresizingMaskIntoConstraints = false
+        list.translatesAutoresizingMaskIntoConstraints = false
+        clip.addSubview(list)
+        NSLayoutConstraint.activate([
+            list.topAnchor.constraint(equalTo: clip.topAnchor, constant: 6),
+            list.leadingAnchor.constraint(equalTo: clip.leadingAnchor, constant: 8),
+            list.bottomAnchor.constraint(equalTo: clip.bottomAnchor, constant: -6),
+            clip.widthAnchor.constraint(equalToConstant: UI.width - 4),
+        ])
+        scroll.documentView = clip
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        scroll.drawsBackground = false
+        scroll.widthAnchor.constraint(equalToConstant: UI.width).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: 150).isActive = true
+        view = UI.page([
+            UI.note("When you record, Ollo looks for the meeting happening now in your calendars: its title fills in the meeting's, its project is suggested from earlier meetings of the same series, and its people are offered in Name speakers. Ollo reads the calendars only on this Mac, and sends them nowhere."),
+            useBox,
+            accessNote,
+            accessFixes,
+            UI.separator(),
+            UI.heading("Calendars that count"),
+            scroll,
+            UI.separator(),
+            remindBox,
+            UI.note("The reminder has a Record button: it brings Ollo up and starts recording, as the Record shortcut does. Ollo never starts recording on its own."),
+        ])
+    }
+
+    func refresh() {
+        _ = view
+        useBox.state = cal.on ? .on : .off
+        remindBox.state = cal.remind ? .on : .off
+        remindBox.isEnabled = cal.on && cal.hasEventAccess
+        accessFixes.setViews([], in: .leading)
+        switch cal.eventAccess {
+        case .fullAccess:
+            accessNote.stringValue = cal.on ? "" : "Turned off: Ollo doesn't read your calendars."
+        case .notDetermined:
+            accessNote.stringValue = "macOS asks once to let Ollo read your calendars, when you turn this on."
+        default:
+            accessNote.stringValue = "Ollo isn't allowed to read your calendars. Allow it in System Settings → Privacy & Security → Calendars (with Full Access)."
+            accessFixes.setViews([ClosureButton(title: "Open System Settings") {
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")!)
+            }], in: .leading)
+        }
+        let off = cal.off
+        let calendars = cal.on ? cal.calendars() : []
+        list.setViews(calendars.map { c in
+            let box = ClosureCheckbox(title: c.account.isEmpty ? c.title : "\(c.title) (\(c.account))") { [weak self] on in
+                guard let self else { return }
+                var now = self.cal.off
+                if on { now.remove(c.id) } else { now.insert(c.id) }
+                self.cal.off = now
+            }
+            box.state = off.contains(c.id) ? .off : .on
+            return box
+        }, in: .top)
+        if calendars.isEmpty {
+            list.setViews([UI.note(cal.on && cal.hasEventAccess ? "No calendars on this Mac. Add an account in System Settings → Internet Accounts." : "Turn the calendars on to choose.")], in: .top)
+        }
+    }
+
+    @objc private func toggleUse() {
+        let want = useBox.state == .on
+        guard want else {
+            cal.on = false
+            changed()
+            return
+        }
+        Task {
+            // Only now does macOS ask (its own prompt, the first time).
+            cal.on = await cal.requestEvents()
+            changed()
+        }
+    }
+
+    @objc private func toggleRemind() {
+        let want = remindBox.state == .on
+        Task {
+            cal.remind = want ? (await reminder?.requestPermission() ?? false) : false
+            if want, !cal.remind {
+                UI.tell("Ollo can't show notifications", "Allow them in System Settings → Notifications → Ollo, then turn this on again.")
+            }
+            changed()
+        }
+    }
+
+    private func changed() {
+        reminder?.update()
+        refresh()
+    }
+}
+
+/// A checkbox that runs a closure with its new state.
+@MainActor
+private final class ClosureCheckbox: NSButton {
+    private var run: ((Bool) -> Void)?
+
+    convenience init(title: String, _ run: @escaping (Bool) -> Void) {
+        self.init(checkboxWithTitle: title, target: nil, action: nil)
+        self.run = run
+        target = self
+        action = #selector(fire)
+    }
+
+    @objc private func fire() { run?(state == .on) }
+}
+
+/// A scroll view's content that starts at the top.
+private final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
 }
 
 // MARK: - Shortcuts

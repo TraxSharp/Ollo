@@ -181,9 +181,42 @@ with a line in `~/Library/Logs/Ollo/app.log`.
   `ollo://mute` and `ollo://sync` always ask first, whatever app is in front; shortcuts and the menus never ask.
 - The menu bar icon turns red while recording, and orange while you're muted, even with the window closed.
 
+## Calendar, sharing, printing and Reminders
+
+All of it stays on this Mac: EventKit and AppKit, no Google or Microsoft sign-in, nothing sent anywhere.
+
+- **Calendar** (Settings → Calendar, off by default). It reads the calendars macOS already has (iCloud, Google,
+  Exchange: whatever is in Internet Accounts). macOS asks for access only when you turn it on. When you record, the
+  app finds the meeting happening now and hands it to the page: its title, start and end, the people invited (name
+  and email), the calendar, the place, and a series id for a repeating event.
+  - **Which event:** one happening now, or starting within 5 minutes. All-day events and ones you declined are
+    skipped. An event with other people beats one without; then the one whose start is nearest now wins (the one
+    just started, or about to).
+  - **What the page does with it:** a meeting without a title takes the event's. The meeting's panel suggests the
+    event's title if the meeting has another, and the project of earlier meetings of the same series or title, with
+    **Use** (then Save). **Name speakers** offers the people's names. The Brief names the event and picks that
+    project. The page keeps the event with the meeting, in its own storage on this Mac, for 30 days
+    ([docs/data.md](../docs/data.md)); only the title reaches the server.
+  - **Calendars that count:** untick the ones to leave out (a birthday or holiday calendar, say).
+  - **Remind me to record:** about a minute before an event with other people, a notification says "Design review
+    starts at 2:00 PM. Record?". Its **Record** button brings the window up and starts recording, as the Record
+    shortcut does: the note about telling people still comes before the first recording. Ollo never records without
+    that press. macOS asks once to allow Ollo's notifications when you turn this on. Ollo checks every 15 seconds
+    while it runs; nothing is scheduled ahead.
+- **Share, Print and Reminders**, for the page's buttons (`web/src/appBridge.ts`):
+  - **Share** opens the macOS share menu (Mail, Messages, Notes, AirDrop…) with the text, and a link if there is one.
+  - **Print** prints the page with its print stylesheet; the print panel's **PDF** menu saves it as a PDF.
+  - **Add to Reminders** adds action items to Apple Reminders, in the list the page names if you have one by that
+    name, or else your default list. macOS asks for access to Reminders the first time.
+- **Links to task apps** clicked in the page (`things:`, `omnifocus:`, `todoist:`, and `mailto:`) open in their
+  apps, as `http` and `https` links open in your browser. No other kind of link opens anything.
+
+The app checks every one of these messages strictly before acting: the right fields, the right types, and limits on
+lengths and counts (`PageBridge.swift`). It takes them only from the server's own page, in the window's main frame.
+
 ## Settings
 
-Settings (⌘,) has six tabs:
+Settings (⌘,) has seven tabs:
 
 - **General**: where Ollo runs (this Mac or a server) and its port, opening at login, checking for updates on its
   own, and where the keys are kept (with commands, the two commands and a *Test* for each).
@@ -193,6 +226,9 @@ Settings (⌘,) has six tabs:
   Before the first recording, Ollo says once that you should tell the people on the call you're recording, that
   recording may need everyone's consent where you or they are, and that *Everything this Mac plays* records all the
   sound the Mac plays, not just the call. It remembers that you've read it.
+- **Calendar**: off by default. Turn on *Use the calendars on this Mac* (macOS asks then), untick the calendars that
+  shouldn't count, and turn on *Remind me to record*. See [Calendar, sharing, printing and
+  Reminders](#calendar-sharing-printing-and-reminders).
 - **AI Models**: finds LM Studio or Ollama, lists their models, and says in plain words what's missing, with the button
   that fixes it: *Get LM Studio*, *Start LM Studio's Server*, *Load It Now*, or *Reload With More Room* when a model is
   loaded with too little context for long meetings (it uses LM Studio's `lms`). The server sends the model as much
@@ -233,7 +269,7 @@ link opens this window. The two things from it that are about meetings rather th
 
 The page's own buttons (the setup checklist, the summaries banner, Settings) open these tabs, System Settings'
 microphone page, Audio MIDI Setup, or the notes folder in Finder or Obsidian: the page can ask the app for those and
-nothing else (`PageAction`).
+nothing else (`PageAction`), besides the calendar event, sharing, printing and Reminders above.
 
 Before the page or the sync job gets a key, after every start and restart, the app checks that the server on its port
 is Ollo's own: it sends `POST /identity` a random nonce (never a key), and only a server holding the user key can
@@ -256,4 +292,7 @@ The rest is in defaults, and none of it is a secret:
 defaults write net.traxsharp.ollo KeySource command                                # nothing, keychain or command
 defaults write net.traxsharp.ollo UserKeyCommand 'pass show ollo/user-key'        # what Settings → General sets
 defaults write net.traxsharp.ollo SyncKeyCommand 'pass show ollo/sync-key'
+defaults write net.traxsharp.ollo CalendarOn -bool true                            # what Settings → Calendar sets
+defaults write net.traxsharp.ollo CalendarRemind -bool true
+defaults write net.traxsharp.ollo CalendarsOff -array '<calendar id>'              # calendars that don't count
 ```

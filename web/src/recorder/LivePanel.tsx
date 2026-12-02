@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { brief, type BriefResult, type TimelineResult } from "../trax/index.g";
+import { useCalendarNow, useKeptMeetings } from "../calendar/hooks";
+import { attendeeNames, suggestProject } from "../calendar/event";
+import type { Meeting } from "../format";
 import type { LiveFlag, LiveLink } from "./live";
 import { RecordingControls } from "./RecorderBar";
 import type { Recorder } from "./useRecorder";
@@ -13,6 +16,8 @@ interface Props {
   /** The recording: its controls sit at the top of this panel, and flags are noted on it. */
   recorder: Recorder;
   projects: TimelineResult["projects"];
+  /** Every meeting, for the project the calendar's event suggests. */
+  meetings: Meeting[];
   /** The project being looked at when Record was pressed, for the brief. */
   project: string | null;
 }
@@ -22,7 +27,7 @@ interface Props {
  * items and recent decisions, a short "so far" every few minutes, and the moments the decision model flagged: the ones
  * it is sure of are noted on the recording at once, the rest are offered.
  */
-export function LivePanel({ link, recording, onDismiss, recorder, projects, project }: Props) {
+export function LivePanel({ link, recording, onDismiss, recorder, projects, meetings, project }: Props) {
   const list = useRef<HTMLOListElement>(null);
   const pinned = useRef(true);
   const noted = useRef(new Set<number>());
@@ -72,7 +77,7 @@ export function LivePanel({ link, recording, onDismiss, recorder, projects, proj
         )}
       </header>
       {recording && recorder.live && <RecordingControls recorder={recorder} live={recorder.live} />}
-      <Brief projects={projects} initial={project} />
+      <Brief projects={projects} meetings={meetings} initial={project} recording={recording} />
       {link.gist && (
         <p className="live-gist">
           <span className="muted small">So far: </span>
@@ -125,11 +130,43 @@ export function LivePanel({ link, recording, onDismiss, recorder, projects, proj
   );
 }
 
-/** The project's open action items and recent decisions, for the start of its meeting. */
-function Brief({ projects, initial }: { projects: TimelineResult["projects"]; initial: string | null }) {
+/**
+ * The project's open action items and recent decisions, for the start of its meeting. In the Mac app with its
+ * calendar on, the meeting happening now is named above them, and its project (from earlier meetings of the same
+ * series or title) is picked when none was.
+ */
+function Brief({
+  projects,
+  meetings,
+  initial,
+  recording,
+}: {
+  projects: TimelineResult["projects"];
+  meetings: Meeting[];
+  initial: string | null;
+  recording: boolean;
+}) {
   const [key, setKey] = useState<string | null>(initial);
   const [data, setData] = useState<BriefResult | null>(null);
   const [open, setOpen] = useState(true);
+  const event = useCalendarNow(recording);
+  const kept = useKeptMeetings();
+  const picked = useRef(initial !== null);
+  const suggested = event ? suggestProject(event, "", meetings, kept, new Set(projects.map((p) => p.key))) : null;
+  useEffect(() => {
+    if (suggested && !picked.current) {
+      picked.current = true;
+      setKey(suggested);
+    }
+  }, [suggested]);
+  const people = attendeeNames(event);
+  const calendarLine = event && (
+    <p className="live-calendar muted small">
+      <span>From your calendar: </span>
+      <strong>{event.title || "an event"}</strong>
+      {people.length > 0 && <> · with {people.slice(0, 6).join(", ")}{people.length > 6 ? ` and ${people.length - 6} more` : ""}</>}
+    </p>
+  );
 
   useEffect(() => {
     let live = true;
@@ -140,12 +177,22 @@ function Brief({ projects, initial }: { projects: TimelineResult["projects"]; in
     };
   }, [key]);
 
-  if (projects.length === 0) return null;
+  if (projects.length === 0) return calendarLine || null;
   return (
+    <>
+    {calendarLine}
     <details className="live-brief" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
         Brief for{" "}
-        <select value={key ?? ""} onChange={(e) => setKey(e.target.value || null)} onClick={(e) => e.stopPropagation()} aria-label="Project">
+        <select
+          value={key ?? ""}
+          onChange={(e) => {
+            picked.current = true;
+            setKey(e.target.value || null);
+          }}
+          onClick={(e) => e.stopPropagation()}
+          aria-label="Project"
+        >
           <option value="">no project</option>
           {projects.map((p) => (
             <option key={p.key} value={p.key}>
@@ -180,6 +227,7 @@ function Brief({ projects, initial }: { projects: TimelineResult["projects"]; in
         </>
       )}
     </details>
+    </>
   );
 }
 
