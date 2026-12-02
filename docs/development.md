@@ -134,20 +134,22 @@ The code follows Trax's analyzers. A few of their rules:
 
 ## Dependency updates
 
-Dependabot (`.github/dependabot.yml`) proposes updates every week, each as a pull request that CI tests like any
-other and that is merged by hand:
+Dependabot (`.github/dependabot.yml`) proposes updates once a week, on Monday, in **one pull request** for every
+ecosystem, which CI tests like any other and which is merged by hand:
 
-- **NuGet** (`src/Ollo`): Trax's packages in one pull request, the other minor and patch updates in another, and each
-  major on its own. sherpa-onnx is left out: it moves by hand with the image's and the Mac app's sherpa-onnx tools.
-- **npm**: the page (`web`) and the release tooling (the root), grouped the same way.
-- **GitHub Actions**, by commit SHA, and the **base images** in `ops/docker`, by digest.
-- **Sparkle** (`mac`): security updates only, since a new version also moves the release workflow's Sparkle tools,
-  the notices and docs/releasing.md, by hand.
+- **NuGet** (`src/Ollo`), Trax's packages included. sherpa-onnx and Playwright are left out: each moves by hand with
+  the tools pinned beside it (the image's and the Mac app's sherpa-onnx tools; the workbench's Chromium).
+- **npm**: the page (`web`) and the release tooling (the root).
+- **GitHub Actions**, by commit SHA, the **base images** in `ops/docker`, by digest, and **dmgbuild** (`mac`).
 
-Each waits seven days after a release is published before proposing it, so a hijacked version is usually caught and
-pulled first. Security updates come at once, grouped per ecosystem.
+Only minor and patch updates come: a major (a new Trax, TypeScript or Ubuntu release, say) is taken by hand, so that
+one breaking upgrade doesn't hold the week's other updates back. **Sparkle** (`mac`) gets security updates only, since
+a new version also moves the release workflow's Sparkle tools, the notices and docs/releasing.md, by hand.
 
-A NuGet pull request changes `Directory.Packages.props` but not the lock files, so CI fails on it at first.
+Each update waits seven days after a release is published before it's proposed, so a hijacked version is usually
+caught and pulled first. Security updates come at once, in pull requests of their own.
+
+A pull request with NuGet updates changes `Directory.Packages.props` but not the lock files, so CI fails on it at first.
 `.github/workflows/dependabot_lockfiles.yml` heals it: it reverts any `VersionOverride` Dependabot wrote into a
 project file, regenerates the four lock files with the commands above (in the SDK image the Dockerfile pins), and
 commits them to the pull request's branch, signed by GitHub. That commit's CI run then waits for an approval: on the

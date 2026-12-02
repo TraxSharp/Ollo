@@ -1,6 +1,6 @@
 name: Dependabot lock files
 
-# Dependabot's NuGet pull requests change src/Ollo/Directory.Packages.props but leave behind lock files that no
+# Dependabot's NuGet updates change src/Ollo/Directory.Packages.props but leave behind lock files that no
 # longer agree with it, and the image build restores in locked mode, so CI fails on them (NU1004). Worse, on a bump
 # that would resolve one package at different versions in different projects, Dependabot edits the project files
 # instead, adding lines like
@@ -61,9 +61,11 @@ env:
 
 jobs:
   resolve:
-    # Dependabot's NuGet pull requests only. The pull request's author, not github.actor: a human re-running the
-    # workflow changes the actor but not the author. This is the guard GitHub documents.
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/nuget/')
+    # Dependabot's pull requests only. The pull request's author, not github.actor: a human re-running the workflow
+    # changes the actor but not the author. This is the guard GitHub documents. Any Dependabot branch, not only
+    # dependabot/nuget/: the weekly pull request carries every ecosystem (.github/dependabot.yml) and is named after
+    # its group. The paths above already hold this to pull requests that change the NuGet pins or lock files.
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

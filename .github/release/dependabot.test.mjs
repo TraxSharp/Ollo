@@ -76,10 +76,12 @@ describe('the workflow', () => {
     assert.equal(workflow.concurrency['cancel-in-progress'], true);
   });
 
-  it("acts only on Dependabot's NuGet pull requests, by the pull request's author", () => {
+  it("acts only on Dependabot's pull requests, by the pull request's author", () => {
+    // Any Dependabot branch: the weekly pull request carries every ecosystem and is named after its group. The paths
+    // filter above holds the workflow to pull requests that change the NuGet pins or lock files.
     assert.equal(
       resolve.if,
-      "github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/nuget/')",
+      "github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/')",
     );
     assert.equal(commit.needs, 'resolve');
     assert.equal(commit.if, "needs.resolve.outputs.changed == 'true'");
@@ -342,18 +344,30 @@ describe('dependabot.yml', () => {
     }
   });
 
-  it('keeps Trax in a group of its own, and never ignores it', () => {
+  it('proposes every ecosystem in one weekly pull request, minor and patch updates only', () => {
+    assert.deepEqual(Object.keys(dependabot['multi-ecosystem-groups']), ['weekly']);
+    assert.equal(dependabot['multi-ecosystem-groups'].weekly.schedule.interval, 'weekly');
+    for (const u of dependabot.updates) {
+      const name = u['package-ecosystem'];
+      if (u['open-pull-requests-limit'] === 0) {
+        // Sparkle: security updates only, outside the weekly group.
+        assert.equal(u['multi-ecosystem-group'], undefined, name);
+        continue;
+      }
+      assert.equal(u['multi-ecosystem-group'], 'weekly', name);
+      assert.deepEqual(u.patterns, ['*'], name);
+      assert.equal(u.groups, undefined, `${name}: its own groups would split the weekly pull request`);
+      assert.deepEqual(
+        u.ignore.find((i) => i['dependency-name'] === '*')['update-types'],
+        ['version-update:semver-major'],
+        `${name}: a major would hold the weekly pull request back`,
+      );
+    }
+  });
+
+  it('never ignores Trax beyond its majors', () => {
     const nuget = update('nuget', '/src/Ollo');
-    const names = Object.keys(nuget.groups);
-    assert.ok(names.indexOf('trax') < names.indexOf('nuget-minor-patch'), 'the Trax group must match first');
-    assert.deepEqual(nuget.groups.trax, { patterns: ['Trax.*'] });
-    assert.deepEqual(nuget.groups['nuget-minor-patch']['update-types'], ['minor', 'patch']);
-    assert.deepEqual(nuget.groups['nuget-security'], { 'applies-to': 'security-updates', patterns: ['*'] });
     assert.ok(nuget.ignore.every((i) => !/^Trax/i.test(i['dependency-name'])));
-    assert.deepEqual(
-      nuget.ignore.find((i) => i['dependency-name'] === 'HotChocolate*')['update-types'],
-      ['version-update:semver-major'],
-    );
   });
 
   it('names the lock files the workflow regenerates, and the workflow regenerates every one in the repository', () => {
