@@ -1,7 +1,7 @@
 #!/bin/bash
 # ---------------------------------------------------------------------------
-# Quick checks of the sync job that need no app and no meeting audio: the sync job against a stand-in for the app
-# (ops/test/fake-app.py). Runs in the workbench, in seconds:
+# Quick checks of the sync job and ops/docker/local.sh that need no app and no meeting audio: the sync job against a
+# stand-in for the app (ops/test/fake-app.py), and local.sh with docker stubbed. Runs in the workbench, in seconds:
 #   bash ops/test/run.sh 'bash ops/test/ops-test.sh'
 # ---------------------------------------------------------------------------
 set -uo pipefail
@@ -96,6 +96,20 @@ subject=$(git --git-dir="$T/remote.git" log -1 --format=%s main 2>/dev/null)
 check "the vault was pushed, with a commit that names no machine ($subject)" \
     bash -c "[[ '$subject' =~ ^Ollo:\ notes,\ [0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}$ ]] && [[ '$subject' != *'$(hostname -s)'* ]]"
 stop_fake
+
+echo "3. ops/docker/local.sh makes the inbox and the notes folder for this user only"
+mkdir -p "$T/repo/ops/docker" "$T/repo/ops/mac" "$T/stub" "$T/ollo-home"
+cp "$ROOT/ops/docker/local.sh" "$T/repo/ops/docker/"
+cp "$ROOT/ops/mac/blackhole-check.sh" "$T/repo/ops/mac/"
+printf '#!/bin/sh\n[ "$1 $2" = "run --rm" ] && echo no\nexit 0\n' >"$T/stub/docker"
+printf '#!/bin/sh\nexit 0\n' >"$T/stub/curl"
+printf 'OLLO_MODEL_URL=http://host.docker.internal:1234/v1\n' >"$T/repo/.env"
+chmod +x "$T/stub/docker" "$T/stub/curl"
+(umask 022; PATH="$T/stub:$PATH" OLLO_HOME="$T/ollo-home/Ollo" bash "$T/repo/ops/docker/local.sh" >"$T/local.log" 2>&1)
+for d in inbox notes; do
+    mode=$(stat -c %a "$T/ollo-home/Ollo/$d" 2>/dev/null || stat -f %Lp "$T/ollo-home/Ollo/$d")
+    check "~/Ollo/$d is 700 (was $mode)" test "$mode" = 700
+done
 
 echo
 echo "$pass passed, $fail failed"

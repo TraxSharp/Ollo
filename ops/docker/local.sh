@@ -64,7 +64,9 @@ find_model() {
     echo "until then meetings are transcribed and wait for their summary (docs/install.md)."
 }
 find_model
-mkdir -p "${OLLO_HOME:-$HOME/Ollo}/inbox" "${OLLO_HOME:-$HOME/Ollo}/notes"
+# The inbox and the notes hold recordings and transcripts: yours only, as is the folder they're in.
+(umask 077 && mkdir -p "${OLLO_HOME:-$HOME/Ollo}/inbox" "${OLLO_HOME:-$HOME/Ollo}/notes")
+chmod 0700 "${OLLO_HOME:-$HOME/Ollo}" "${OLLO_HOME:-$HOME/Ollo}/inbox" "${OLLO_HOME:-$HOME/Ollo}/notes"
 for v in ollo_data ollo_keys ollo_synckey; do docker volume create "$v" >/dev/null; done
 
 # The proxy first: built from Ubuntu's archive on Docker's normal network; starting it makes the networks.
