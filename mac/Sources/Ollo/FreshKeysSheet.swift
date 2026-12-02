@@ -67,9 +67,19 @@ enum FreshKeysSheet {
         }
 
         @objc private func copyText() {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
+            FreshKeysSheet.copy(text, to: .general)
             title = "Copied"
         }
+    }
+
+    /// Copies a key, marked as a secret not to keep (nspasteboard.org): clipboard managers and history skip it.
+    static func copy(_ text: String, to board: NSPasteboard) {
+        let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+        let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+        board.clearContents()
+        board.declareTypes([.string, concealed, transient], owner: nil)
+        board.setString(text, forType: .string)
+        board.setString("", forType: concealed)
+        board.setString("", forType: transient)
     }
 }
