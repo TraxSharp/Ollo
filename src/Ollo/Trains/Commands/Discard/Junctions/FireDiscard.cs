@@ -10,7 +10,7 @@ namespace Ollo.Trains.Commands.Discard.Junctions;
 /// Fires Discard; once the meeting is Discarded, everything made from it is deleted and its note withdrawn
 /// (<see cref="DiscardedMeeting"/>).
 /// </summary>
-public class FireDiscard(IMachineInstances instances, MeetingCatalog catalog, MeetingPaths paths, TimeProvider clock)
+public class FireDiscard(IMachineInstances instances, MeetingCatalog catalog, MeetingPaths paths)
     : EffectJunction<DiscardMeetingInput, MeetingAnswer>
 {
     public override async Task<MeetingAnswer> Run(DiscardMeetingInput input)
@@ -21,7 +21,7 @@ public class FireDiscard(IMachineInstances instances, MeetingCatalog catalog, Me
             .Meeting(instances, input.Sha256, MeetingTrigger.Discard, input: null, CancellationToken)
             .ConfigureAwait(false);
         if (answer.Problem is null && string.Equals(answer.State, nameof(MeetingState.Discarded), StringComparison.Ordinal))
-            await DiscardedMeeting.Clear(instances, catalog, paths, clock, input.Sha256, withdraw: true, CancellationToken).ConfigureAwait(false);
+            await DiscardedMeeting.Clear(instances, catalog, paths, input.Sha256, withdraw: true, CancellationToken).ConfigureAwait(false);
         return answer;
     }
 }

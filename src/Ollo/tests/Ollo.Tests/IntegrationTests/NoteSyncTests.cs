@@ -300,6 +300,25 @@ public class NoteSyncTests
     }
 
     [Test]
+    public async Task TheOutbox_SaysThatNotesChanged_ButNotWhen()
+    {
+        Start();
+        await Transcribed("outbox one").ConfigureAwait(false);
+        Assert.That(await Export().ConfigureAwait(false), Is.EqualTo(1));
+        var first = await SyncStateOutbox().ConfigureAwait(false);
+        await Transcribed("outbox two").ConfigureAwait(false);
+        Assert.That(await Export().ConfigureAwait(false), Is.EqualTo(1));
+        var second = await SyncStateOutbox().ConfigureAwait(false);
+
+        Assert.That(second, Is.Not.EqualTo(first), "a change is still a new value");
+        foreach (var outbox in new[] { first, second })
+        {
+            Assert.That(outbox, Does.Match("^[A-Za-z0-9_-]{22,}$"), "a random token");
+            Assert.That(long.TryParse(outbox, System.Globalization.CultureInfo.InvariantCulture, out _), Is.False, "not a count of ticks, which is a time");
+        }
+    }
+
+    [Test]
     public async Task ADiscardedMeeting_LosesItsFiles_AndItsNoteIsWithdrawnFromTheVault()
     {
         Start();

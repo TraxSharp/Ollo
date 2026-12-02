@@ -13,7 +13,7 @@ namespace Ollo.Trains.Notes.Junctions;
 /// before discards did this, is done now. A delivered note's file is deleted when it is the version the vault has,
 /// as a fetch does; one kept from before fetches did that is deleted now.
 /// </summary>
-public class TidyNotes(IMachineInstances instances, MeetingCatalog catalog, MeetingPaths paths, AudioHasher hasher, TimeProvider clock)
+public class TidyNotes(IMachineInstances instances, MeetingCatalog catalog, MeetingPaths paths, AudioHasher hasher)
     : EffectJunction<ExportNotesInput, ExportNotesInput>
 {
     public override async Task<ExportNotesInput> Run(ExportNotesInput input)
@@ -25,7 +25,7 @@ public class TidyNotes(IMachineInstances instances, MeetingCatalog catalog, Meet
             .Select(n => n.Note.Sha256)
             .ToHashSet(StringComparer.Ordinal);
         foreach (var sha in discarded)
-            await DiscardedMeeting.Clear(instances, catalog, paths, clock, sha, withdrawable.Contains(sha), CancellationToken).ConfigureAwait(false);
+            await DiscardedMeeting.Clear(instances, catalog, paths, sha, withdrawable.Contains(sha), CancellationToken).ConfigureAwait(false);
 
         var delivered = notes
             .Where(n =>

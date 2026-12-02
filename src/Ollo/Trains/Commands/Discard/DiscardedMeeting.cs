@@ -1,4 +1,3 @@
-using System.Globalization;
 using Ollo.Audio;
 using Ollo.Catalog;
 using Ollo.Machines;
@@ -28,7 +27,6 @@ internal static class DiscardedMeeting
         IMachineInstances instances,
         MeetingCatalog catalog,
         MeetingPaths paths,
-        TimeProvider clock,
         string sha,
         bool withdraw,
         CancellationToken ct
@@ -39,10 +37,7 @@ internal static class DiscardedMeeting
                 DeleteFiles(paths, sha);
                 if (!withdraw || !await Withdraw(instances, catalog, sha, ct).ConfigureAwait(false))
                     return false;
-                Directory.CreateDirectory(Path.GetDirectoryName(paths.NotesOutbox) ?? ".");
-                await File
-                    .WriteAllTextAsync(paths.NotesOutbox, clock.GetUtcNow().Ticks.ToString(CultureInfo.InvariantCulture), ct)
-                    .ConfigureAwait(false);
+                await NotesOutbox.Bump(paths, ct).ConfigureAwait(false);
                 return true;
             },
             ct

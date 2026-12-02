@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -25,7 +24,6 @@ public class OfferChangedNotes(
     MeetingCatalog catalog,
     MeetingPaths paths,
     IOptions<OlloOptions> options,
-    TimeProvider clock,
     ILogger<OfferChangedNotes> log
 ) : EffectJunction<ExportNotesInput, ExportNotesOutput>
 {
@@ -79,9 +77,7 @@ public class OfferChangedNotes(
         }
 
         if (offered > 0)
-            await File
-                .WriteAllTextAsync(paths.NotesOutbox, clock.GetUtcNow().Ticks.ToString(CultureInfo.InvariantCulture), CancellationToken)
-                .ConfigureAwait(false);
+            await NotesOutbox.Bump(paths, CancellationToken).ConfigureAwait(false);
         return new ExportNotesOutput { Offered = offered };
     }
 
