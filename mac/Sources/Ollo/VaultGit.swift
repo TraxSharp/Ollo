@@ -70,6 +70,15 @@ struct VaultGit: Sendable {
         return await git(["credential", "reject"], input: entry).ok
     }
 
+    /// What the Connect a Repo dialog says: how to connect, and plainly what goes to the repo and stays there.
+    static let connectText = """
+    Each meeting's note contains its full transcript, and Ollo pushes every note to the repo by itself. Anyone with access to the repo can read every transcript. A discarded meeting's note is deleted from the folder, but it stays in the repo's git history until you rewrite that history yourself.
+
+    Paste the address of a private repo: an empty one, or one that already holds your notes (from another Mac): the first sync merges the two.
+    • https (Gitea, GitHub…): also a user name and an access token with read and write access to repositories. The token is kept in this Mac's Keychain for this repo only, and your SSH keys aren't used.
+    • SSH (ssh://… or user@host:…): git uses your SSH key, and no token is needed. The first time, git trusts the server's host key.
+    """
+
     /// Points the vault at `address` (making it a repo first if it isn't one, and keeping the token of an https repo),
     /// then checks the server answers.
     func connect(_ address: String, user: String? = nil, token: String? = nil) async -> Result {

@@ -1127,11 +1127,7 @@ private final class NotesPane: NSViewController {
         box.frame = NSRect(x: 0, y: 0, width: 360, height: 120)
         let alert = NSAlert()
         alert.messageText = current == nil ? "Connect your notes to a git repo" : "Sync with another repo"
-        alert.informativeText = """
-        Paste the address of a private repo: an empty one, or one that already holds your notes (from another Mac): the first sync merges the two.
-        • https (Gitea, GitHub…): also a user name and an access token with read and write access to repositories. The token is kept in this Mac's Keychain for this repo only, and your SSH keys aren't used.
-        • SSH (ssh://… or user@host:…): git uses your SSH key, and no token is needed. The first time, git trusts the server's host key.
-        """
+        alert.informativeText = VaultGit.connectText
         alert.accessoryView = box
         alert.addButton(withTitle: "Connect")
         alert.addButton(withTitle: "Cancel")

@@ -239,3 +239,14 @@ import Testing
         #expect((try? git(["rev-parse", "--verify", "HEAD"], in: notes)) == nil)
     }
 }
+
+/// Connecting a repo says plainly what goes there and what stays there.
+@Suite struct ConnectRepoTextTests {
+    @Test func itSaysEachNoteHoldsTheWholeTranscript() {
+        let text = VaultGit.connectText
+        #expect(text.contains("full transcript"))
+        #expect(text.contains("Anyone with access to the repo can read every transcript"))
+        #expect(text.contains("discarded meeting"))
+        #expect(text.contains("history"))
+    }
+}

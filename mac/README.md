@@ -189,6 +189,8 @@ Settings (⌘,) has six tabs:
     Ollo loaded is unloaded; one you loaded shows *Let Ollo Manage It*. Ollama does this by itself.
 - **Notes & Sync**: the notes folder, its git repo, and syncing.
   - **Connect a Repo…**: paste the repo's address. The app sets the vault's `origin` and checks the server answers.
+    The dialog says it plainly: each note contains the meeting's full transcript, anyone with access to the repo can
+    read every transcript, and a discarded meeting's note stays in the repo's git history until you rewrite it.
   - An `https://` address (Gitea, GitHub…) takes a user name and an access token. The token is kept in the macOS
     Keychain for that repo only, through git's own helper (the vault's `credential.helper` is just `osxkeychain`, with
     `useHttpPath`), so no SSH key is used.
