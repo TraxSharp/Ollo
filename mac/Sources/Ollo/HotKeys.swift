@@ -4,7 +4,8 @@ import Carbon.HIToolbox
 /// What the app can do from anywhere: a global shortcut (set in Settings, none by default, so nothing clashes with
 /// Raycast, Alfred or the system), an ollo:// link (for Raycast quicklinks, Shortcuts, scripts) and the menu bar.
 enum Command: String, CaseIterable, Codable {
-    case open, record, note, mute, sync, search, ask
+    // New ones go last: a shortcut's id is its place in this list.
+    case open, record, note, mute, sync, search, ask, panel
 
     var title: String {
         switch self {
@@ -15,6 +16,7 @@ enum Command: String, CaseIterable, Codable {
         case .sync: "Sync notes now"
         case .search: "Search"
         case .ask: "Ask your meetings"
+        case .panel: "Show or hide the live panel"
         }
     }
 

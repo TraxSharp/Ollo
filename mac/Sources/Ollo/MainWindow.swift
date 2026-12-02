@@ -187,8 +187,9 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
 
     /// Runs before the page's own scripts. The page (web/src/key.ts) takes the key from window.olloApp instead of
     /// asking for it, and never stores it. As a second guard, whatever the page's version, the key is never written
-    /// to this window's storage: in the app, it is kept only where Settings says (Keys), or in memory.
-    private static func handOver(_ key: String) -> String {
+    /// to this window's storage: in the app, it is kept only where Settings says (Keys), or in memory. The live panel
+    /// (LivePanel) signs its page in with the same script.
+    static func handOver(_ key: String) -> String {
         let literal = String(data: try! JSONEncoder().encode(key), encoding: .utf8)!
         return """
         (() => {
@@ -417,7 +418,10 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
 
     // MARK: Staying on the server; everything else opens in the browser
 
-    private func isServer(_ url: URL?) -> Bool {
+    private func isServer(_ url: URL?) -> Bool { Self.onServer(url, server) }
+
+    /// Whether `url` is on `server` (its scheme, host and port): the only place the window and the live panel go.
+    nonisolated static func onServer(_ url: URL?, _ server: URL?) -> Bool {
         guard let server, let url, let scheme = url.scheme?.lowercased() else { return false }
         return scheme == server.scheme && url.host?.lowercased() == server.host?.lowercased() && url.port == server.port
     }
@@ -548,8 +552,8 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     }
 }
 
-/// The page's messages, without the content controller keeping the window alive.
-private final class WeakHandler: NSObject, WKScriptMessageHandler {
+/// The page's messages, without the content controller keeping the window (or the live panel) alive.
+final class WeakHandler: NSObject, WKScriptMessageHandler {
     weak var target: (any WKScriptMessageHandler)?
     init(_ target: any WKScriptMessageHandler) { self.target = target }
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {

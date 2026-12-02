@@ -231,6 +231,14 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   `mailto`, `things`, `omnifocus` and `todoist`. Someone who could change the page (the server) could share or
   print what it shows through macOS's own panels, add reminders, or read the event happening now (its title, times
   and the people invited), if the calendar is on.
+- **The live panel** is a second web view of the same page, at `/?view=live-panel` on the same server, signed in
+  the same way (the user key in memory, never in its address or a file) and sharing the window's website data store.
+  It is held to the same rules, and to narrower ones: it goes nowhere on the server but that page, takes messages
+  only from it in its main frame through the same checks, and acts only on the calendar event, Settings tabs and
+  places on the Mac, its own reload and a sync request. It never gets the microphone and never downloads. It drops
+  its page and key whenever the window does (the server stopped). It floats above other apps, so what it shows (the
+  meeting's agenda and live notes) can be seen by anyone who sees your screen, a shared screen included: hide it
+  (its close button, or Settings → Recording) before sharing your screen.
 - **The calendar and Reminders** are reached with EventKit, on this Mac. The calendar is off until you turn it on in
   Settings → Calendar, and macOS asks for each (calendars when you turn it on, Reminders the first time the page
   adds one). A reminder to record only offers a Record button; nothing records without your press.

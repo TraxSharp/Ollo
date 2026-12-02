@@ -843,6 +843,7 @@ private final class RecordingPane: NSViewController {
     private let call = LevelMeter()
     private var timer: Timer?
     private var loudestCall: Float = 0
+    private let panelBox = NSButton(checkboxWithTitle: "Show the live panel while recording", target: nil, action: nil)
 
     private static func indicator() -> NSLevelIndicator {
         let l = NSLevelIndicator()
@@ -864,6 +865,8 @@ private final class RecordingPane: NSViewController {
         testButton.target = self
         testButton.action = #selector(toggleTest)
         testButton.bezelStyle = .rounded
+        panelBox.target = self
+        panelBox.action = #selector(togglePanel)
         view = UI.page([
             UI.note("Record uses these every time, so it starts right away. Its ▾ in the Ollo window picks something else for one meeting."),
             UI.heading("You"),
@@ -881,6 +884,10 @@ private final class RecordingPane: NSViewController {
             UI.labeled("You", youLevel, labelWidth: 50),
             UI.labeled("Call", callLevel, labelWidth: 50),
             testNote,
+            UI.separator(),
+            UI.heading("Live panel"),
+            panelBox,
+            UI.note("A small panel that floats above your call app, even in full screen, with the meeting's live agenda. It opens when you start recording and closes a minute after you stop. It doesn't take the keyboard from the call unless you click into a field in it. The menu bar item and Window → Live Panel (⌥⌘L) show or hide it any time."),
         ])
     }
 
@@ -903,8 +910,11 @@ private final class RecordingPane: NSViewController {
         add(callPopup, "Nobody else: just the microphone", "none")
         for i in inputs.sorted(by: { $0.isBlackHole && !$1.isBlackHole }) { add(callPopup, i.isBlackHole ? "\(i.name) (BlackHole)" : i.name, i.name) }
         select(callPopup, Config.recordCall ?? (SystemAudio.available ? "system" : AudioDevices.blackHole?.name ?? "none"))
+        panelBox.state = LivePanelRule.whileRecording() ? .on : .off
         explain()
     }
+
+    @objc private func togglePanel() { LivePanelRule.setWhileRecording(panelBox.state == .on) }
 
     private func add(_ popup: NSPopUpButton, _ title: String, _ value: String) {
         popup.addItem(withTitle: title)

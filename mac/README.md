@@ -185,6 +185,7 @@ with a line in `~/Library/Logs/Ollo/app.log`.
 | Sync notes now | `ollo://sync` |
 | Search | `ollo://search` |
 | Ask your meetings | `ollo://ask` |
+| Show or hide the live panel | `ollo://panel` |
 
 - **Global shortcuts** are set in Settings, and none is set by default, so nothing clashes with Raycast, Alfred or
   macOS. A shortcut another app already holds is reported in Settings rather than taken. They need no Accessibility
@@ -193,6 +194,32 @@ with a line in `~/Library/Logs/Ollo/app.log`.
   Shortcut, or `open ollo://record` in a script. Since any web page or app can open a link, `ollo://record`,
   `ollo://mute` and `ollo://sync` always ask first, whatever app is in front; shortcuts and the menus never ask.
 - The menu bar icon turns red while recording, and orange while you're muted, even with the window closed.
+
+## Live panel
+
+During a call the call app is in front and Ollo's window is hidden, so the live help goes in a small panel that
+floats above it (`Sources/Ollo/LivePanel.swift`): the server's own page at `/?view=live-panel`, which follows the
+live session by itself (`GET /live/current`).
+
+- **When it shows.** By default it opens when a recording starts and closes a minute after it stops (a recording
+  started again within that minute keeps it open). Settings → Recording → *Show the live panel while recording*
+  turns both off. Any time: the menu bar item's *Live Panel* (ticked while it's up), Window → *Live Panel* (⌥⌘L), a
+  global shortcut set in Settings → Shortcuts (none by default), or `ollo://panel`. Its close button hides it until
+  the next recording.
+- **Where it shows.** Above normal windows, a full-screen call included, on every Space; not in the Dock, ⌘-Tab,
+  ⌘` or the Window list. 360×560 points the first time, in the top right corner of the screen with the menu bar;
+  resizable from 280×320 to 720×1400, and it comes back where you left it, moved onto a screen if that one is gone.
+- **Focus.** Clicking it doesn't make Ollo the active app or take the keyboard from the call (a button works on the
+  first click). Only a text field in it, once focused, makes it take the keyboard; clicking the call app takes it back.
+- **Signed in as the window is.** It gets the user key in memory with the same script as the window
+  (`MainWindow.handOver`), never in its address or a file, and shares the window's website data store. It loads when
+  it first shows after the window's page does, and drops its page and key whenever the window shows one of the app's
+  status pages (the server stopped). Its page may only be `/?view=live-panel` on the server: elsewhere on the server
+  brings up the window instead, other links go through the same allowlist as the window's, and downloads and the
+  microphone are refused (the window's page records). It takes the page's messages only from the server's page in its
+  main frame, through the same checks (`PageMessage`), and acts on a few: the event happening now, Settings tabs and
+  places on the Mac, Reload (its own page, never the window's) and a sync request. Opened during a recording, it is
+  sent the calendar event (`window.olloCalendarNow`) as the window is.
 
 ## Calendar, sharing, printing and Reminders
 
@@ -239,6 +266,8 @@ Settings (⌘,) has seven tabs:
   Before the first recording, Ollo says once that you should tell the people on the call you're recording, that
   recording may need everyone's consent where you or they are, and that *Everything this Mac plays* records all the
   sound the Mac plays, not just the call. It remembers that you've read it.
+  *Show the live panel while recording* (on by default) opens the live panel as a recording starts and closes it a
+  minute after it stops ([Live panel](#live-panel)).
 - **Calendar**: off by default. Turn on *Use the calendars on this Mac* (macOS asks then), untick the calendars that
   shouldn't count, and turn on *Remind me to record*. See [Calendar, sharing, printing and
   Reminders](#calendar-sharing-printing-and-reminders).
@@ -308,4 +337,6 @@ defaults write net.traxsharp.ollo SyncKeyCommand 'pass show ollo/sync-key'
 defaults write net.traxsharp.ollo CalendarOn -bool true                            # what Settings → Calendar sets
 defaults write net.traxsharp.ollo CalendarRemind -bool true
 defaults write net.traxsharp.ollo CalendarsOff -array '<calendar id>'              # calendars that don't count
+defaults write net.traxsharp.ollo LivePanelWhileRecording -bool false              # what Settings → Recording sets (on by default)
+defaults delete net.traxsharp.ollo LivePanelFrame                                  # "x y width height": forget where the live panel was
 ```
