@@ -73,7 +73,9 @@ cp ops/server/server.env.example server.env
 Fill it in:
 - **`OLLO_SERVER`:** how you ssh to the server.
 - **`OLLO_TS_TAG`:** the tag from step 2.
-- **`OLLO_TS_HOSTNAME`:** the node's name, which becomes the page's address.
+- **`OLLO_TS_HOSTNAME`:** the node's name, which becomes the page's address. Pick a neutral one, such as `box3`,
+  not `meetings` or `ollo`: the node's HTTPS certificate puts `<name>.<tailnet>.ts.net` in public Certificate
+  Transparency logs, where anyone can read it and the tailnet's name.
 - **`OLLO_TS_TAILNET`:** optional; your tailnet's DNS name (admin console → DNS, such as `tail1234.ts.net`). The
   app then answers only to its own address; without it, to any `*.ts.net` name.
 - **`OLLO_MODEL`:** the model, as the model server lists it.
@@ -191,6 +193,8 @@ bash ops/mac/ollo-sync.sh
 ```
 
 The command runs only on a run that has something to send, so an idle run never asks your password manager.
+Before the key goes anywhere, the job checks that the server holds the same key (`POST /identity`, worked out with
+`openssl`), so nothing else at that address ever gets it.
 `OLLO_SYNC_KEY_FILE=<a file with the key>` works instead of a command.
 
 To run it every 30 seconds, make it a LaunchAgent (next section), pointed at a copy of the script that stays put,
@@ -212,7 +216,7 @@ instead.
     <string>/bin/bash</string><string>/Applications/Ollo.app/Contents/Resources/ollo-sync.sh</string>
   </array>
   <key>EnvironmentVariables</key><dict>
-    <key>OLLO_URL</key><string>https://ollo.tail1234.ts.net/trax/graphql</string>
+    <key>OLLO_URL</key><string>https://box3.tail1234.ts.net/trax/graphql</string>
     <key>OLLO_SYNC_KEY_COMMAND</key><string>pass show ollo/sync-key</string>
   </dict>
   <key>StartInterval</key><integer>30</integer>
@@ -245,7 +249,10 @@ be unlocked already; one that needs a terminal to unlock fails, and the log says
    git -C ~/Ollo/notes remote add origin <your repo's address>
    ```
    Don't put a password or token in the address: git keeps it in `.git/config` in plain text. The sync job leaves
-   any user and password out of what it reports, but git's credential helper is the place for them.
+   any user and password out of what it reports, but git's credential helper is the place for them. Each note carries
+   the meeting's full transcript, anyone with access to the repo reads every one, auto-sync is on once it's
+   connected, and a discarded meeting's note stays in the repo's history: read
+   [Your notes repo](data.md#your-notes-repo) first.
 
 ## Running it
 
@@ -260,11 +267,28 @@ On the server, as your own account:
 
 It starts at boot: linger is on, and the Quadlet unit is wanted by `default.target`.
 
+## What the server sends out
+
+- **The app:** nothing. Its container's only way out is the Unix socket to your model server.
+- **The Tailscale node** (the `ts` container) talks to Tailscale's coordination server and, when two devices can't
+  reach each other directly, its relay (DERP) servers. tailscaled would also upload its own logs to Tailscale; the
+  pod turns that off (`--no-logs-no-support` in `pod.yaml.in`), which also opts the node out of Tailscale's support.
+- **DNS** from the pod goes to 1.1.1.1 (Cloudflare) and 9.9.9.9 (Quad9), as `pod.yaml.in` sets.
+- **The firewall** (`netfw.sh`) asks `https://1.1.1.1/cdn-cgi/trace` for the router's public address when it starts
+  and every 5 minutes after, to block that address (a connection to it would reach the router's admin page from the
+  LAN side). That tells Cloudflare, which already answers the pod's DNS, the server's public address and that it's up.
+  It can't safely be done less often: the public address can change without anything on the server noticing, and the
+  router would be open until the next look. To skip it, delete the lookup from `netfw.sh` and block your router's
+  public address yourself.
+- **The certificate:** `tailscale serve` gets the node an HTTPS certificate from Let's Encrypt, and every certificate
+  is published in Certificate Transparency logs, so the node's full name is public. Pick a name that says nothing
+  (step 3).
+
 ## What runs where
 
 - **`ops/server/pod.yaml.in`:** the pod. `install.sh` fills in your settings and writes `deploy/pod.yaml`.
 - **`ops/server/netfw.sh`:** the pod's firewall. It blocks the tailnet, your LAN, other Podman networks and your
-  router's public address. It refuses the app's user everything but loopback.
+  router's public address (looked up every 5 minutes, above). It refuses the app's user everything but loopback.
 - **`ollo-llm.socket` and `ollo-llm.service`:** a systemd socket that only this pod mounts. It forwards to
   the model server on the host's loopback, which a rootless pod can't otherwise reach.
 - **`make-apps-nouserns.py`:** builds the app's seccomp profile from Podman's default. It refuses new user
