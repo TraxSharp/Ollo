@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where the app keeps what it needs to run Ollo on this Mac.
-///   ~/Library/Application Support/Ollo/data   the meetings (meetings.db, transcripts): Ollo:DataRoot
+///   ~/Library/Application Support/Ollo/data   the meetings (meetings.db, transcripts): Ollo:DataRoot, kept out of Spotlight
 ///   ~/Library/Application Support/Ollo/stt    the speech tools and models, downloaded once (SpeechTools)
 ///   ~/Library/Logs/Ollo                        server.log, sync.log and app.log
 enum Paths {
@@ -11,6 +11,15 @@ enum Paths {
     static let stt = support.appendingPathComponent("stt", isDirectory: true)
     static let serverPid = support.appendingPathComponent("server.pid")
     static let logs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Ollo", isDirectory: true)
+
+    /// Makes the meetings folder, marked so Spotlight never indexes it (.metadata_never_index): transcripts and
+    /// summaries stay out of search and its index. The notes folder is the person's vault and stays searchable.
+    static func prepareData(_ folder: URL = data) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let marker = folder.appendingPathComponent(".metadata_never_index")
+        if !fm.fileExists(atPath: marker.path) { try Data().write(to: marker) }
+    }
 
     /// The server, inside the app (mac/build-server.sh puts it there).
     static var server: URL { Bundle.main.resourceURL!.appendingPathComponent("server", isDirectory: true) }

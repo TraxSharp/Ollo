@@ -93,7 +93,7 @@ works but transcription. Settings → AI Models → *Download…* asks again, an
 
 | What | Where |
 |---|---|
-| Meetings (`meetings.db`, transcripts) | `~/Library/Application Support/Ollo/data` |
+| Meetings (`meetings.db`, transcripts) | `~/Library/Application Support/Ollo/data` (Spotlight skips it: `.metadata_never_index`) |
 | Speech tools and models | `~/Library/Application Support/Ollo/stt` |
 | Logs | `~/Library/Logs/Ollo/server.log`, `sync.log` |
 | Inbox and Obsidian notes | `~/Ollo`, as before |

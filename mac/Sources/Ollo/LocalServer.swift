@@ -54,7 +54,7 @@ final class LocalServer {
             throw Failure(message: "This copy of Ollo was built without its server. Build it with mac/build-server.sh, then mac/build.sh.")
         }
         stopLeftover()
-        try FileManager.default.createDirectory(at: Paths.data, withIntermediateDirectories: true)
+        try Paths.prepareData()
         guard Self.portIsFree(Config.localPort) else {
             throw Failure(message: "Another app on this Mac is using the port Ollo needs (\(Config.localPort)). Quit it, or choose another port in Settings → General, then try again.")
         }
