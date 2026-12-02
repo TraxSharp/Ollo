@@ -49,6 +49,8 @@
 #     to report, a sync), so an idle run never asks. Its stderr goes to the log; what it prints never does.
 # The key goes to curl through a config read from a pipe, so it never appears in argv. Before it is sent anywhere in a
 # run, the app must prove it holds the same key (POST /identity): whatever else answers at OLLO_URL never gets it.
+#
+# Each note is written readable by you only (0600).
 # ---------------------------------------------------------------------------
 set -euo pipefail
 umask 077
@@ -413,7 +415,7 @@ pull_notes() {
             mv "$NOTES/Meetings/$old" "$dest"
         fi
         mv "$tmp" "$dest"
-        chmod 0644 "$dest"
+        chmod 0600 "$dest"
         printf '%s\t%s\n' "$name" "$hash" >"$entry"
         : >"$IMPORTED/$sha"
         reply=$(gql "mutation { dispatch { noteFetched(input: { sha256: \"$sha\", version: $version }) { output { state problem } } } }") || true
@@ -556,7 +558,7 @@ git_sync() { # prints "pulled pushed head" then one conflicted path per line; fa
     local before pulled=0 pushed f copy stamp
     vault_git add -A || return 1
     if ! vault_git diff --cached --quiet; then
-        vault_git commit -q -m "Ollo: notes from $(hostname -s), $(date '+%Y-%m-%d %H:%M')" || return 1
+        vault_git commit -q -m "Ollo: notes, $(date '+%Y-%m-%d %H:%M')" || return 1
     fi
     vault_git fetch -q origin || return 1
     local conflicts=()

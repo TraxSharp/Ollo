@@ -75,6 +75,26 @@ check "the identity was asked once a run ($(grep -c '^POST /identity' "$T/reques
     test "$(grep -c '^POST /identity' "$T/requests")" = 2
 check "and before the key went anywhere" awk '/^POST \/identity/ {p = 1} /key=yes/ && !p {bad = 1} END {exit bad}' "$T/requests"
 
+echo "2. a proved app gets the key, and its note is written for this user only"
+home honest
+git init -q --bare -b main "$T/remote.git"
+mkdir -p "$H/notes"
+git -C "$H/notes" init -q -b main
+git -C "$H/notes" remote add origin "$T/remote.git"
+printf -- '---\nmeeting: "%s"\ntitle: "Board pay review"\n---\n# Board pay review\n\nThe transcript.\n' "$MEETING" >"$T/note.md"
+fake honest "$KEY" FAKE_NOTE="$T/note.md" FAKE_REQUEST=0123456789abcdef0123456789abcdef
+job env OLLO_SYNC_KEY_COMMAND="printf '%s\n' $KEY" bash "$ROOT/ops/mac/ollo-sync.sh"
+check "the key was sent ($(keyed) requests)" test "$(keyed)" -gt 0
+check "the recording was done with" test ! -e "$H/inbox/standup with the CFO.wav"
+note="$H/notes/Meetings/Board pay review.md"
+check "the note reached the vault" test -f "$note"
+mode=$(stat -c %a "$note" 2>/dev/null || stat -f %Lp "$note")
+check "readable by this user only (mode $mode)" test "$mode" = 600
+subject=$(git --git-dir="$T/remote.git" log -1 --format=%s main 2>/dev/null)
+check "the vault was pushed, with a commit that names no machine ($subject)" \
+    bash -c "[[ '$subject' =~ ^Ollo:\ notes,\ [0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}$ ]] && [[ '$subject' != *'$(hostname -s)'* ]]"
+stop_fake
+
 echo
 echo "$pass passed, $fail failed"
 [ "$fail" = 0 ] && rm -rf "$T"

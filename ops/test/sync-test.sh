@@ -157,6 +157,7 @@ check "the Base was written" test -f "$OLLO_NOTES/Meetings.base"
 note=$(grep -l "^meeting: \"$SHA\"" "$notes"/*.md | head -1)
 check "the standup's note carries its meeting ($note)" test -n "$note"
 check "its date is in the Mac's time zone" grep -qE '^date: 20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$' "$note"
+check "it is readable by this user only ($(stat -c %a "$note"))" test "$(stat -c %a "$note")" = 600
 sed -i 's/^title: .*/title: Standup, renamed/' "$note"
 touch -d '-2 min' "$note"
 for _ in $(seq 40); do sync >/dev/null; ls "$notes" | grep -q "Standup, renamed.md" && break; sleep 3; done
@@ -187,6 +188,9 @@ sync >/dev/null
 v=$(vault)
 check "the sync finished and pushed everything ($v)" test "$(jq -r '.state + " " + (.pushed > 0 | tostring) + " " + (.changedFiles | tostring) + " " + (.syncedAt != null | tostring)' <<<"$v")" = "Idle true 0 true"
 check "the remote has the notes" bash -c "git --git-dir='$T/remote.git' ls-tree -r --name-only main | grep -q '^Meetings/'"
+subjects=$(git --git-dir="$T/remote.git" log --format=%s main)
+check "its commits say when, and name no machine ($(head -1 <<<"$subjects"))" \
+    bash -c "grep -qE '^Ollo: notes, [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}$' <<<'$subjects' && ! grep -qF '$(hostname -s)' <<<'$subjects'"
 
 git clone -q "$T/remote.git" "$T/other"
 theirs=$(note_of "$T/other")
