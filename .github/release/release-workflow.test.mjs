@@ -262,6 +262,11 @@ describe('server and app jobs', () => {
     assert.equal(app.env.BUILD, '${{ github.run_number }}');
     assert.equal(step(app, 'Build the app').run, 'bash mac/build.sh --release --version "$VERSION" --build "$BUILD"');
     assert.equal(step(app, 'Make the disk image').run, 'bash mac/make-dmg.sh');
+    // dmgbuild comes only from the hash-pinned wheels, into the job's own venv, before the image is made.
+    const dmgbuild = step(app, 'Set up dmgbuild').run;
+    assert.match(dmgbuild, /--require-hashes --no-deps --only-binary :all: -r mac\/dmg-requirements\.txt/);
+    assert.ok(indexOf(app, 'Set up dmgbuild') < indexOf(app, 'Make the disk image'));
+    assert.equal(step(app, 'Make the disk image').env.DMGBUILD_PYTHON, '${{ runner.temp }}/dmgbuild/bin/python');
     assert.ok(indexOf(app, 'Build the app') < indexOf(app, 'Make the disk image'));
   });
 

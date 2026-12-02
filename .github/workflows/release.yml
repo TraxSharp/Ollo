@@ -215,9 +215,16 @@ jobs:
         run: bash mac/build.sh --release --version "$VERSION" --build "$BUILD"
       - name: Check the app's signature
         run: codesign --verify --deep --strict --verbose=2 mac/build/Ollo.app
+      # dmgbuild lays out the disk image's window. Only the hash-pinned wheels in mac/dmg-requirements.txt, and nothing
+      # they might pull in (--no-deps), into a venv of the job's own.
+      - name: Set up dmgbuild
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dmgbuild"
+          "$RUNNER_TEMP/dmgbuild/bin/pip" install --quiet --require-hashes --no-deps --only-binary :all: -r mac/dmg-requirements.txt
       - name: Make the disk image
         env:
           MAC_SIGN_IDENTITY: ${{ secrets.MAC_SIGN_IDENTITY || '-' }}
+          DMGBUILD_PYTHON: ${{ runner.temp }}/dmgbuild/bin/python
         run: bash mac/make-dmg.sh
 
       # With a Developer ID and an App Store Connect API key: notarize, staple, and check what Gatekeeper will say.

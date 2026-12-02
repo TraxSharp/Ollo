@@ -22,6 +22,14 @@ A release (the Release workflow runs these from the tag it cuts, [docs/releasing
 ```bash
 bash mac/build.sh --release --version 1.2.3 --build 45   # version and build number stamped into the app's Info.plist
 bash mac/make-dmg.sh                                     # → mac/build/Ollo-1.2.3.dmg: the app and an Applications link
+bash mac/test-dmg.sh                                     # mounts it and checks the window's layout (CI runs both)
+```
+
+The disk image's window (a background drawn by `Resources/render-dmg-background.swift`, with the icons placed on
+its arrow) is written by dmgbuild. The scripts never install it; set it up once, from the hash-pinned wheels:
+
+```bash
+python3 -m venv mac/.venv-dmg && mac/.venv-dmg/bin/pip install --require-hashes --no-deps --only-binary :all: -r mac/dmg-requirements.txt
 ```
 
 `--release` needs mac/build/server and `THIRD_PARTY_NOTICES.md` at the repo root (`ops/licenses/notices.sh`), which

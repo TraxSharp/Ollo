@@ -12,6 +12,7 @@ mac/build/
 .env.*
 !.env.example
 mac/.swiftpm/
+mac/.venv-dmg/
 .vscode/
 .idea/
 xcuserdata/

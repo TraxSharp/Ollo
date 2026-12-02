@@ -331,6 +331,7 @@ describe('dependabot.yml', () => {
       ['docker', '/ops/docker'],
       ['docker', '/ops/docker/egress'],
       ['swift', '/mac'],
+      ['pip', '/mac'],
     ];
     for (const [ecosystem, directory] of covered) assert.ok(update(ecosystem, directory), `${ecosystem} ${directory}`);
     for (const u of dependabot.updates) {

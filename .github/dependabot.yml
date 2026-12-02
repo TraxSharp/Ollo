@@ -110,3 +110,15 @@ updates:
       swift-security:
         applies-to: security-updates
         patterns: ["*"]
+
+  # dmgbuild and its two libraries (mac/dmg-requirements.txt, pinned by hash), which lay out the disk image's window.
+  # Dependabot rewrites the hashes with the versions. CI's Mac job builds and checks a disk image with them.
+  - package-ecosystem: pip
+    directory: /mac
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      dmgbuild:
+        patterns: ["*"]
