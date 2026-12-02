@@ -1,0 +1,44 @@
+# Every path needs the maintainer's review. A ruleset that requires a code owner's approval on main has nobody to ask
+# without this file.
+#
+# The paths below are listed again on purpose: they decide what CI runs, which packages and downloads are trusted, how
+# a release is cut and signed, and what the app and the server may reach, so they keep an owner even if the catch-all
+# is ever narrowed.
+*                                       @Theauxm
+
+# Workflows, the release tooling and its tests, Dependabot's configuration, and this file.
+/.github/                               @Theauxm
+/.releaserc.json                        @Theauxm
+/package.json                           @Theauxm
+/package-lock.json                      @Theauxm
+
+# The server's packages: their versions, and the lock files that pin each one by content hash.
+/src/Ollo/Directory.Packages.props     @Theauxm
+/src/Ollo/packages.lock.json           @Theauxm
+/src/Ollo/packages.mac.lock.json       @Theauxm
+/src/Ollo/tests/Ollo.Tests/packages.lock.json @Theauxm
+
+# The page's packages.
+/web/package.json                       @Theauxm
+/web/package-lock.json                  @Theauxm
+
+# The Mac app: Sparkle's pin, the update key, what the app is allowed to do, and the scripts that build, sign and
+# package it.
+/mac/Package.swift                      @Theauxm
+/mac/Package.resolved                   @Theauxm
+/mac/Resources/sparkle-public-key.txt   @Theauxm
+/mac/Resources/Info.plist               @Theauxm
+/mac/Resources/*.entitlements           @Theauxm
+/mac/build.sh                           @Theauxm
+/mac/make-dmg.sh                        @Theauxm
+/mac/build-server.sh                    @Theauxm
+# The first start's downloads: their URLs and hashes, and the macOS tools' hash file beside them.
+/mac/Sources/Ollo/SpeechTools.swift    @Theauxm
+/mac/Resources/stt-macos.sha256         @Theauxm
+
+# The images: the Dockerfiles and their pinned base images, the models' and sherpa-onnx's hashes, and the egress
+# proxy's allowlist.
+/ops/docker/                            @Theauxm
+
+# The third-party notices and the licence texts that ship with a release.
+/ops/licenses/                          @Theauxm
