@@ -68,6 +68,8 @@ enum Storage {
         try? FileManager.default.removeItem(at: url)
     }
 
+    static func removeAll(_ urls: [URL]) { urls.forEach(remove) }
+
     /// Everything the app put on this Mac apart from the person's own files, and its settings; then the app goes to
     /// the Trash. The sync job is turned back on if the app turned it off. `meetings` also removes the meetings.
     /// Its keys in the Keychain go, and so does the notes repo's token if the app saved it (VaultGit).
@@ -81,6 +83,7 @@ enum Storage {
         remove(Paths.stt)
         remove(Paths.logs)
         remove(Paths.serverPid)
+        if let id = Bundle.main.bundleIdentifier { removeAll(leftovers(home: FileManager.default.homeDirectoryForCurrentUser, id: id)) }
         if meetings {
             remove(Paths.support)
         } else {
@@ -92,6 +95,32 @@ enum Storage {
         NSWorkspace.shared.recycle([Bundle.main.bundleURL]) { _, _ in
             Task { @MainActor in NSApp.terminate(nil) }
         }
+    }
+
+    /// What WebKit and URLSession keep for the app outside its own folders: the page's storage (the recorder's
+    /// IndexedDB among it), its caches, and URLSession's cookies and cache.
+    static func leftovers(home: URL, id: String) -> [URL] {
+        let library = home.appendingPathComponent("Library", isDirectory: true)
+        return ["WebKit/\(id)", "Caches/\(id)", "HTTPStorages/\(id)", "HTTPStorages/\(id).binarycookies"]
+            .map { library.appendingPathComponent($0) }
+    }
+
+    /// Clears the logs in `folder`: the ones being written are emptied, the older halves (.1) removed.
+    static func clearLogs(in folder: URL) {
+        for name in ["server.log", "sync.log", "app.log"] {
+            try? FileHandle(forWritingTo: folder.appendingPathComponent(name)).truncate(atOffset: 0)
+            remove(folder.appendingPathComponent(name + ".1"))
+        }
+    }
+
+    /// What Uninstall leaves on this Mac, said plainly so nobody thinks it's all gone.
+    static func keptOnUninstall(notes: String) -> String {
+        """
+        Kept: your notes (\(notes)) and, if you connected a repo, its git history there and on the server, which \
+        holds every note it ever had; LM Studio or Ollama with their models, and LM Studio's logs (~/.lmstudio/server-logs), \
+        which can hold what Ollo sent it; and your backups, such as Time Machine, which keep what they copied. Your \
+        meetings stay too unless you tick the box, so reinstalling finds them again.
+        """
     }
 
     /// What Uninstall does with the keys, by where they're kept.

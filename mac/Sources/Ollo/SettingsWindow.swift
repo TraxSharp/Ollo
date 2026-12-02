@@ -1270,7 +1270,7 @@ private final class StoragePane: NSViewController {
             lmSize,
             UI.separator(),
             UI.heading("Uninstall"),
-            UI.note("Removes Ollo, its speech tools, logs and settings from this Mac, its keys in the Keychain, and a notes repo token it saved, and moves the app to the Trash. You choose whether your meetings go too. Your notes folder and keys kept in your password manager stay."),
+            UI.note("Removes Ollo, its speech tools, logs, caches and settings from this Mac, its keys in the Keychain, and a notes repo token it saved, and moves the app to the Trash. You choose whether your meetings go too. Your notes folder and its git history, keys kept in your password manager, LM Studio's logs and your backups stay."),
             uninstall,
         ])
     }
@@ -1326,9 +1326,9 @@ private final class StoragePane: NSViewController {
             let keep = NSButton(checkboxWithTitle: "Also delete my meetings (\(meetingsSize.stringValue))", target: nil, action: nil)
             guard UI.confirm("Uninstall Ollo?",
                              """
-                             Removed: the app, the speech tools (\(speechSize.stringValue)), the logs, and Ollo's settings and shortcuts. If Ollo turned off your server's sync job, it's turned back on.
+                             Removed: the app, the speech tools (\(speechSize.stringValue)), the logs, the window's stored data and caches, and Ollo's settings and shortcuts. If Ollo turned off your server's sync job, it's turned back on.
 
-                             Kept: your notes (\(Storage.notes.path)), and LM Studio or Ollama with their models. Your meetings stay too unless you tick the box, so reinstalling finds them again.
+                             \(Storage.keptOnUninstall(notes: Storage.notes.path))
 
                              \(Storage.keysOnUninstall(Keys.source))\(git)
                              """,
@@ -1344,10 +1344,7 @@ private final class StoragePane: NSViewController {
     @objc private func openObsidian() { Storage.openNotesInObsidian() }
 
     @objc private func clearLogs() {
-        for name in ["server.log", "server.log.1", "sync.log", "sync.log.1"] {
-            let file = Paths.logs.appendingPathComponent(name)
-            if name.hasSuffix(".1") { Storage.remove(file) } else { try? FileHandle(forWritingTo: file).truncate(atOffset: 0) }
-        }
+        Storage.clearLogs(in: Paths.logs)
         refresh()
     }
 }
