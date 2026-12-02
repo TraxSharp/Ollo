@@ -6,11 +6,15 @@ import { settings as readSettings, type SettingsResult } from "./trax/index.g";
 import { notifyOn, notifySupported, setNotify } from "./notify";
 import { Cheatsheet } from "./Cheatsheet";
 import { CorrectionsEditor } from "./Corrections";
+import { copyText } from "./copy";
 
 /**
  * Settings in a browser: this browser's preferences, the word corrections, and every setting Ollo runs with (read-only).
  * The Mac app doesn't show this page: its own Settings window (⌘,) is the one place for settings there.
  */
+const mcpUrl = `${window.location.origin}/mcp`;
+const claudeCommand = `claude mcp add --transport http ollo ${mcpUrl} --header "X-Api-Key: <your user key>"`;
+
 export function SettingsView({ onSetup }: { onSetup: () => void }) {
   const [data, setData] = useState<SettingsResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -18,6 +22,7 @@ export function SettingsView({ onSetup }: { onSetup: () => void }) {
   const [onlyChanged, setOnlyChanged] = useState(false);
   const [inputs, setInputs] = useState(savedChoice);
   const [choosing, setChoosing] = useState(false);
+  const [copied, setCopied] = useState<boolean | null>(null);
 
   useEffect(() => {
     readSettings()
@@ -87,6 +92,24 @@ export function SettingsView({ onSetup }: { onSetup: () => void }) {
         <CorrectionsEditor />
       </section>
 
+      <section>
+        <h2>AI apps</h2>
+        <p className="muted small">
+          Claude Code, Claude Desktop, Cursor and other MCP apps can read your meetings here, with your user key. They
+          change nothing. The app's model reads what it fetches: with a cloud model, those meetings go to its provider.
+        </p>
+        <p>
+          <code>{mcpUrl}</code>
+        </p>
+        <p>
+          <code className="small">{claudeCommand}</code>{" "}
+          <button className="link" onClick={() => void copyText(claudeCommand).then(setCopied)}>
+            Copy
+          </button>{" "}
+          {copied === true && <span className="muted small">Copied. Put your user key in it.</span>}
+          {copied === false && <span className="problem small">The browser refused to copy.</span>}
+        </p>
+      </section>
 
       <section>
         <details className="advanced">

@@ -120,7 +120,8 @@ A few rules make this hold together:
 
 ### Two roles
 
-- **The user key** (role User; the page also gets Operator for the operations console): everything you do on the page.
+- **The user key** (role User; the page also gets Operator for the operations console): everything you do on the page,
+  and what an AI app you connect reads through `/mcp` (read-only, [using.md](using.md#use-your-meetings-from-claude-and-other-ai-apps)).
 - **The sync key** (role Sync): announce and deliver recordings, fetch notes, send your edits (which change a
   meeting's title, date, project, tags, notes and ticked items) or a note to bring a meeting back, and report on the
   vault. It can't list, search, archive or discard meetings. It can read the notes waiting to go to the vault, and those

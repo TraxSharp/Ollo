@@ -77,7 +77,7 @@ Everything Ollo asks a model goes to the one model server you set, on this Mac o
 | The checks after a summary | The decisions and action items, with the transcript turns they cite; earlier decisions and open items of the same project |
 | Ask | Your question, and up to 8 meetings: their notes and the transcript lines that match |
 | A live recording | The newest lines of the live transcript every 20 seconds, and a "so far" of up to the last 60,000 characters every 5 minutes |
-| An embedding model, if you set one | Every transcript, with its decisions and action items, to index them |
+| An embedding model, if you set one | Every transcript, with its decisions and action items, to index them; and the words of a search from an AI app (`search_meetings`) |
 
 Ollo keeps none of this in its run history: the history records that a check or a summary ran, not what it read or
 answered.
@@ -99,6 +99,26 @@ The model server may keep its own copy of all of the above.
   was sent, so leave it unset. `ollama run` keeps what you type in it in `~/.ollama/history`; Ollo's requests don't
   go there.
 - **Any other server** (llama-server, vLLM, …): check what it logs. Request logging is often a flag.
+
+## AI apps you connect
+
+If you connect an AI app (Claude Code, Claude Desktop, Cursor…) to Ollo's `/mcp`
+([how](using.md#use-your-meetings-from-claude-and-other-ai-apps)), the app can read every meeting you haven't
+discarded, a request at a time, with your user key. Nothing is connected until you set an app up.
+
+- **The app's model reads what the app fetches.** With a cloud model, such as Claude or ChatGPT, that means the
+  meetings it fetches leave your machine and go to the model's provider, under that provider's terms: summaries,
+  decisions, action items, your notes, search excerpts, and transcript pages when it asks for them. Ollo can't see or
+  limit what happens to them there. Only a model on your machine or your own network keeps them there.
+- **The app may keep its own copy.** Claude Code, for one, keeps each session's transcript, tool answers included, in
+  `~/.claude/projects` until you delete it.
+- **The app keeps your user key,** usually in its settings file in plain text (Claude Code: `~/.claude.json`; Claude
+  Desktop: `claude_desktop_config.json`). Anything that reads that file can read your meetings while Ollo runs.
+  Remove the app's Ollo entry (`claude mcp remove ollo`) to disconnect it, and rotate the user key if the file may
+  have been copied.
+- **Ollo keeps nothing of it:** it doesn't log what an app asked for or was sent, and a tool call runs no train, so
+  the run history has nothing of it either.
+- **What it never reads:** items you dismissed in Review, and discarded meetings.
 
 ## Your notes repo
 

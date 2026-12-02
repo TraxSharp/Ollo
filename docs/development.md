@@ -7,7 +7,7 @@ download goes through the allowlist proxy in `ops/docker/egress/squid.conf`.
 
 | Path | What it is |
 |---|---|
-| `src/Ollo/` | The app: ASP.NET Core 10 on Trax. `Machines/` holds the state machines; `Trains/` the work, one folder per train and its junctions. `Audio/`, `Live/`, `Summaries/` and `Obsidian/` hold the pieces those trains use. `Intake/` has the few non-GraphQL routes (uploads, notes, `/sync/state`). |
+| `src/Ollo/` | The app: ASP.NET Core 10 on Trax. `Machines/` holds the state machines; `Trains/` the work, one folder per train and its junctions. `Audio/`, `Live/`, `Summaries/` and `Obsidian/` hold the pieces those trains use. `Intake/` has the few non-GraphQL routes (uploads, notes, `/sync/state`); `Mcp/` the read-only MCP server for AI apps (`/mcp`). |
 | `src/Ollo/tests/` | NUnit tests: unit tests, and integration tests against the real host with fake speech tools and a fake model. |
 | `web/` | The page: React and Vite, with the typed GraphQL client Trax generates in `web/src/trax/` from the documents in `web/src/graphql/`. |
 | `ops/docker/` | The Dockerfile (the app, the sync container, the test workbench), the egress proxy, the model checksums, and `local.sh`, the Docker-only setup. |

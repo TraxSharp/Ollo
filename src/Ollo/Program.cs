@@ -20,6 +20,7 @@
 //
 //   http://127.0.0.1:5400/trax/graphql     send X-Api-Key with every operation
 //   http://127.0.0.1:5400/trax/dashboard   the operations console (paste the user key)
+//   http://127.0.0.1:5400/mcp              your meetings for AI apps (MCP, read-only); send X-Api-Key
 //   http://127.0.0.1:5400/                  the Ollo page; its recorder uploads to PUT /recordings/<sha256>,
 //                                           and plays kept audio from GET /recordings/<sha256>/audio
 // ---------------------------------------------------------------------------
@@ -33,6 +34,7 @@ using Ollo.History;
 using Ollo.Intake;
 using Ollo.Live;
 using Ollo.Machines;
+using Ollo.Mcp;
 using Ollo.Summaries;
 using Ollo.Trains.Health;
 using Ollo.Trains.Notes;
@@ -92,6 +94,8 @@ builder.Services.AddAuthentication();
 builder.Services.AddAuthorization();
 builder.Services.AddHostAndFraming(options.AllowedHosts);
 builder.Services.AddIdentityProof();
+// Your meetings for AI apps, read-only, over the Model Context Protocol at /mcp (Mcp/).
+builder.Services.AddMcp();
 
 // -- Trax ------------------------------------------------------------------------
 // SQLite: one host, one file. It holds the runs, the work queue and every Meeting's snapshot.
@@ -206,6 +210,8 @@ app.MapNoteFiles();
 app.MapKeyHandoff();
 // Before sending a key, the Mac app, the page and the sync job check it is this server that answers (Intake/Identity.cs).
 app.MapIdentity();
+// AI apps (Claude Code, Claude Desktop, Cursor…) read your meetings here, with the user key, and change nothing (Mcp/McpEndpoint.cs).
+app.MapMcp();
 
 // The Ollo page (web/, built into wwwroot). Like the console's shell it carries no data; it asks for the user
 // key and reads everything through GraphQL.

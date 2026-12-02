@@ -62,3 +62,108 @@ previous meeting, `1`–`5` the views, `Esc` close.
 </table>
 
 The screenshots show made-up meetings: the voices are macOS's text-to-speech, and the summaries come from a local model.
+
+## Use your meetings from Claude and other AI apps
+
+Ollo serves your meetings to AI apps over the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), so you
+can ask Claude Code, Claude Desktop, Cursor or another MCP app "what did we decide about pricing?" or "what do I still
+owe Dana?". The app reads; it can't change anything.
+
+**Read this first: the AI app's model reads everything the app fetches.** Ollo hands the meetings to the app on your
+machine, and the app sends them to its model. Claude Code, Claude Desktop, ChatGPT and Cursor use cloud models, so a
+meeting they fetch (its summary, its action items, transcript lines, your notes) leaves your machine and goes to
+Anthropic, OpenAI or whichever provider the app uses, under that provider's terms. Ollo can't see or limit what
+happens to it there. The app may also keep it in its own history (Claude Code keeps each session's transcript in
+`~/.claude/projects`). A search returns excerpts from several meetings at once. Only an app that runs its model on
+your machine or your own network keeps the meetings there. If that isn't what you want, don't connect an app.
+
+### What it can read
+
+| Tool | Gives | Takes |
+|---|---|---|
+| `search_meetings` | The meetings that match, best first: id, date, title, project, gist, and the passages that matched | `query`; optional `project`, `limit` (up to 25), `offset` |
+| `get_meeting` | One meeting: summary, decisions, action items with owners and whether they're done, open questions, your notes; with `include_transcript`, its transcript a page at a time | `id` (or its first 8 characters); optional `include_transcript`, `transcript_offset`, `transcript_limit` (up to 1000 lines) |
+| `list_action_items` | Open action items across meetings, by owner, like the Action items view | optional `only_mine`, `owner`, `project`, `include_done`, `limit` (up to 200), `offset` |
+| `list_projects` | Your projects, how many meetings each has, and the last one's date | nothing |
+| `recent_meetings` | The newest meetings: date, title, project, gist, tags, open action items | optional `project`, `include_archived`, `limit` (up to 50), `offset` |
+
+It reads what the page shows: your speaker names and correction rules apply, the items you dismissed in Review are
+left out, and discarded meetings are gone. Archived meetings are left out of the action items and the recent list.
+Search goes by words, and also by meaning when you've set an embedding model; then your search words go to your
+model server, as Ask's do.
+
+### The address and the key
+
+| Setup | Address |
+|---|---|
+| Docker only | `http://127.0.0.1:5400/mcp` |
+| The Mac app, on this Mac | `http://127.0.0.1:5410/mcp` (5410 is the default; Settings → General shows the port) |
+| A server | `https://<hostname>.<tailnet>.ts.net/mcp`, from a device on your tailnet |
+
+Every request needs your **user key**, in an `X-Api-Key` header. The sync key is refused. In the Mac app, the
+default *Keep them in: Nowhere* makes new keys each time Ollo starts, so an AI app set up with today's key stops
+working after a restart: choose *This Mac's Keychain* or *A command* in Settings → General to keep one key.
+
+The AI app keeps the key in its own settings file, in plain text (Claude Code's is `~/.claude.json`), so anything
+that can read that file can read your meetings while Ollo runs. Claude Code can get the key from your password
+manager instead: see below.
+
+### Claude Code
+
+```bash
+claude mcp add --transport http --scope user ollo http://127.0.0.1:5400/mcp --header "X-Api-Key: <your user key>"
+```
+
+Use your setup's address. `--scope user` makes it available in every project; leave it out for this folder only.
+Then `/mcp` in Claude Code shows `ollo` as connected.
+
+To keep the key out of `~/.claude.json`, give Claude Code a command that prints the header (`headersHelper`); it runs
+the command each time it connects. Save this as `~/bin/ollo-mcp-header`, with your password manager's command, and
+`chmod 700` it:
+
+```sh
+#!/bin/sh
+# Prints the header Claude Code sends to Ollo. Never put the key itself in this file.
+printf '{"X-Api-Key":"%s"}' "$(op read 'op://<vault>/Ollo user key/password')"
+```
+
+```bash
+claude mcp add-json --scope user ollo \
+  '{"type":"http","url":"http://127.0.0.1:5400/mcp","headersHelper":"$HOME/bin/ollo-mcp-header"}'
+```
+
+### Claude Desktop
+
+Claude Desktop's own connectors (Settings → Connectors) are reached from Anthropic's servers, which can't reach an
+address on your Mac. Use a local bridge instead: [mcp-remote](https://github.com/geelen/mcp-remote), a third-party
+npm package that `npx` downloads and runs, so it needs Node.js. In **Settings → Developer → Edit Config**, add Ollo
+to `claude_desktop_config.json`, then restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "ollo": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://127.0.0.1:5400/mcp", "--header", "X-Api-Key:${OLLO_KEY}"],
+      "env": { "OLLO_KEY": "<your user key>" }
+    }
+  }
+}
+```
+
+The key is then in that file, in plain text.
+
+### Cursor and other apps
+
+Any app that speaks MCP over HTTP ("Streamable HTTP") and can send a header works. For Cursor, in
+`~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "ollo": { "url": "http://127.0.0.1:5400/mcp", "headers": { "X-Api-Key": "<your user key>" } }
+  }
+}
+```
+
+In a browser, the page shows its own address and a Claude Code command to copy in **Settings → AI apps**.

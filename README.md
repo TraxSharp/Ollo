@@ -42,6 +42,10 @@ there comes back.
   with access to the repo reads every one. Once a repo is connected, auto-sync is on: notes are pushed on their own
   (the switch on the page turns it off). A discarded meeting's note leaves the repo's files, but stays in its git
   history until you purge it by hand ([how](docs/data.md#purging-a-note-from-the-repos-history)).
+- **An AI app you connect reads what it fetches, and so does its model.** Ollo can serve your meetings, read-only, to
+  Claude Code, Claude Desktop, Cursor and other MCP apps, with your user key. Nothing is connected until you set one
+  up. With a cloud model (Claude, ChatGPT…), a meeting the app fetches leaves your machine for that provider, under
+  its terms ([docs/using.md](docs/using.md#use-your-meetings-from-claude-and-other-ai-apps)).
 - **Recording people is your responsibility.** Tell everyone on the call. Where you or they are, recording may need
   everyone's consent. In the Mac app, *Everything this Mac plays* records all of the Mac's sound, not just the call.
 - **What goes over the network, all of it:**
@@ -115,7 +119,7 @@ the few minutes of setup.
 | [The Mac app](mac/README.md) | This Mac or a server, Settings, the keys, building it |
 | [Installing with Docker](docs/install.md) | Requirements, model servers, settings, updating, troubleshooting |
 | [Recording calls](docs/recording-calls.md) | Telling people, BlackHole and your call app |
-| [Using Ollo](docs/using.md) | Recording, the checked notes, follow-ups, corrections, Ask, shortcuts |
+| [Using Ollo](docs/using.md) | Recording, the checked notes, follow-ups, corrections, Ask, shortcuts, AI apps (MCP) |
 | [Your data](docs/data.md) | What is kept where, for how long, and how to delete it |
 | [Running it on a server](docs/server.md) | The app on a Linux machine over Tailscale; your Mac keeps the page |
 | [How it works](docs/design.md) | The state machines, speech, summaries and the decision model |

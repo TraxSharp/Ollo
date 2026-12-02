@@ -32,7 +32,8 @@ This section is about the Docker-only and server setups. The Mac app's "This Mac
   reachable only over your Tailscale network, through HTTPS, and only from the devices your tailnet policy allows.
 - **Something else answering at the app's address.** Before the page, the Mac app or the sync job sends its key, the
   app has to prove it holds the same key (see [The app proves who it is](#the-app-proves-who-it-is)). A program that
-  took the port while Ollo was down gets no key.
+  took the port while Ollo was down gets no key. AI apps you connect to `/mcp` don't check this
+  ([AI apps](#ai-apps-mcp)).
 - **Transcripts going to a model server on the internet.** The model server must be on the same machine or a private
   network: 127.0.0.0/8 and ::1, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7, fe80::/10, Tailscale
   (100.64.0.0/10 and fd7a:115c:a1e0::/48), or the names `localhost`, `host.docker.internal`, `*.ts.net` and
@@ -44,7 +45,8 @@ This section is about the Docker-only and server setups. The Mac app's "This Mac
   dropped, and `no-new-privileges`. On a server they also run under a dedicated no-login user with its own range of
   user IDs, and the app gets a seccomp profile that refuses new user namespaces, the mount API and the kernel keyring.
 
-It does not protect against someone who already controls your Mac or the server, or who has your user key.
+It does not protect against someone who already controls your Mac or the server, or who has your user key. And it
+can't stop an AI app you connect from sending what it reads to its model's provider.
 
 The Docker-only setup relies on Docker's internal networks: use Docker Engine 26 or later (or 25.0.4 or later in
 25.x; Docker Desktop 4.29 or later ships 26). Older versions let a container on an internal network send DNS queries
@@ -96,7 +98,8 @@ but stays in its git history, in every clone, until you purge it by hand
 There are two keys, each 40 random letters and digits.
 
 - **The user key** is for the page. It is kept in your browser's session storage for the app's address (gone when
-  you close the tab), and the page sends it with every request.
+  you close the tab), and the page sends it with every request. An AI app you connect to `/mcp` holds it too, in
+  its own settings ([AI apps](#ai-apps-mcp)).
 - **The sync key** is for the sync job. It can deliver recordings, report on the vault, and send back what you
   changed in Obsidian: a meeting's title, date, project, tags, your notes and ticked action items, or a whole meeting
   brought back from its note, transcript included. So whoever holds it can change those details of a meeting, or add
@@ -155,8 +158,34 @@ the key without revealing it, and a fresh nonce means an old answer can't be rep
 - **`/` and the operations console's page:** the page's code only. Every piece of data they show comes through
   GraphQL, which needs a key.
 
+- **`GET /.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`:** 404. An AI app that
+  is refused looks there for a sign-in; there is none.
+
 Every GraphQL operation needs a key, and the server checks what that key's role may do. Operations aren't limited to
 a fixed, registered list, so anyone holding the user key can send any query their role allows.
+
+## AI apps (MCP)
+
+`/mcp` serves your meetings to AI apps (Claude Code, Claude Desktop, Cursor…) over the Model Context Protocol's
+Streamable HTTP transport ([docs/using.md](docs/using.md#use-your-meetings-from-claude-and-other-ai-apps)). It is
+on the app's own listener, so it is reachable exactly where the page is: `127.0.0.1` in the Docker-only setup and the
+Mac app, your tailnet on a server.
+
+- **It needs the user key,** as `X-Api-Key`, on every request. No key or a wrong one is 401; the sync key is 403.
+- **It only reads.** Its five tools search and list meetings, and read one meeting's notes and transcript. None of
+  them moves a machine or writes a file, and no tool takes a free-form query: each reads what the page shows, without
+  the items you dismissed in Review and without discarded meetings.
+- **Held to what every route is:** the Host allowlist (`Ollo:AllowedHosts`), which also stops DNS rebinding. On top
+  of that it refuses a request whose `Origin` is another site (a browser page elsewhere), anything but
+  `application/json`, a body over 64 KB, and more than 120 requests a minute. It keeps no session and sends nothing
+  unasked (`GET` and `DELETE` are 405).
+- **Answers are bounded:** at most 25 meetings a search, 200 action items or 50 meetings a list, 1,000 transcript
+  lines (and about 60,000 characters) a page, with the offset of the next page.
+- **What it can't protect.** The AI app sends what it fetches to its model, so with a cloud model your meetings go
+  to that provider ([docs/data.md](docs/data.md#ai-apps-you-connect)). The app keeps the user key in its own
+  settings, usually in plain text, and anything that reads them can read every meeting. And unlike the page, the
+  Mac app and the sync job, an AI app doesn't check that Ollo answers before it sends the key: a program that took
+  Ollo's port while Ollo was down would get it. Rotate the user key if you think that happened.
 
 ## This Mac (the Mac app)
 
