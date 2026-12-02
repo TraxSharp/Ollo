@@ -216,7 +216,10 @@ risk is that a file disappears (a pruned build, a replaced release asset), and n
 Settings that live on GitHub, not in the repository. Set them right after the repository goes public:
 
 - [ ] **A ruleset on `main`** (Settings → Rules → Rulesets): block force pushes and deletion, require a pull request,
-      and require the CI checks (`Server tests`, `Web page`, `Mac app`, `Release tooling`) to pass.
+      and require the CI checks (`Server tests`, `Web page`, `Mac app`, `Release tooling`) to pass. In the pull request
+      rule, tick **Require review from Code Owners**: `.github/CODEOWNERS` names the owner for every path. Keep the
+      ruleset on `main` only: the lock-file heal commits to Dependabot's branches, without a pull request (it is
+      signed by GitHub, so a verified-signatures rule doesn't stop it).
 - [ ] **The `release` environment** (Settings → Environments → New environment `release`): required reviewer = the
       owner, and deployment branches = `main` only (*Selected branches and tags*, a rule for `main`). The release
       job waits on it, so no dispatch tags a version or creates a release until the owner approves it.
@@ -228,8 +231,13 @@ Settings that live on GitHub, not in the repository. Set them right after the re
 - [ ] **Private vulnerability reporting** on (Settings → Code security), so SECURITY.md's *Report a vulnerability*
       button exists. Or: `gh api -X PUT repos/TraxSharp/Ollo/private-vulnerability-reporting`.
 - [ ] **Secret scanning** and **push protection** on (Settings → Code security).
-- [ ] **Dependabot alerts** and **Dependabot security updates** on (Settings → Code security). Version updates come
-      from `.github/dependabot.yml`.
+- [ ] **Dependency graph**, **Dependabot alerts**, **Dependabot security updates** and **Grouped security updates** on
+      (Settings → Code security). Version updates come from `.github/dependabot.yml` (docs/development.md,
+      "Dependency updates").
+- [ ] **Workflow permissions** (Settings → Actions → General): leave the default token read-only, and leave *Allow
+      GitHub Actions to create and approve pull requests* off. `dependabot_lockfiles.yml` raises its own commit job to
+      `contents: write`, which a Dependabot run allows when the workflow asks for it; nothing needs to approve or open
+      pull requests.
 - [ ] **Description**, such as "Private meeting notes: calls transcribed and summarized on your own machine, into Obsidian. No cloud, no account, no telemetry.", and
       **topics**: transcription, meeting-notes, sherpa-onnx, obsidian, aspnetcore, swift, macos, self-hosted,
       local-first.

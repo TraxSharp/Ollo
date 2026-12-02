@@ -1,0 +1,349 @@
+name: Dependabot lock files
+
+# Dependabot's NuGet pull requests change src/Ollo/Directory.Packages.props but leave behind lock files that no
+# longer agree with it, and the image build restores in locked mode, so CI fails on them (NU1004). Worse, on a bump
+# that would resolve one package at different versions in different projects, Dependabot edits the project files
+# instead, adding lines like
+#     <PackageReference Include="Some.Package" VersionOverride="1.2.3" />
+# Under Central Package Management the project files carry no versions, so there is no legitimate change to keep.
+#
+# This workflow reverts the project files, regenerates the three lock files and commits them to the pull request's
+# branch, so the pull request heals itself:
+#     src/Ollo/packages.lock.json                    the server and the image build
+#     src/Ollo/packages.mac.lock.json                the Mac app's server (-p:OlloMac=true, osx-arm64)
+#     src/Ollo/tests/Ollo.Tests/packages.lock.json  the tests
+# If the revert leaves a genuine conflict, the restore fails and the pull request stays red. That is the intended
+# outcome: a pin needs raising by hand, which is a review, not a regeneration.
+#
+# Two jobs, on purpose. `dotnet restore` resolves and downloads third-party packages, which is dependency code, and it
+# must not share a job with a write credential. The resolve job holds a read-only token and hands over a patch
+# restricted to the three lock files; the commit job runs nothing but git, re-derives the project-file revert itself
+# rather than trusting it from the job that ran dependency code, and checks the patch before applying it.
+#
+# The restore runs in the .NET SDK image ops/docker/Dockerfile pins (the ARG SDK digest), the same image the image
+# build and the workbench restore in, so the lock files come out as theirs would. Not the workbench itself
+# (ops/test/run.sh): it builds the speech models and the egress proxy, gigabytes this job doesn't need.
+#
+# Two things decide how the commit gets made, and both are worth knowing before anyone "simplifies" this back into a
+# git push:
+#   - It is written through the createCommitOnBranch GraphQL mutation, not `git push`, because the main ruleset
+#     requires verified signatures and a runner has no signing key. GitHub signs commits made through that mutation,
+#     so the heal lands Verified like Dependabot's own commits.
+#   - It authenticates with GITHUB_TOKEN, deliberately, rather than a GitHub App or a token. Either would avoid the
+#     "Approve and run" click below, but both mean a long-lived credential in Dependabot secrets. GITHUB_TOKEN stores
+#     nothing: it is minted per job, scoped to this repository, and expires when the job ends.
+#
+#     The cost is one click. GitHub holds the `synchronize` run that follows a GITHUB_TOKEN write for approval, so
+#     after the heal lands, somebody with write access presses "Approve and run" on the pull request, and CI then
+#     tests the healed branch. These pull requests are merged by hand anyway, so the click happens on a visit already
+#     being made.
+#
+# A Dependabot-triggered run gets a read-only token by default, like a fork's, which is why the commit job raises
+# contents: write explicitly.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - src/Ollo/Directory.Packages.props
+      - src/Ollo/**/packages*.lock.json
+      - src/Ollo/**/*.csproj
+
+permissions: {}
+
+concurrency:
+  group: dependabot-lockfiles-${{ github.head_ref }}
+  cancel-in-progress: true
+
+env:
+  HEAL_COMMIT_SUBJECT: "chore(deps): drop the injected VersionOverrides and regenerate the lock files"
+
+jobs:
+  resolve:
+    # Dependabot's NuGet pull requests only. The pull request's author, not github.actor: a human re-running the
+    # workflow changes the actor but not the author. This is the guard GitHub documents.
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/nuget/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: block
+          disable-telemetry: true
+          # GitHub for the checkout and the patch, Microsoft's registry for the SDK image, nuget.org for the packages,
+          # and the certificate authorities NuGet checks the packages' signatures against.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            release-assets.githubusercontent.com:443
+            objects.githubusercontent.com:443
+            mcr.microsoft.com:443
+            *.data.mcr.microsoft.com:443
+            api.nuget.org:443
+            crl3.digicert.com:80
+            crl4.digicert.com:80
+            crl.globalsign.com:80
+            crl.sectigo.com:80
+            s.symcb.com:80
+            ts-crl.ws.symantec.com:80
+            www.microsoft.com:80
+
+      - name: Checkout the pull request branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.head_ref }}
+          persist-credentials: false
+
+      - name: Stop if this branch has already been healed
+        id: healed
+        # The commit below raises a `synchronize`, so once that run is approved this workflow fires again on the healed
+        # branch. It would be a no-op anyway, but the guard makes that explicit and costs nothing.
+        run: |
+          if [ "$(git log -1 --format=%s)" = "$HEAL_COMMIT_SUBJECT" ]; then
+            echo "The tip commit is this workflow's own heal commit; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Revert Dependabot's project-file edits
+        if: steps.healed.outputs.skip == 'false'
+        # Restores every csproj from the base commit. Repeated verbatim in the commit job, which is the one trusted to
+        # stage it; done here only so the restore below resolves against a clean tree.
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git checkout "$BASE_SHA" -- '*.csproj'
+          reverted=$(git status --porcelain -- '*.csproj')
+          if [ -n "$reverted" ]; then
+            echo "Reverted project files:"
+            echo "$reverted"
+          else
+            echo "No project-file edits to revert."
+          fi
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+
+      - name: Regenerate the lock files
+        if: steps.healed.outputs.skip == 'false'
+        # The same commands as docs/development.md's ("A NuGet package"), in the SDK image the Dockerfile pins, as the
+        # runner's user, with no capabilities, so nothing it writes in the checkout is root's. The Mac variant first:
+        # the tests' restore restores the server's project again, without it.
+        #
+        # NuGetAudit is off for this restore alone, so an advisory anywhere in the graph can't abort the regeneration,
+        # which is exactly the state a security bump arrives in. CI's own restore still audits.
+        run: |
+          sdk=$(sed -n 's/^ARG SDK=//p' ops/docker/Dockerfile)
+          if ! printf '%s\n' "$sdk" | grep -qxE 'mcr\.microsoft\.com/dotnet/sdk:[0-9A-Za-z.-]+@sha256:[0-9a-f]{64}'; then
+            echo "::error::ops/docker/Dockerfile's ARG SDK is not a digest-pinned mcr.microsoft.com/dotnet/sdk image: $sdk"
+            exit 1
+          fi
+          docker run --rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges:true \
+            -e HOME=/tmp/home -e DOTNET_CLI_HOME=/tmp/home -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 \
+            -v "$PWD":/src -w /src "$sdk" bash -c "$RESTORE"
+        env:
+          RESTORE: >-
+            set -e;
+            dotnet restore src/Ollo -p:OlloMac=true --force-evaluate -p:NuGetAudit=false;
+            dotnet restore src/Ollo --force-evaluate -p:NuGetAudit=false;
+            dotnet restore src/Ollo/tests/Ollo.Tests/Ollo.Tests.csproj --force-evaluate -p:NuGetAudit=false
+
+      - name: Collect the lock-file changes
+        id: collect
+        if: steps.healed.outputs.skip == 'false'
+        run: |
+          read -ra paths <<< "$LOCKFILES"
+          git diff --binary -- "${paths[@]}" > "$RUNNER_TEMP/lockfiles.patch"
+          csproj_reverted=$(git status --porcelain -- '*.csproj' | wc -l | tr -d ' ')
+
+          if [ -s "$RUNNER_TEMP/lockfiles.patch" ] || [ "$csproj_reverted" != "0" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "The lock files and project files already agree with the manifest; nothing to do."
+          fi
+        env:
+          LOCKFILES: src/Ollo/packages.lock.json src/Ollo/packages.mac.lock.json src/Ollo/tests/Ollo.Tests/packages.lock.json
+
+      - name: Upload the patch
+        if: steps.collect.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lockfiles-patch
+          path: ${{ runner.temp }}/lockfiles.patch
+          retention-days: 1
+          # An empty patch (only project files to revert) is still handed over.
+          if-no-files-found: error
+    outputs:
+      changed: ${{ steps.collect.outputs.changed }}
+
+  commit:
+    needs: resolve
+    if: needs.resolve.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # The only elevated scope in this workflow, in the only job that runs no dependency code.
+      contents: write
+      actions: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: block
+          disable-telemetry: true
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            release-assets.githubusercontent.com:443
+            objects.githubusercontent.com:443
+
+      # Downloaded outside the workspace, so the patch can never be picked up as a file change by the commit below.
+      - name: Download the patch
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lockfiles-patch
+          path: ${{ runner.temp }}/lockfiles
+
+      - name: Checkout the pull request branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.head_ref }}
+          # Kept on purpose: the base-sha fetch below needs to authenticate. Nothing here writes with git, though: the
+          # commit is made through the API, so what sits in .git/config is only ever used to read.
+          persist-credentials: true
+
+      - name: Revert Dependabot's project-file edits
+        # Re-derived here with git alone, rather than taken from the resolve job's patch, so nothing produced by a job
+        # that ran dependency code can reach a project file.
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git checkout "$BASE_SHA" -- '*.csproj'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+
+      - name: Apply, restricted to the lock files
+        # The patch comes from a job that ran dependency code, so it is treated as untrusted: it may name only the
+        # three lock files, may not change a mode or a path, is applied to those files alone, and the working tree is
+        # checked afterwards in case either restriction ever slips.
+        run: |
+          patch="$RUNNER_TEMP/lockfiles/lockfiles.patch"
+          if [ -s "$patch" ]; then
+            if grep -nE '^(old mode|new mode|deleted file mode|new file mode|similarity index|rename from|rename to|copy from|copy to) ' "$patch"; then
+              echo "::error::The patch changes file modes or paths, which a lock-file regeneration never does."
+              exit 1
+            fi
+            allowed=" $LOCKFILES "
+            while IFS= read -r line; do
+              case "$allowed" in
+                *" ${line#diff --git a/} "*) ;;
+                *) echo "::error::The patch names something other than the lock files: $line"; exit 1 ;;
+              esac
+            done < <(grep -E '^diff --git ' "$patch" | sed 's| b/.*||')
+            read -ra paths <<< "$LOCKFILES"
+            include=()
+            for f in "${paths[@]}"; do include+=("--include=$f"); done
+            git apply "${include[@]}" "$patch"
+          fi
+
+          unexpected=$(git status --porcelain --untracked-files=all | cut -c4- \
+            | grep -vxE 'src/Ollo/packages(\.mac)?\.lock\.json|src/Ollo/tests/Ollo\.Tests/packages\.lock\.json|.*\.csproj' || true)
+          if [ -n "$unexpected" ]; then
+            echo "::error::The heal touched files other than the lock files and project files:"
+            echo "$unexpected"
+            exit 1
+          fi
+        env:
+          LOCKFILES: src/Ollo/packages.lock.json src/Ollo/packages.mac.lock.json src/Ollo/tests/Ollo.Tests/packages.lock.json
+
+      - name: Build the commit
+        # Every path is read off disk below, so each must be a regular file inside the checkout. This step holds no
+        # token; only the API call after it does.
+        #
+        # Nothing is committed locally (the heal is still working-tree edits), so expectedHeadOid is the tip checked
+        # out. If Dependabot force-pushed in the meantime the mutation fails rather than clobbering it.
+        #
+        # git diff is taken against HEAD, not the index: `git checkout <base> --` above stages its reverts, so an
+        # unstaged-only diff would miss them.
+        id: build
+        run: |
+          changed=$(git diff HEAD --name-only --diff-filter=d -- '*packages*.lock.json' '*.csproj')
+          if [ -z "$changed" ]; then
+            echo "Nothing left to commit."
+            echo "commit=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          removed=$(git diff HEAD --name-only --diff-filter=D -- '*packages*.lock.json' '*.csproj')
+          if [ -n "$removed" ]; then
+            echo "::error::The heal would delete files, which it never should:"
+            echo "$removed"
+            exit 1
+          fi
+
+          not_regular=$(git diff HEAD --raw --diff-filter=d -- '*packages*.lock.json' '*.csproj' \
+            | awk '$2 != "100644" { print $NF }')
+          if [ -n "$not_regular" ]; then
+            echo "::error::The heal would commit something other than a regular file:"
+            echo "$not_regular"
+            exit 1
+          fi
+
+          echo "$changed" | while IFS= read -r f; do
+            if [ -L "$f" ] || [ ! -f "$f" ]; then
+              echo "::error::$f is not a regular file."
+              exit 1
+            fi
+            # Assigned first, so a failed read fails the step instead of committing an empty file.
+            contents=$(base64 -w0 -- "$f")
+            jq -n --arg path "$f" --arg contents "$contents" '{path: $path, contents: $contents}'
+          done | jq -s '{additions: ., deletions: []}' > "$RUNNER_TEMP/changes.json"
+
+          jq -n \
+            --arg repo "$GITHUB_REPOSITORY" \
+            --arg branch "$HEAD_REF" \
+            --arg oid "$(git rev-parse HEAD)" \
+            --arg headline "$HEAL_COMMIT_SUBJECT" \
+            --slurpfile changes "$RUNNER_TEMP/changes.json" \
+            '{
+               query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid url } } }",
+               variables: {
+                 input: {
+                   branch: { repositoryNameWithOwner: $repo, branchName: $branch },
+                   expectedHeadOid: $oid,
+                   message: { headline: $headline },
+                   fileChanges: $changes[0]
+                 }
+               }
+             }' > "$RUNNER_TEMP/payload.json"
+
+          echo "Committing $(echo "$changed" | wc -l | tr -d ' ') file(s) to $HEAD_REF"
+          echo "commit=true" >> "$GITHUB_OUTPUT"
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+
+      - name: Commit through the API, so the commit is signed
+        if: steps.build.outputs.commit == 'true'
+        # `git push` is rejected here: the ruleset requires verified signatures, and a runner has no signing key.
+        # Commits created through createCommitOnBranch are signed by GitHub itself. The payload was built in the step
+        # above, which holds no token.
+        run: |
+          if ! gh api graphql --input "$RUNNER_TEMP/payload.json" > "$RUNNER_TEMP/response.json"; then
+            echo "::error::createCommitOnBranch failed:"
+            cat "$RUNNER_TEMP/response.json" || true
+            exit 1
+          fi
+
+          # GraphQL answers 200 with an errors array, so a clean exit is not enough on its own.
+          if jq -e 'has("errors")' "$RUNNER_TEMP/response.json" >/dev/null; then
+            echo "::error::createCommitOnBranch returned errors:"
+            jq '.errors' "$RUNNER_TEMP/response.json"
+            exit 1
+          fi
+
+          jq -r '"Committed " + .data.createCommitOnBranch.commit.oid + " -> " + .data.createCommitOnBranch.commit.url' \
+            "$RUNNER_TEMP/response.json"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

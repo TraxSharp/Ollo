@@ -63,11 +63,14 @@ docker run --rm -v ollo_ami:/a -v "$PWD":/in:ro alpine cp /in/your-recording.wav
     Ollo__DataRoot=/tmp/x dotnet bin/Release/net10.0/Ollo.dll --trax-export-client ../../web/src/trax/manifest.json && \
     cd ../.. && trax client --manifest web/src/trax/manifest.json --out web/src/trax --documents "web/src/graphql/*.graphql"'
   ```
-- **A NuGet package:** change its version in `src/Ollo/Directory.Packages.props`, then refresh the lock files.
+- **A NuGet package:** change its version in `src/Ollo/Directory.Packages.props`, then refresh the three lock files:
+  the server's, the Mac app's server's (`packages.mac.lock.json`, restored with `-p:OlloMac=true`) and the tests'.
   The image build restores in locked mode, so it fails until you do. To refresh them, run:
   ```bash
-  bash ops/test/run.sh --out src/Ollo/packages.lock.json --out src/Ollo/tests/Ollo.Tests/packages.lock.json \
-    'dotnet restore src/Ollo --force-evaluate && dotnet restore src/Ollo/tests/Ollo.Tests/Ollo.Tests.csproj --force-evaluate'
+  bash ops/test/run.sh --out src/Ollo/packages.lock.json --out src/Ollo/packages.mac.lock.json \
+    --out src/Ollo/tests/Ollo.Tests/packages.lock.json \
+    'dotnet restore src/Ollo -p:OlloMac=true --force-evaluate && dotnet restore src/Ollo --force-evaluate && \
+     dotnet restore src/Ollo/tests/Ollo.Tests/Ollo.Tests.csproj --force-evaluate'
   ```
 - **A base image:** the digests are the `ARG`s at the top of `ops/docker/Dockerfile`. Look up a new one with
   `docker buildx imagetools inspect <image:tag>`.
@@ -81,3 +84,25 @@ The code follows Trax's analyzers. A few of their rules:
 - no `DateTimeOffset.UtcNow`: use the injected `TimeProvider`;
 - methods of 60 lines or fewer;
 - async I/O.
+
+## Dependency updates
+
+Dependabot (`.github/dependabot.yml`) proposes updates every week, each as a pull request that CI tests like any
+other and that is merged by hand:
+
+- **NuGet** (`src/Ollo`): Trax's packages in one pull request, the other minor and patch updates in another, and each
+  major on its own. sherpa-onnx is left out: it moves by hand with the image's and the Mac app's sherpa-onnx tools.
+- **npm**: the page (`web`) and the release tooling (the root), grouped the same way.
+- **GitHub Actions**, by commit SHA, and the **base images** in `ops/docker`, by digest.
+- **Sparkle** (`mac`): security updates only, since a new version also moves the release workflow's Sparkle tools,
+  the notices and docs/releasing.md, by hand.
+
+Each waits seven days after a release is published before proposing it, so a hijacked version is usually caught and
+pulled first. Security updates come at once, grouped per ecosystem.
+
+A NuGet pull request changes `Directory.Packages.props` but not the lock files, so CI fails on it at first.
+`.github/workflows/dependabot_lockfiles.yml` heals it: it reverts any `VersionOverride` Dependabot wrote into a
+project file, regenerates the three lock files with the commands above (in the SDK image the Dockerfile pins), and
+commits them to the pull request's branch, signed by GitHub. That commit's CI run then waits for an approval: on the
+pull request, press **Approve and run**, once, and CI tests the healed branch. If the restore itself fails, the
+update needs a pin raised by hand.
