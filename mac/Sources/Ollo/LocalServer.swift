@@ -72,7 +72,13 @@ final class LocalServer {
             "--Ollo:TimeZone=\(TimeZone.current.identifier)",
             "--Ollo:Threads=\(Self.performanceCores())",
         ]
-        if let modelURL = Config.modelURL { args.append("--Ollo:ModelUrl=\(modelURL)") }
+        if let modelURL = Config.modelURL {
+            // Set in Settings, which checks it, or with `defaults write`, which doesn't.
+            guard PrivateNetwork.allows(url: modelURL) else {
+                throw Failure(message: PrivateNetwork.refusal(modelURL) + " Choose another in Settings → AI Models.")
+            }
+            args.append("--Ollo:ModelUrl=\(modelURL)")
+        }
         if let model = Config.model { args.append("--Ollo:Model=\(model)") }
         if Config.modelOnDemand {
             args.append("--Ollo:ModelOnDemand=true")

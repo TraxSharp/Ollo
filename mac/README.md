@@ -186,6 +186,10 @@ Settings (⌘,) has six tabs:
   loaded with too little context for long meetings (it uses LM Studio's `lms`). The server sends the model as much
   transcript at once as the model has room for (`Ollo:SummaryPartChars`). Search by meaning (an embedding model) is
   optional; double-checks (a decision model) need llama-server.
+  The model server must be on this Mac or your own network: loopback, 10.x, 172.16–31.x, 192.168.x, IPv6 ULA
+  (fc00::/7) and link-local (fe80::/10), Tailscale (100.64.0.0/10, fd7a:115c:a1e0::/48, `*.ts.net`), `.local` names,
+  or `host.docker.internal`. Settings refuses any other address, and so does starting the server (for one set with
+  `defaults write`); the server checks the same table on every connection.
   - *Speech tools*: whether they're downloaded, and *Download…* (it lists what it fetches first) if they aren't.
   - *Load the model only while summarizing* (LM Studio): the server loads the model with room for 32K tokens when a
     summary (or Ask) needs it, through LM Studio's own API, and unloads it after ten quiet minutes. Only a model

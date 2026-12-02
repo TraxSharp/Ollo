@@ -287,7 +287,7 @@ private final class GeneralPane: NSViewController {
         let local = Config.mode != .remote
         modePopup.selectItem(at: local ? 0 : 1)
         modeNote.stringValue = local
-            ? "Recordings are transcribed and summarized on this Mac. Nothing leaves it, apart from your notes if you connect them to a git repo."
+            ? "Recordings are transcribed on this Mac and summarized by your AI app, on this Mac or your own network. They go nowhere else, apart from your notes if you connect them to a git repo."
             : "Ollo shows the meetings on \(Config.serverURL?.host ?? "your server"). Choose “A server…” again to change which one."
         port.stringValue = "\(Config.localPort)"
         port.isEnabled = local
@@ -515,7 +515,7 @@ private final class ModelsPane: NSViewController {
         advanced.alignment = .leading
 
         view = UI.page([
-            UI.note("Ollo transcribes meetings itself. To summarize them and answer questions about them, it uses a free AI app on this Mac. Your meetings never leave this Mac."),
+            UI.note("Ollo transcribes meetings itself. To summarize them and answer questions about them, it uses a free AI app on this Mac, or on a computer of your own network. Ollo refuses any other address, so your meetings go nowhere else."),
             statusBox,
             UI.separator(),
             UI.labeled("AI app", UI.row([appPopup, UI.button("Check Again", self, #selector(check)), spinner])),
@@ -602,6 +602,11 @@ private final class ModelsPane: NSViewController {
         checking?.cancel()
         spinner.startAnimation(nil)
         let base = selectedBase
+        guard base.isEmpty || PrivateNetwork.allows(url: base) else {
+            spinner.stopAnimation(nil)
+            found = nil
+            return show(icon: "xmark.octagon.fill", tint: .systemRed, title: "That address isn't on your own network", text: PrivateNetwork.refusal(base))
+        }
         checking = Task {
             let status = base.isEmpty ? AIStatus(base: base, models: nil) : await AIModels.status(base)
             guard !Task.isCancelled else { return }
@@ -778,6 +783,10 @@ private final class ModelsPane: NSViewController {
 
     @objc private func applyChanges() {
         let base = selectedBase
+        guard base.isEmpty || PrivateNetwork.allows(url: base) else {
+            UI.tell("That address isn't on your own network", PrivateNetwork.refusal(base))
+            return
+        }
         Config.modelURL = base
         Config.model = modelPopup.selectedItem?.representedObject as? String
         Config.embeddingModel = embedPopup.selectedItem?.representedObject as? String
