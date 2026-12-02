@@ -39,4 +39,20 @@ public sealed partial class PageSteps(PageWorld world)
     [Then(@"^the summary has the (?:decision|action item) ""([^""]*)""$")]
     public Task SummaryLists(string text) =>
         Expect(Moves.Summary(world.Page).Locator("li").Filter(new() { HasText = text }).First).ToBeVisibleAsync();
+
+    [Then(@"^the window itself doesn't scroll$")]
+    public async Task WindowStill()
+    {
+        var overflow = await world.Page.EvaluateAsync<int>("() => document.scrollingElement.scrollHeight - window.innerHeight").ConfigureAwait(false);
+        Assert.That(overflow, Is.LessThanOrEqualTo(0), "the window scrolls: its content is taller than the window");
+    }
+
+    [Then(@"^the (list|open meeting) scrolls on its own$")]
+    public async Task ColumnScrolls(string column)
+    {
+        var selector = string.Equals(column, "list", StringComparison.Ordinal) ? ".main" : ".panel";
+        var scrolls = await world.Page.Locator(selector).EvaluateAsync<bool>(
+            "e => e.scrollHeight > e.clientHeight && ['auto', 'scroll'].includes(getComputedStyle(e).overflowY)").ConfigureAwait(false);
+        Assert.That(scrolls, Is.True, $"the {column} doesn't scroll by itself");
+    }
 }

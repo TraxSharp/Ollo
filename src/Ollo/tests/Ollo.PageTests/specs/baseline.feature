@@ -15,3 +15,18 @@ Feature: The page
     Then the summary says "They talked."
     And the summary has the decision "Ship it"
     And the summary has the action item "Send the notes"
+
+  Scenario: The list and the open meeting each scroll on their own
+    Given Ada uses Ollo in a browser
+    And Ada has a meeting "Quarter review" with long notes
+    And Ada has a meeting "Monday sync"
+    And Ada has a meeting "Pricing review"
+    And Ada has a meeting "Design crit"
+    And Ada has a meeting "Hiring loop"
+    And Ada has a meeting "Vendor call"
+    And Ada has a meeting "Retro"
+    When Ada opens the meeting "Quarter review"
+    Then the summary has the decision "Decision 30: we keep the long-standing plan for the quarter as written"
+    And the window itself doesn't scroll
+    And the open meeting scrolls on its own
+    And the list scrolls on its own

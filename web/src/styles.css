@@ -380,6 +380,25 @@ textarea {
   padding: 22px 32px 60px;
   min-width: 0;
 }
+/* Each column scrolls on its own and the window never does, so the list and the open meeting each have one scroll bar
+   at their own edge, not the window's beside the panel's. Narrow screens stack the columns and scroll the window. */
+@media (min-width: 721px) {
+  .shell {
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .main {
+    height: 100vh;
+    height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .sidebar,
+  .panel {
+    overscroll-behavior: contain;
+  }
+}
 .main-head {
   display: flex;
   align-items: flex-end;
@@ -2875,6 +2894,8 @@ details.setup-alt summary {
   .shell,
   .shell.has-panel {
     display: block !important;
+    height: auto !important;
+    overflow: visible !important;
   }
   .shell > :not(.panel),
   .panel-resizer,
