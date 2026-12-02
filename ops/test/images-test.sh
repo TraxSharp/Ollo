@@ -45,6 +45,16 @@ by_name=$(connect registry.npmjs.org:443)
 check "an allowed name is let through to be tried ($by_name)" bash -c "[[ '$by_name' != *' 403 '* ]]"
 by_address=$(connect 198.51.100.7:443)
 check "an address whose reverse name is allowed is still refused ($by_address)" bash -c "[[ '$by_address' == *' 403 '* ]]"
+# Docker Hub hands out its layers from whichever store is near the client: GitHub's runners get S3, a Mac often gets
+# Cloudflare. Every one of them must be reachable, and nothing else on the same clouds.
+for host in production.cloudfront.docker.com docker-images-prod.6aa30f8b08e16409b46e0173d6de2f56.r2.cloudflarestorage.com \
+    docker-images-prod.s3.dualstack.us-east-1.amazonaws.com docker-images-prod.s3.us-east-1.amazonaws.com \
+    docker-images-prod.s3.amazonaws.com; do
+    got=$(connect "$host:443")
+    check "Docker Hub's layer store $host is let through ($got)" bash -c "[[ '$got' != *' 403 '* ]]"
+done
+other=$(connect someone-elses-bucket.s3.dualstack.us-east-1.amazonaws.com:443)
+check "another S3 bucket is refused ($other)" bash -c "[[ '$other' == *' 403 '* ]]"
 
 echo "2. the server pod's Tailscale container"
 TS=$(sed -n 's/^ *image: \(docker\.io\/tailscale\/tailscale@sha256:[0-9a-f]\{64\}\)$/\1/p' ops/server/pod.yaml.in | head -1)
