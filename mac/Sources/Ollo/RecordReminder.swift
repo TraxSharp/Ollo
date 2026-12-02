@@ -24,7 +24,9 @@ final class RecordReminder: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Notifications need a real app bundle: `swift run` and the tests have none, and the center throws without one.
-    private static var center: UNUserNotificationCenter? {
+    /// Nonisolated, so requestPermission can ask for it off the main actor: a center the main actor held and then
+    /// sent to the nonisolated requestAuthorization is refused as a possible data race by Xcode's compiler.
+    nonisolated private static var center: UNUserNotificationCenter? {
         Bundle.main.bundleIdentifier == nil || Bundle.main.bundleURL.pathExtension != "app" ? nil : .current()
     }
 
@@ -48,7 +50,7 @@ final class RecordReminder: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Asks macOS to allow Ollo's notifications (its prompt, the first time); true if they're allowed.
-    func requestPermission() async -> Bool {
+    nonisolated func requestPermission() async -> Bool {
         guard let center = Self.center else { return false }
         return (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
     }
