@@ -64,6 +64,9 @@ What Sparkle does with an app signed ad hoc, as releases are until there is a De
 - **Translocation and read-only volumes.** Sparkle can't replace an app that runs from the DMG or from a translocated
   copy (a quarantined app opened where it was downloaded), and by default doesn't tell you. So Ollo offers to move
   itself to Applications when it runs from either.
+- **No cookies, no profile.** Sparkle fetches the feed with URLSession's shared cookie storage, and GitHub sets
+  cookies. Ollo refuses all cookies there before Sparkle starts (and forgets any kept from before), so the update
+  check neither keeps nor sends any. `SUEnableSystemProfiling` is off: no system profile goes with it.
 - **Checking on its own.** Sparkle asks on the second launch whether to check automatically (*Check Automatically*
   is the default button); Settings → General changes it later.
 

@@ -10,6 +10,7 @@ final class Updater {
     private let controller: SPUStandardUpdaterController?
 
     init(info: [String: Any] = Bundle.main.infoDictionary ?? [:]) {
+        Self.refuseCookies()
         // Sparkle asks on the second launch whether to check on its own, "Check Automatically" first.
         controller = Self.isConfigured(info)
             ? SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
@@ -36,6 +37,15 @@ final class Updater {
         }
         NSApp.activate()
         controller.checkForUpdates(nil)
+    }
+
+    /// The update check keeps and sends no cookies. Sparkle fetches the feed and the update with URLSession's default
+    /// configuration, which uses this app's shared cookie storage, and GitHub sets cookies (one lasts a year). Ollo
+    /// itself needs none there (the page's are WebKit's own), so the storage refuses them all and forgets any it had.
+    /// Called before Sparkle starts.
+    nonisolated static func refuseCookies(_ storage: HTTPCookieStorage = .shared) {
+        storage.cookieAcceptPolicy = .never
+        storage.removeCookies(since: .distantPast)
     }
 
     /// Updates are on with a feed and a public key to check updates against.
