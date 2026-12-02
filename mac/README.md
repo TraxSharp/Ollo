@@ -86,9 +86,13 @@ downloaded until you say so. The first start on this Mac asks first, listing wha
 | Voice activity model (Silero) | github.com | 0.6 MB |
 | **In all** | | **about 602 MB** |
 
-They go in `~/Library/Application Support/Ollo/stt`, from the same places the server image gets them. Every file is
-checked against a SHA-256 hash that ships with the app (`ops/docker/models.sha256`, `mac/Resources/stt-macos.sha256`);
-the folder is put in place only once all of them match, and anything that doesn't is thrown away, never run.
+They go in `~/Library/Application Support/Ollo/stt`, from the same places the server image gets them. Each download
+is checked against its own SHA-256 pinned in `SpeechTools.swift`, and every file Ollo uses against one that ships with
+the app (`ops/docker/models.sha256`, `mac/Resources/stt-macos.sha256`). Each archive is unpacked in a folder of its
+own, and only the pinned files (and the models' READMEs and licence) are taken from it: sherpa-onnx's other tools,
+its headers and the models' scripts and samples are left behind. The folder is put in place only once everything
+matches, and anything that doesn't is thrown away, never run. Before each start, Ollo removes anything else that
+has appeared in the folder and hashes the tools and libraries again (only those changed since it last did).
 
 *Download* fetches them and remembers the yes. *Not Now* is remembered too: Ollo starts without them, and everything
 works but transcription. Settings → AI Models → *Download…* asks again, and so does starting a recording without them

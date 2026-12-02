@@ -157,6 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The speech tools, on this Mac: downloaded only once someone said yes, asked the first time. Not Now starts
     /// Ollo without them (everything but transcription works).
     private func prepareSpeechTools() async throws {
+        if let pinned = try? SpeechTools.pinned() { SpeechTools.prune(root: Paths.stt, pinned: pinned) }
         switch SpeechTools.next(ready: SpeechTools.ready(), consent: SpeechConsent.stored()) {
         case .ready:
             // Downloaded already, from before there was a question too: it never asks again.
