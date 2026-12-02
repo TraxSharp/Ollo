@@ -26,12 +26,22 @@ public sealed class ModelClient(HttpClient http, IOptions<OlloOptions> options, 
 
     public string Model => options.Value.Model;
 
-    /// <summary>The handler for <see cref="OlloOptions.ModelSocket"/>: every connection goes to that Unix socket.</summary>
-    public static HttpMessageHandler Handler(OlloOptions o)
+    /// <summary>
+    /// The handler every model call goes through: to an address on this Mac or your own network only
+    /// (<see cref="PrivateConnections"/>), or, with <see cref="OlloOptions.ModelSocket"/>, every connection to that Unix
+    /// socket.
+    /// </summary>
+    public static HttpMessageHandler Handler(OlloOptions o) => Handler(o, PrivateConnections.System);
+
+    /// <inheritdoc cref="Handler(OlloOptions)"/>
+    public static HttpMessageHandler Handler(OlloOptions o, PrivateConnections connections)
     {
         var handler = new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
         if (string.IsNullOrEmpty(o.ModelSocket))
+        {
+            handler.ConnectCallback = connections.Connect;
             return handler;
+        }
         var path = o.ModelSocket;
         handler.UseProxy = false;
         handler.ConnectCallback = async (_, ct) =>

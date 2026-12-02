@@ -68,7 +68,7 @@ export function AskView({
       ) : (
         <p className="muted small">
           Answered by your own AI app from the meetings that match best{project ? ` in ${project.name}` : ""}. Nothing leaves
-          your computer.
+          this Mac or your own network.
         </p>
       )}
       {history.length === 0 && (

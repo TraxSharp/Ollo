@@ -59,6 +59,12 @@ var options =
     ?? new OlloOptions();
 Directory.CreateDirectory(Path.Combine(options.DataRoot, "intake"));
 
+// The model server reads every transcript: Ollo uses one on this Mac or your own network only, and says so at once
+// rather than at the first summary (Summaries/PrivateNetwork.cs). Every connection is checked again as it is made.
+if (string.IsNullOrEmpty(options.ModelSocket)
+    && await PrivateNetwork.Refusal(options.ModelUrl, System.Net.Dns.GetHostAddressesAsync, CancellationToken.None).ConfigureAwait(false) is { } refusal)
+    throw new InvalidOperationException(refusal);
+
 // -- Who may call --------------------------------------------------------------
 // Two keys, two roles. No key in configuration means nobody can call: the host still starts (the tests start
 // it that way), and every operation is refused.
