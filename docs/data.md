@@ -41,7 +41,7 @@ your own user, with your user's network access. The server listens on `127.0.0.1
 | Meetings: the database, transcripts, summaries, search indexes | `~/Library/Application Support/Ollo/data` | Until you delete them |
 | A recording waiting to be transcribed | `intake/` in that folder | Until its transcript is written, then deleted. If transcription fails, the recording and its work files stay until you press **Retry** (which needs them) or **Discard** |
 | Speech tools and models (about 600 MB, downloaded once you agree, and checked against the SHA-256 sums inside the app) | `~/Library/Application Support/Ollo/stt` | Until you uninstall, or *Re-download* in Settings → Storage |
-| Logs (`server.log`, `sync.log`) | `~/Library/Logs/Ollo` | Each is started afresh past 10 MB, keeping one older copy. `sync.log` names recordings and meetings by the first 12 digits of their hash, never by file name or title |
+| Logs (`app.log`, `server.log`, `sync.log`) | `~/Library/Logs/Ollo` | Until Settings → Storage → **Clear Logs**; each is started afresh past 10 MB, keeping one older copy. `sync.log` names recordings and meetings by the first 12 digits of their hash, never by file name or title |
 | Inbox, notes | `~/Ollo/inbox`, `~/Ollo/notes`, readable by your user only | As above |
 | A recording the app refused (too big, say) | `~/Ollo/refused` | Until you delete it: nothing clears that folder |
 | The page's own storage: its session (the key, while the window is open), a recording in progress (IndexedDB `ollo-recorder`), caches | `~/Library/WebKit/net.traxsharp.ollo`, `~/Library/Caches/net.traxsharp.ollo`, `~/Library/HTTPStorages/net.traxsharp.ollo` | A recording until it's uploaded; the rest until you uninstall |

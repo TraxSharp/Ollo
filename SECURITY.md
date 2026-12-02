@@ -187,8 +187,8 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   account could sign an update. Each release waits for the maintainer's approval, and you can turn the check off.
 - **The app's only calls out** are these: the first start's downloads (once you agree), the update check, the model
   server you choose, and your notes repo if you connect one.
-- **`ollo://` links** (from Shortcuts, say) ask before they record, mute or sync, unless you started them from
-  Ollo itself.
+- **`ollo://` links** that record, mute or sync always ask first, whichever app is in front, since a link can come
+  from any app or web page. Shortcuts actions and Ollo's own menus act at once.
 - **Where the keys can be kept** (Settings → General → *Keep them in*):
   - **This Mac's Keychain** (the default): generic passwords of service "Ollo" in your login Keychain.
   - **Nowhere:** in memory only. In this mode, two random keys made each launch; with a server, typed when the app
@@ -208,7 +208,7 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   |---|---|
   | Meetings: the database, transcripts, summaries, notes waiting to be fetched | `~/Library/Application Support/Ollo/data` |
   | Speech tools and models | `~/Library/Application Support/Ollo/stt` |
-  | Logs (`server.log`, `sync.log`; the sync log names meetings by hash, never by title) | `~/Library/Logs/Ollo` |
+  | Logs (`app.log`, `server.log`, `sync.log`; the sync log names meetings by hash, never by title) | `~/Library/Logs/Ollo` |
   | Inbox, Obsidian notes, refused recordings, the sync job's state (readable by your user only) | `~/Ollo` |
   | The page's storage and caches (a recording in progress until it's uploaded) | `~/Library/WebKit/net.traxsharp.ollo`, `~/Library/Caches/net.traxsharp.ollo`, `~/Library/HTTPStorages/net.traxsharp.ollo` |
   | Settings | the app's preferences (`net.traxsharp.ollo`) |
