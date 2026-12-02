@@ -1,7 +1,8 @@
 #!/bin/bash
 # ---------------------------------------------------------------------------
 # Runs the tests in a container, never on your machine itself (Docker Desktop, or any Docker):
-#   bash ops/test/run.sh                       the host's unit and integration tests, then the sync job's and keys.sh's checks
+#   bash ops/test/run.sh                       the host's unit and integration tests, then the sync job's and keys.sh's checks,
+#                                              then (beside the workbench, with Docker) ops/test/images-test.sh
 #   bash ops/test/run.sh 'bash ops/test/host-tests.sh'          one script (run from the copy's root)
 #   bash ops/test/run.sh --out src/Ollo/packages.lock.json 'dotnet restore src/Ollo'
 #                                              copy a file or folder back from the container afterwards
@@ -27,7 +28,9 @@ while [ $# -gt 0 ]; do
         *) break ;;
     esac
 done
-CMD=${1:-'bash ops/test/host-tests.sh && bash ops/test/sync-test.sh && bash ops/test/keys-test.sh'}
+ALL=no
+[ $# -gt 0 ] || ALL=yes
+CMD=${1:-'bash ops/test/host-tests.sh && bash ops/test/ops-test.sh && bash ops/test/sync-test.sh && bash ops/test/keys-test.sh'}
 
 docker compose build -q egress
 docker compose up -d egress
@@ -69,4 +72,6 @@ for path in ${OUT[@]+"${OUT[@]}"}; do
     docker exec "$NAME" tar -cf - -C /home/agent/Ollo "$path" | tar -xf - && echo "copied back: $path"
 done
 [ "$CLEAN" = no ] || docker rmi "$IMAGE" >/dev/null
+# The checks that need Docker itself (the proxy's and the server pod's images) run here, not in the workbench.
+[ "$ALL" = no ] || bash ops/test/images-test.sh || status=$?
 exit $status

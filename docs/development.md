@@ -15,7 +15,7 @@ download goes through the allowlist proxy in `ops/docker/egress/squid.conf`.
 | `mac/` | The Mac app ([mac/README.md](../mac/README.md)). |
 | `ops/server/` | The server setup: the pod, its firewall, the build, and the Mac-side `deploy.sh` and `keys.sh`. See [server.md](server.md). |
 | `ops/test/` | The test runner and the end-to-end checks. |
-| `.github/workflows/` | CI (`ci.yml`): the NUnit suite in the workbench, the page's type-check and `node --test`, the Mac app's `swift build` and `swift test`, and the release tooling's `npm test`. Releases (`release.yml`), dispatched by hand: see [releasing.md](releasing.md). |
+| `.github/workflows/` | CI (`ci.yml`): the NUnit suite and the sync job's quick checks in the workbench, the image checks, the page's type-check and `node --test`, the Mac app's `swift build` and `swift test`, and the release tooling's `npm test`. Releases (`release.yml`), dispatched by hand: see [releasing.md](releasing.md). |
 | `package.json`, `.releaserc.json`, `.github/release/` | The release tooling: semantic-release and the plugin that adds pull requests' release notes, with their tests (`npm test` at the root, in a container: `docker run --rm -v "$PWD":/src:ro node:22-bookworm sh -c 'cp -r /src /w && cd /w && npm ci --ignore-scripts && npm test'`). See [releasing.md](releasing.md). |
 | `.github/brand/` | The logo, drawn by `draw.py`. |
 
@@ -28,8 +28,13 @@ bash ops/test/run.sh
 This builds the `workbench` image the first time: the .NET SDK, Node, ffmpeg and the same checked speech models as
 the app. It copies the repository in (it's never mounted), and runs:
 - `host-tests.sh`: the NUnit suite;
+- `ops-test.sh`: quick checks of the sync job against a stand-in for the app (`fake-app.py`), and of
+  `ops/docker/local.sh` with `docker` stubbed;
 - `sync-test.sh`: the sync job against a real Release build of the app, with a stub key command (`OLLO_SYNC_KEY_COMMAND`);
 - `keys-test.sh`: `ops/server/keys.sh`, with `ssh` and the key commands stubbed.
+
+Then, beside the workbench, `images-test.sh` checks what needs Docker itself: the egress proxy's `squid.conf`, and the
+server pod's Tailscale container. It builds and starts only containers of its own, and removes them.
 
 To run one script, pass it in quotes: `bash ops/test/run.sh 'bash ops/test/host-tests.sh'`. `--clean` removes the
 image afterwards; it's about 3.5 GB.
