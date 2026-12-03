@@ -75,9 +75,11 @@ takes the API key from `OLLO_CLOUD_KEY_COMMAND` if you set it (a command that pr
 `op read op://Private/Anthropic/credential`), or asks for it at a hidden prompt, and writes it into the `ollo_keys`
 volume as a file only the app's user can read; never into `.env`. It writes the rest to `.env` (the table below),
 restarts the allowlist proxy with the provider's one host allowed (HTTPS only), and restarts the app. With
-`OLLO_CLOUD_PROVIDER=custom`, set `OLLO_CLOUD_URL` and `OLLO_CLOUD_MODEL` first, or answer its questions.
+`OLLO_CLOUD_PROVIDER=custom`, set `OLLO_CLOUD_URL` and `OLLO_CLOUD_MODEL` first, or answer its questions. Each
+`--cloud` starts afresh: the provider, address and models are the ones you give as you run it, never an earlier
+`--cloud`'s.
 
-| Provider | Address | Summaries, Ask | Checks, live agenda | Search by meaning |
+| Provider | Address | Summaries, Ask, live "so far" | Checks, live agenda | Search by meaning |
 |---|---|---|---|---|
 | `anthropic` | `https://api.anthropic.com/v1` | `claude-opus-5-5` | `claude-haiku-5-5` | none (your local one, or words) |
 | `openai` | `https://api.openai.com/v1` | `gpt-6.2-sol` | `gpt-6-luna` | `text-embedding-3-small` |

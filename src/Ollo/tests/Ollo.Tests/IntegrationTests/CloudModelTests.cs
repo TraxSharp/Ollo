@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 
 namespace Ollo.Tests.IntegrationTests;
@@ -169,6 +170,63 @@ public class CloudModelTests
         await Until(() => Host.Cloud.Requests.Any(r => r.Body.Contains("open plan", StringComparison.Ordinal))).ConfigureAwait(false);
         Assert.That(string.Join('\n', Host.Cloud.Requests.Select(r => r.Body)), Does.Not.Contain("private plan"));
     }
+
+    [Test]
+    public async Task AKeepLocalProjectsTags_AreNeverSentToTheCloud_WithAnotherMeeting()
+    {
+        Start();
+        var project = await Host.Project("Private", keepLocal: true).ConfigureAwait(false);
+        Host.Local.Answer = Notes(tag: "acme takeover", task: "Send the notes");
+        var kept = await Host.Transcribed("private tagged", project).ConfigureAwait(false);
+        await Host.Summarized(kept).ConfigureAwait(false);
+        await Host.Health().ConfigureAwait(false); // the summary's tags go on the meeting
+        var alsoKept = await Host.Transcribed("private second", project).ConfigureAwait(false);
+        await Host.Summarized(alsoKept).ConfigureAwait(false);
+        Assert.That(Host.Local.Prompts.Last(), Does.Contain("acme-takeover"), "the local model is told the tags you use (stored as acme-takeover)");
+
+        var open = await Host.Transcribed("open after").ConfigureAwait(false);
+        await Host.Summarized(open).ConfigureAwait(false);
+
+        Assert.That(Host.Cloud.Model.Prompts.Single(), Does.Contain("Meeting: open after"));
+        Assert.That(string.Join('\n', Host.Cloud.Requests.Select(r => r.Body)), Does.Not.Contain("acme-takeover"), "a Keep-local meeting's tags stayed local");
+    }
+
+    [Test]
+    public async Task RefilingARecording_OutOfAKeepLocalProject_NeverSendsThatProjectsBriefToTheCloud()
+    {
+        Start();
+        var project = await Host.Project("Private", keepLocal: true).ConfigureAwait(false);
+        Host.Local.Answer = Notes(tag: "private", task: "Wire the acme escrow");
+        var earlier = await Host.Transcribed("private earlier", project).ConfigureAwait(false);
+        await Host.Summarized(earlier).ConfigureAwait(false);
+        await Host.Health().ConfigureAwait(false);
+
+        var session = await Host.Record(project).ConfigureAwait(false);
+        Assert.That(session.Agenda.Following(Ollo.Live.Agenda.AgendaKinds.Brief, _ => true).Select(e => e.Text), Does.Contain("Wire the acme escrow"), "the Brief showed");
+        using (var client = Host.Client())
+        using (var refiled = await client.PostAsJsonAsync($"/live/{session.Id}/agenda", new { projectKey = (string?)null }).ConfigureAwait(false))
+            Assert.That((int)refiled.StatusCode, Is.EqualTo(200));
+        LiveSay(session, "about the acme escrow wiring", "we decided the open plan", "is the escrow done?");
+        await Until(() => Host.Cloud.Requests.Any(r => r.Body.Contains("open plan", StringComparison.Ordinal))).ConfigureAwait(false);
+        await Task.Delay(2500).ConfigureAwait(false);
+
+        Assert.That(string.Join('\n', Host.Cloud.Requests.Select(r => r.Body)), Does.Not.Contain("Wire the acme escrow"), "the Keep-local project's Brief stayed local");
+        Assert.That(session.Agenda.Following(Ollo.Live.Agenda.AgendaKinds.Brief, _ => true), Is.Empty);
+    }
+
+    /// <summary>Notes as the local fake model writes them, with one tag and one action item of your choosing.</summary>
+    private static string Notes(string tag, string task) =>
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            title = "Fake meeting title",
+            gist = "Notes",
+            summary = "They talked.",
+            decisions = new[] { new { text = "Ship it", turns = new[] { 1 } } },
+            actionItems = new[] { new { owner = "You", task, turns = new[] { 1 } } },
+            questions = Array.Empty<string>(),
+            tags = new[] { tag },
+            misheard = Array.Empty<object>(),
+        });
 
     [Test]
     public async Task TheKey_NeverAppearsInLogs_Answers_OrUrls_EvenWhenTheProviderRefusesIt()

@@ -17,7 +17,7 @@ public static class McpToolList
     public static JsonArray Tools() =>
     [
         Tool(Search, "Search the user's meetings",
-            "Finds meetings by words (and by meaning, when Ollo has an embedding model). Returns each match's id, date, title, "
+            "Finds meetings by words (and by meaning, when Ollo has an embedding model on your own model server). Returns each match's id, date, title, "
             + "project and gist, with the passages that matched. Use get_meeting with an id for the whole notes.",
             Properties(
                 ("query", Prop("string", "What to look for: words, a name, a topic or a question.")),

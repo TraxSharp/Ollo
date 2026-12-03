@@ -22,6 +22,9 @@ internal sealed class AgendaEntry
 
     public EarlierMeetingRef? From { get; init; }
 
+    /// <summary>For a Brief item: the project whose memory it came from (a live check asks about it only for that project).</summary>
+    public string? Project { get; init; }
+
     public string? Now { get; init; }
 
     public required double Probability { get; set; }

@@ -44,7 +44,7 @@ import Testing
 
     @Test func theWarning_saysWhatIsSent_whoseTermsApply_andWhoToTell() {
         let text = CloudSettings.warning(host: "api.anthropic.com")
-        for part in ["full transcript", "notes", "memory", "live transcript", "Ask questions", "audio is never sent", "terms", "train", "people on your calls", "Keep local"] {
+        for part in ["full transcript", "notes", "memory", "live transcript", "Ask questions", "so far", "Catch me up", "titles and gists", "embedding model", "speakers", "tags", "Keep-local project's meetings, name and tags are never sent", "audio is never sent", "terms", "train", "people on your calls", "Keep local"] {
             #expect(text.contains(part), "the warning names: \(part)")
         }
     }

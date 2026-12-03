@@ -87,13 +87,13 @@ public sealed class LiveTagger(
             var localFree = await Available(ct).ConfigureAwait(false);
             foreach (var session in open)
             {
-                var route = await Route(session, ct).ConfigureAwait(false);
+                var (route, project) = await Route(session, ct).ConfigureAwait(false);
                 if (!(route == ModelRoute.Cloud ? cloud.Connected : localFree))
                     continue;
                 using var routed = RouteScope.Use(route);
                 var lines = session.Since(0).Select(l => l with { Text = corrector.Fix(l.Text) }).ToList();
                 if (lines.Count >= session.Tagged + NewLines)
-                    await checks.Tick(session, lines, ct).ConfigureAwait(false);
+                    await checks.Tick(session, lines, project, ct).ConfigureAwait(false);
                 if (Due(session))
                     await Gist(bus, session, lines, ct).ConfigureAwait(false);
             }
@@ -104,17 +104,21 @@ public sealed class LiveTagger(
         }
     }
 
-    /// <summary>Where this recording's requests go: the cloud model only when its project doesn't keep it local.</summary>
-    private async Task<ModelRoute> Route(LiveSession session, CancellationToken ct)
+    /// <summary>
+    /// Where this recording's requests go (the cloud model only when its project doesn't keep it local), and the project
+    /// that was decided for: the live checks use that project's memory only (<see cref="LiveChecks.Tick"/>).
+    /// </summary>
+    private async Task<(ModelRoute Route, string? Project)> Route(LiveSession session, CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
         var catalog = scope.ServiceProvider.GetRequiredService<MeetingCatalog>();
-        return scope.ServiceProvider.GetRequiredService<ModelPlace>().RouteFor(await catalog.KeepsLocal(session.Agenda.ProjectKey, ct).ConfigureAwait(false));
+        var project = session.Agenda.ProjectKey;
+        return (scope.ServiceProvider.GetRequiredService<ModelPlace>().RouteFor(await catalog.KeepsLocal(project, ct).ConfigureAwait(false)), project);
     }
 
     /// <summary>Whether this recording's model answers now: the cloud model's last check, or the local link free of a summary.</summary>
     private async Task<bool> Available(LiveSession session, CancellationToken ct) =>
-        await Route(session, ct).ConfigureAwait(false) == ModelRoute.Cloud ? cloud.Connected : await Available(ct).ConfigureAwait(false);
+        (await Route(session, ct).ConfigureAwait(false)).Route == ModelRoute.Cloud ? cloud.Connected : await Available(ct).ConfigureAwait(false);
 
     private async Task<bool> Available(CancellationToken ct)
     {
@@ -166,7 +170,7 @@ public sealed class LiveTagger(
         await _model.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            using var routed = RouteScope.Use(await Route(session, ct).ConfigureAwait(false));
+            using var routed = RouteScope.Use((await Route(session, ct).ConfigureAwait(false)).Route);
             var (recap, problem) = await Ask(session, asked, ct).ConfigureAwait(false);
             session.Agenda.CatchUp = asked with { Pending = false, Recap = recap, Problem = problem };
         }

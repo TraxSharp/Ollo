@@ -46,8 +46,11 @@ public class LoadTranscript(MeetingPaths paths, MeetingCatalog catalog, ModelPla
 
         // No words (a recording of silence) is no parts: AskModel then writes that, without asking the model.
         var timeline = await catalog.Timeline(CancellationToken).ConfigureAwait(false);
+        // Asked of the cloud model, a Keep-local project's meetings lend no tags (their tags come from their words).
+        var kept = route == ModelRoute.Local ? new HashSet<string>(StringComparer.Ordinal) : timeline.Projects.Where(p => p.KeepLocal).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
         var used = timeline
-            .Meetings.SelectMany(m => m.Tags)
+            .Meetings.Where(m => m.ProjectKey is null || !kept.Contains(m.ProjectKey))
+            .SelectMany(m => m.Tags)
             .GroupBy(t => t.ToLowerInvariant(), StringComparer.Ordinal)
             .OrderByDescending(g => g.Count())
             .Take(60)

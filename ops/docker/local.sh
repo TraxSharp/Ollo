@@ -75,18 +75,27 @@ cloud_on() {
             case $host in
                 *.*) ;;
                 *) echo "The address must be https://<a host name>/..., on port 443 (the proxy lets nothing else out)." >&2; exit 1 ;;
-            esac ;;
+            esac
+            # A custom API has no default model: the app refuses to start without one.
+            [ -n "${OLLO_CLOUD_MODEL:-}" ] || read -r -p "The model's name, as the API lists it: " OLLO_CLOUD_MODEL
+            [ -n "${OLLO_CLOUD_MODEL:-}" ] || { echo "A custom API needs a model name." >&2; exit 1; } ;;
         *) echo "The provider must be anthropic, openai or custom." >&2; exit 1 ;;
     esac
     cat <<WARN
 
 A cloud model sends your meetings to $host, outside this Mac. It is sent, for every meeting outside a project you
 mark "Keep local":
-  - the full transcript, your title, your notes and your notes at moments in the meeting, to write the summary;
-  - the summary's points and the transcript lines they cite, to check them;
-  - earlier meetings' open action items and decisions of the same project (its memory), for follow-ups;
-  - while you record: the live transcript, in windows of the last minutes, every 20 seconds, for the live agenda;
-  - your Ask questions, with the passages of your meetings found for them.
+  - the full transcript, with the names you gave the speakers, your title, the date, your notes and your notes at
+    moments in the meeting, the tags you use, your corrections' spellings and your projects' names, to write the summary;
+  - the summary's points with the lines they cite, and the project's open action items and decisions from earlier
+    meetings (its memory), to check and follow them up; for a meeting with no project, your projects' recent meeting
+    titles and gists, to suggest where it belongs;
+  - while you record: the newest lines of the live transcript every 20 seconds, with the project's memory, for the
+    live agenda; the whole live transcript every 5 minutes, for its "so far"; and the stretch you ask Catch me up about;
+  - your Ask questions, with the notes and passages of your meetings found for them;
+  - with the provider's embedding model (OpenAI's) and none of your own: the text of your meetings, earlier ones too,
+    and of what is searched for, to search by meaning.
+A Keep-local project's meetings, name and tags are never sent.
 Speech recognition stays on this Mac: the audio is never sent.
 The provider's terms decide how long it keeps what it is sent and whether it trains on it: read them.
 The people on your calls should know their words go to $host.
@@ -112,7 +121,14 @@ WARN
     echo "The cloud model is on: $provider, at $host. To go back to local only: bash ops/docker/local.sh --cloud-off"
 }
 case $CLOUD in
-    on) set -a; . ./.env; set +a; cloud_on ;;
+    on)
+        # The provider, address and models are the ones given as you run this (else asked, or the provider's
+        # defaults), never a previous --cloud's from .env.
+        given=("${OLLO_CLOUD_PROVIDER:-}" "${OLLO_CLOUD_URL:-}" "${OLLO_CLOUD_MODEL:-}" "${OLLO_CLOUD_DECISION_MODEL:-}" "${OLLO_CLOUD_EMBEDDING_MODEL:-}")
+        set -a; . ./.env; set +a
+        OLLO_CLOUD_PROVIDER=${given[0]} OLLO_CLOUD_URL=${given[1]}
+        OLLO_CLOUD_MODEL=${given[2]} OLLO_CLOUD_DECISION_MODEL=${given[3]} OLLO_CLOUD_EMBEDDING_MODEL=${given[4]}
+        cloud_on ;;
     off) cloud_env; echo "The cloud model is off: everything stays on this Mac." ;;
 esac
 set -a; . ./.env; set +a

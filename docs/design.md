@@ -224,10 +224,15 @@ A custom provider uses Chat Completions at its address, with your models, `max_t
 would have meant one client for every provider. But Ollo's answers are JSON in a fixed schema, and that endpoint
 doesn't enforce `response_format`'s schema; the Messages API does (`output_config.format` with a JSON schema, decoded
 to fit it), so a summary can't come back malformed. The Messages API also takes `effort` (a cheap, quick answer for
-the checks, a careful one for summaries) and `fallbacks` (if the model is overloaded, Anthropic retries on its
-default model rather than failing), and reports `stop_reason` `refusal` and `max_tokens` plainly. The schemas are made
-strict for both providers (`CloudSchema.Strict`: every object closed, every property required, the length and range
-bounds structured outputs don't take removed); Ollo's own reading still checks what comes back.
+the checks, a careful one for summaries) and, for Opus 5.5, server-side `fallbacks` (`"default"`, with the
+`anthropic-beta: server-side-fallback-2026-07-01` header: if a safety classifier declines the request, Anthropic runs it
+again on a fallback model in the same call rather than refusing; Haiku 5.5 has none), and reports `stop_reason`
+`refusal` and `max_tokens` plainly. Requests carry `anthropic-version: 2026-10-21`, which takes no `temperature`.
+Thinking is left adaptive (it can't be turned off on Opus 5.5), so `max_tokens` leaves room for it. The schemas are made
+strict for both providers (`CloudSchema.Strict`: every object closed, every property required, and the length, range
+and count bounds Anthropic's structured outputs don't take removed, for OpenAI too); Ollo's own reading still checks
+what comes back. OpenAI's reasoning models are asked with `max_completion_tokens` and `reasoning_effort`, and no
+`temperature`.
 
 **Requests in parallel.** The local model server is one GPU, so Ollo sends it one thing at a time. A cloud model isn't:
 up to `Ollo:Cloud:MaxConcurrent` requests (4) go at once, so the live agenda doesn't wait for a summary and a cloud
@@ -299,7 +304,8 @@ found: who took on each new task, and whether each new decision reverses its two
 is its own small train and records its own decision, but a tick's trains run together and their questions go out
 together (`DecisionBatch`): to the chat model as one request (the states side by side), to a decision model one
 request per state (TagLive and recall share the window, so theirs is one). Talk time needs no model. "Catch me up"
-asks the chat model, only when pressed. Like the rest, all of it waits while a summary holds the model.
+asks the chat model, only when pressed. Like the rest, all of it waits while a summary holds the local model (with a
+cloud model on, a recording outside Keep-local projects goes to it and doesn't wait).
 
 A decision model is the one to have for this. Without one the chat model answers, one generation of a few seconds per
 tick that the next tick may have to wait for, with probabilities that are its own guesses. A small local System One

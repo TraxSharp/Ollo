@@ -53,8 +53,14 @@ public sealed class LiveAgenda
             _on = settings.On ?? _on;
             _talkNotes = settings.TalkNotes ?? _talkNotes;
             _wrapUp = settings.WrapUp ?? _wrapUp;
-            if (settings.SetsProject)
+            if (settings.SetsProject && !string.Equals(_project, settings.ProjectKey, StringComparison.Ordinal))
+            {
+                // Filed elsewhere (or nowhere): the last project's Brief and memory go at once, so nothing of it is
+                // shown or asked about with this recording any more, whichever model the new project routes to.
                 _project = settings.ProjectKey;
+                _memory = ProjectMemory.None;
+                _entries.RemoveAll(e => string.Equals(e.Kind, AgendaKinds.Brief, StringComparison.Ordinal));
+            }
             if (settings.SetsType)
                 _type = settings.MeetingType;
             if (settings.SetsEnd)
@@ -94,7 +100,7 @@ public sealed class LiveAgenda
                 _entries.Add(new AgendaEntry
                 {
                     Id = NewId(AgendaKinds.Brief), Kind = AgendaKinds.Brief, Text = item.Text, Status = AgendaKinds.Open, Probability = 1, Owner = item.Owner,
-                    From = new EarlierMeetingRef(item.Sha256, item.Title, item.Date),
+                    From = new EarlierMeetingRef(item.Sha256, item.Title, item.Date), Project = memory.ProjectKey,
                 });
         }
     }

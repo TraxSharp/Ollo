@@ -63,6 +63,24 @@ public class LiveAgendaStateTests
     }
 
     [Test]
+    public void FilingTheRecordingElsewhere_DropsTheLastProjectsBriefAndMemory_AtOnce()
+    {
+        var agenda = new LiveAgenda();
+        agenda.Apply(new AgendaSettings { SetsProject = true, ProjectKey = "kept" });
+        agenda.SetMemory(Memory("kept", "Wire the escrow"));
+        Assert.That(agenda.Following(AgendaKinds.Brief, _ => true).Single().Project, Is.EqualTo("kept"));
+
+        agenda.Apply(new AgendaSettings { SetsProject = true, ProjectKey = null });
+
+        Assert.That(agenda.Following(AgendaKinds.Brief, _ => true), Is.Empty, "no project: nothing of the last one is left to ask about");
+        Assert.That(agenda.Memory.Items, Is.Empty);
+        Assert.That(agenda.View(Same, Now, []).Brief, Is.Empty);
+
+        agenda.Apply(new AgendaSettings { SetsProject = true, ProjectKey = "kept" });
+        Assert.That(agenda.MemoryToRead, Is.EqualTo("kept"), "back to it: its memory is read again");
+    }
+
+    [Test]
     public void ADismissedItem_IsNotShown_AndNamesTheRunThatMadeIt()
     {
         var agenda = new LiveAgenda();

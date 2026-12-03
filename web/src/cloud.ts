@@ -64,8 +64,8 @@ export function askNote(models: readonly ModelRow[], project: { name: string; ke
   const scope = project ? ` in ${project.name}` : "";
   const cloud = models.find((m) => m.cloud && m.role === "summaries");
   if (!cloud || project?.keepLocal)
-    return `Answered by your own AI app from the meetings that match best${scope}. Nothing leaves this Mac or your own network.`;
-  return `Answered by ${cloud.provider ?? "the cloud model"} (cloud) from the meetings that match best${scope}: your question and their passages go to it.${project ? "" : " Meetings of Keep-local projects are left out."}`;
+    return `Answered by your own model server from the meetings that match best${scope}. Nothing leaves your machine or your own network.`;
+  return `Answered by ${cloud.provider ?? "the cloud model"} (cloud) from the meetings that match best${scope}: your question and their notes and passages go to it.${project ? "" : " Meetings of Keep-local projects are left out."}`;
 }
 
 /** The note under an Ask answer when meetings of Keep-local projects were left out of the cloud model's question. */

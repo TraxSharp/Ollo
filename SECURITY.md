@@ -181,14 +181,19 @@ the live agenda: **Anthropic** (Claude, `https://api.anthropic.com/v1`), **OpenA
   the same warning before anything is sent. It lists what is sent, says the provider's terms decide how long it keeps
   it and whether it trains on it, and says that the people on your calls should be told. The day you agree is kept
   as a setting (`Ollo:Cloud:Consent`), and without it the server refuses to start with a cloud provider set. Turning it
-  off (Settings → Turn Off, or `local.sh --cloud-off`) forgets the agreement and the key.
-- **What is sent, for each meeting outside a Keep-local project:** the transcript, your title and notes (and your
-  notes at moments in the meeting); the project's open action items and decisions from earlier meetings, for
-  follow-ups; the names of your projects (except Keep-local ones), to suggest where a meeting belongs; the summary's
-  points with the lines they cite, to check them; while recording, the newest lines every 20 seconds and the whole
-  live transcript every 5 minutes; your Ask questions, with the passages found for them; and, with OpenAI's
-  embedding model (when you have no local one), the text of meetings and questions to index them. The audio is never
-  sent.
+  off (Settings → Turn Off, or `local.sh --cloud-off`) forgets the agreement and the key (a key command you gave
+  the Mac app stays in its settings, unused).
+- **What is sent, for each meeting outside a Keep-local project:** the transcript, with the names you gave the
+  speakers, your title, the date, your notes and your notes at moments in the meeting, the tags you use, your
+  corrections' spellings and your projects' names, to write the summary; the summary's points with the lines they
+  cite, and the project's open action items and decisions from earlier meetings, to check and follow them up; for a
+  meeting with no project, your projects' recent meeting titles and gists, to suggest where it belongs; while
+  recording, the newest lines every 20 seconds with the project's memory (the live agenda), the whole live transcript
+  every 5 minutes ("so far"), and the stretch you ask Catch me up about; your Ask questions, with the notes and
+  passages of the meetings found for them; and, with the provider's embedding model (OpenAI's, when you have no local
+  one), the text of your meetings, earlier ones included, and of what is searched for, to search by meaning. The audio
+  is never sent. [docs/data.md](docs/data.md#what-the-model-server-sees) lists each request. The health check also
+  asks the provider for its model list (`GET /models`) every 5 minutes, which carries the key and nothing of yours.
 - **Exactly one more address.** The server allows the cloud model's one host and port, and only over HTTPS with the
   certificate checked against the system's roots: no plain HTTP, no other host, no redirect followed (a 3xx is an
   error), no cookies. The check happens on every connection, before the host name is even looked up
@@ -205,8 +210,11 @@ the live agenda: **Anthropic** (Claude, `https://api.anthropic.com/v1`), **OpenA
 - **Keep local.** A project marked Keep local (its ⋯ menu) never reaches the cloud model: its summaries and checks,
   Ask within it, and its recordings' live agenda go to your own model server only. With no local model, they wait,
   and the page says "Local only: no local model connected". Ask across projects leaves Keep-local meetings out and
-  says how many. The cloud model isn't told that Keep-local projects exist: their names are left out of what it sees.
-  A meeting with no project isn't kept local.
+  says how many. The cloud model isn't told that Keep-local projects exist: their names, tags and meetings are left
+  out of what it sees with other meetings, and so are their memory and Brief when a recording is moved out of one. A
+  meeting with no project isn't kept local. A recording goes where the project it is filed under at that moment says,
+  so file it before you start: lines said while it had no project may already have gone. Keep local works from when
+  you turn it on; what was sent before stays with the provider.
 - **You can see it.** While a cloud model is on, the sidebar says so on every view (*Summaries: Claude (cloud)*),
   and each summary and Ask answer says which model wrote it, and whether in the cloud.
 - **What it can't protect.** What you send is then under the provider's terms and control: its retention, its
@@ -254,7 +262,8 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   The app you download from the releases is built from a tagged commit by this repository's release workflow
   (`.github/workflows/release.yml`) on GitHub's runners; you can also build it yourself (`mac/build.sh`). Releases are
   signed ad hoc for now, not with an Apple Developer ID, so macOS asks you to approve the first launch. Transcripts go
-  only to the model server you choose in Settings → AI Models.
+  only to the model server you choose in Settings → AI Models, and, if you turn one on, to the cloud model, for
+  meetings outside Keep-local projects.
 - **What is downloaded, once you agree.** About 600 MB of speech tools and models, into
   `~/Library/Application Support/Ollo/stt`: sherpa-onnx and the models from sherpa-onnx's GitHub releases, and
   ffmpeg from ffmpeg.martin-riedl.de, a third-party build host for ffmpeg. Every archive and every file is checked
@@ -274,7 +283,7 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   environment on GitHub, and is in the maintainer's own Keychain: someone who took over the maintainer's GitHub
   account could sign an update. Each release waits for the maintainer's approval, and you can turn the check off.
 - **The app's only calls out** are these: the first start's downloads (once you agree), the update check, the model
-  server you choose, and your notes repo if you connect one.
+  server you choose, the cloud model's host if you turn one on, and your notes repo if you connect one.
 - **`ollo://` links** that record, mute or sync always ask first, whichever app is in front, since a link can come
   from any app or web page. Shortcuts actions and Ollo's own menus act at once.
 - **What the page can ask the app for.** The window takes messages only from the server's own page, in its main

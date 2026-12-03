@@ -1,6 +1,6 @@
 # Running Ollo on a server
 
-In the [Docker setup](../README.md#run-it-in-docker), everything runs in Docker on your Mac. You can instead run the app
+In the [Docker setup](../README.md#or-run-it-in-docker), everything runs in Docker on your Mac. You can instead run the app
 on a Linux machine on your [Tailscale](https://tailscale.com) network. The server then does the transcription and
 the summaries, and keeps the meetings. Each Mac runs only the browser page and a small sync job for the inbox and the
 notes. This frees the Mac's CPU and memory, and lets you use a bigger model.

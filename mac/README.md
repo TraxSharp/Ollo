@@ -287,7 +287,7 @@ Settings (⌘,) has seven tabs:
     (General): in the Keychain (account *cloud API key*), for this session only, or printed by a command you give
     (`CloudKeyCommand`). *Turn On…* shows what is sent, once, and keeps the day you agree (`CloudConsent`); the server
     then starts again with `--Ollo:Cloud:*` and the key on its stdin (`Cloud=`), never on its command line. *Turn
-    Off* forgets the agreement and the key. With no key at start, the server runs with the local model only, and
+    Off* forgets the agreement and the key (a key command stays in the settings, unused). With no key at start, the server runs with the local model only, and
     the log says why. The server then also reaches that one host, over HTTPS only ([SECURITY.md](../SECURITY.md#the-opt-in-cloud-model)).
     With *A server*, a note says the server deployment doesn't support it yet.
   - *Speech tools*: whether they're downloaded, and *Download…* (it lists what it fetches first) if they aren't.

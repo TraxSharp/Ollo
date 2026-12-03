@@ -44,10 +44,10 @@ test("Ask says how many Keep-local meetings the cloud model didn't see", () => {
 });
 
 test("Ask's note says where answers come from: never 'nothing leaves' while the cloud model answers", () => {
-  assert.match(askNote([local("summaries")], null), /Nothing leaves this Mac/);
+  assert.match(askNote([local("summaries")], null), /your own model server .*Nothing leaves your machine or your own network\.$/);
   const on = [cloud("summaries"), local("summaries")];
   assert.match(askNote(on, null), /^Answered by Claude \(cloud\).*Keep-local projects are left out\.$/);
   assert.doesNotMatch(askNote(on, null), /Nothing leaves/);
-  assert.match(askNote(on, { name: "Legal", keepLocal: true }), /your own AI app .* in Legal\. Nothing leaves/);
-  assert.match(askNote(on, { name: "Sales", keepLocal: false }), /^Answered by Claude \(cloud\) .* in Sales: /);
+  assert.match(askNote(on, { name: "Legal", keepLocal: true }), /your own model server .* in Legal\. Nothing leaves/);
+  assert.match(askNote(on, { name: "Sales", keepLocal: false }), /^Answered by Claude \(cloud\) .* in Sales: your question and their notes and passages go to it\.$/);
 });

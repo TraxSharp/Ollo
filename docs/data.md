@@ -84,11 +84,11 @@ on a cloud model: then the same requests for meetings outside Keep-local project
 
 | When | What |
 |---|---|
-| A summary | The whole transcript, in parts of up to 140,000 characters, plus the project's open action items, the tags you use, and the meeting type's sections with what goes in each |
-| The checks after a summary | The decisions and action items, with the transcript turns they cite; earlier decisions and open items of the same project |
+| A summary | The whole transcript, in parts of up to 140,000 characters, with the names you gave the speakers; the meeting's title, date, your notes and your notes at moments in it; the tags you use, your corrections' spellings and your projects' names; and the meeting type's sections with what goes in each |
+| The checks after a summary | The decisions and action items, with the transcript turns they cite; words the summary thinks were misheard, with their line; earlier decisions and open action items of the same project, with the stretches of this meeting most like them; for a meeting with no project, its title, gist and summary, and each active project's name with up to 5 of its meetings' titles and gists |
 | Ask | Your question, and up to 8 meetings: their notes and the transcript lines that match |
 | A live recording | The newest lines of the live transcript every 20 seconds, with the live agenda's checks: the questions raised so far, the Brief's open items, the meeting type's sections, and the project's recent decisions most like one just made; a "so far" of up to the last 60,000 characters every 5 minutes; and, when you press Catch me up, the lines of the stretch it covers |
-| An embedding model, if you set one | Every transcript, with its decisions and action items, to index them; and the words of a search from an AI app (`search_meetings`) |
+| An embedding model, if you set one | Every transcript, with its decisions and action items, to index them (earlier meetings too, one at a time while the model is free); and what is searched for: Ask's question, the newest live lines (for recall), decisions and action items to compare, and the words of a search from an AI app (`search_meetings`) |
 
 Ollo keeps none of this in its run history: the history records that a check or a summary ran, not what it read or
 answered. The one thing it adds for the live agenda is your keep or dismiss of an item: which check's run made it, its
@@ -118,11 +118,19 @@ The model server may keep its own copy of all of the above.
 
 Off by default. Turned on (the Mac app's Settings → AI Models, or `ops/docker/local.sh --cloud`), the requests in
 [the table above](#what-the-model-server-sees) go to the provider you chose instead of your model server, for every
-meeting outside a project marked **Keep local**, with two differences: a summary is sent whole, not in parts, and the
-project names Ollo suggests filing a meeting under leave out the Keep-local ones. With OpenAI's embedding model and no
-local one, meetings outside Keep-local projects are indexed by OpenAI too (Keep-local ones are then found by their
-words only), and so are Ask's questions; a search from an AI app (`search_meetings`) stays words-only, as it never
-goes to the cloud. The audio is never sent: speech recognition stays on your machine.
+meeting outside a project marked **Keep local**, the same way (a long meeting in parts too), with one difference:
+nothing of a Keep-local project goes with them. Its name and tags are left out of a summary's names and tags, its
+meetings out of the filing suggestions and of an Ask across projects, and, when you move a recording out of it, its
+Brief and memory out of the live agenda. With OpenAI's embedding model (or a custom provider's) and no local one,
+meetings outside Keep-local projects are indexed by the provider too, earlier ones included, once each (Keep-local ones
+are then found by their words only), and so are the searches above; a search from an AI app (`search_meetings`) stays
+words-only, as it never goes to the cloud. With a local embedding model, all indexing stays on it. The audio is never
+sent: speech recognition stays on your machine.
+
+A recording goes where the project it is filed under at that moment says: the live checks of one with no project go to
+the cloud model, and filing it under a Keep-local project keeps the rest local, not what went before. The health check
+asks the provider for its model list every 5 minutes (every 30 seconds while it doesn't answer), with the key and
+nothing else.
 
 What the provider keeps, for how long, and whether it trains on it is up to its terms and your account's settings, not
 Ollo. Read them before turning it on. Anthropic and OpenAI both keep API requests for a while for abuse monitoring,

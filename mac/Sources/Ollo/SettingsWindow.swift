@@ -862,7 +862,7 @@ private final class CloudSection: NSObject {
         statusRow.alignment = .top
         return UI.stack([
             UI.heading("Cloud model (optional, off by default)"),
-            UI.note("Instead of the AI app on this Mac, a provider's model can write the summaries, check them and answer Ask, for meetings outside projects you mark “Keep local” (the project's ⋯ menu). Speech recognition always stays on this Mac."),
+            UI.note("Instead of the AI app on this Mac, a provider's model can write the summaries, check them, answer Ask and run the live agenda, for meetings outside projects you mark “Keep local” (the project's ⋯ menu). Speech recognition always stays on this Mac."),
             statusRow,
             UI.labeled("Provider", providerPopup),
             urlRow,

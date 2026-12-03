@@ -59,8 +59,8 @@ docker run --rm -v ollo_ami:/a -v "$PWD":/in:ro alpine cp /in/your-recording.wav
 
 `src/Ollo/tests/Ollo.PageTests` drives the real page in a headless Chromium (Playwright) against the real host, with
 the NUnit suite's fake speech tools and fake model, so what the page does is checked like the server is. Each feature in
-`specs/` is one area: exporting, copying, the follow-up email, task apps, meeting types, the calendar, and a baseline
-of what the page did before them. Each scenario gets a host of its own on a loopback port, with a fresh data root,
+`specs/` is one area: exporting, copying, the follow-up email, task apps, meeting types, the calendar, the live
+agenda, the cloud model, and a baseline of what the page did before them. Each scenario gets a host of its own on a loopback port, with a fresh data root,
 and a fresh browser context; the page signs in the way "Open in Browser" does (a one-time code from `/key-handoff`).
 
 ```bash

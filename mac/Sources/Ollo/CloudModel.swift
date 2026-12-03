@@ -1,8 +1,8 @@
 import Foundation
 import Security
 
-/// The opt-in cloud model (Settings → AI Models), off by default: a provider that writes the summaries, checks and
-/// Ask answers of meetings outside Keep-local projects, instead of the AI app on this Mac. Speech recognition never
+/// The opt-in cloud model (Settings → AI Models), off by default: a provider that writes the summaries, checks, Ask
+/// answers and live agenda of meetings outside Keep-local projects, instead of the AI app on this Mac. Speech recognition never
 /// uses it. Its key is kept where the other keys are (Keys: nowhere, the Keychain, or a command) and handed to the
 /// server on its stdin; the rest is in the app's defaults:
 ///   defaults write net.traxsharp.ollo CloudProvider anthropic|openai|custom
@@ -149,11 +149,13 @@ enum CloudSettings {
     static func warning(host: String) -> String {
         """
         For every meeting outside a project marked “Keep local”, Ollo then sends to \(host):
-        • the full transcript, your title and notes, and your notes at moments in the meeting, to write the summary;
-        • the summary's points with the lines they cite, to check them;
-        • the project's open action items and decisions from earlier meetings (its memory), for follow-ups;
-        • while you record: the live transcript, a few minutes at a time, every 20 seconds, for the live agenda;
-        • your Ask questions, with the passages of your meetings found for them.
+        • the full transcript, with the names you gave the speakers, your title, the date, your notes and your notes at moments in the meeting, the tags you use, your corrections' spellings and your projects' names, to write the summary;
+        • the summary's points with the lines they cite, and the project's open action items and decisions from earlier meetings (its memory), to check and follow them up; for a meeting with no project, your projects' recent meeting titles and gists, to suggest where it belongs;
+        • while you record: the newest lines of the live transcript every 20 seconds, with the project's memory, for the live agenda; the whole live transcript every 5 minutes, for its “so far”; and the stretch you ask Catch me up about;
+        • your Ask questions, with the notes and passages of your meetings found for them;
+        • with the provider's embedding model (OpenAI's) and none of your own: the text of your meetings, earlier ones too, and of what is searched for, to search by meaning.
+
+        A Keep-local project's meetings, name and tags are never sent.
 
         Speech recognition stays on this Mac: the audio is never sent.
 

@@ -36,40 +36,63 @@ public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, 
 
     private const int MostText = 300;
 
-    /// <summary>Runs the checks on the lines from <see cref="LiveSession.Tagged"/> on (the caller made sure there are enough).</summary>
-    public async Task Tick(LiveSession session, IReadOnlyList<LiveLine> lines, CancellationToken ct)
+    /// <summary>
+    /// Runs the checks on the lines from <see cref="LiveSession.Tagged"/> on (the caller made sure there are enough).
+    /// <paramref name="routedFor"/> is the project the caller chose the model for (<see cref="Cloud.RouteScope"/>): if
+    /// the recording was filed elsewhere since, nothing is asked this tick, and only that project's memory (its Brief,
+    /// its earlier decisions and action items) is ever asked about, so a Keep-local project's memory never goes to the
+    /// cloud with a recording that is routed there.
+    /// </summary>
+    public async Task Tick(LiveSession session, IReadOnlyList<LiveLine> lines, string? routedFor, CancellationToken ct)
     {
+        var agenda = session.Agenda;
+        if (!string.Equals(agenda.ProjectKey, routedFor, StringComparison.Ordinal))
+            return; // filed elsewhere since the route was chosen: these lines wait for the next tick, routed for the new project
         var last = lines.Skip(session.Tagged).ToList();
         var before = lines.Take(session.Tagged).TakeLast(Context).ToList();
         session.Tagged = lines.Count;
         if (last.Count == 0)
             return;
-        var agenda = session.Agenda;
         var on = agenda.On;
         if (on)
-            await Prepare(agenda, ct).ConfigureAwait(false);
+            await Prepare(agenda, ct, routedFor).ConfigureAwait(false);
+        var memory = Memory(agenda, routedFor);
         var tick = new LiveTick(session, new LiveWindow { Before = Text(before), LastLines = Text(last) }, last[0].Start, Short(last));
         var words = Words.Of(tick.Window.LastLines);
         var plan = LivePlan.First(
             on,
-            recall: agenda.Memory.Items.Count > 0,
+            recall: memory.Items.Count > 0,
             agenda.Following(AgendaKinds.Question, e => string.Equals(e.Status, AgendaKinds.Open, StringComparison.Ordinal) && e.At < tick.At).OrderByDescending(e => e.At).Select(e => e.Id).ToList(),
-            agenda.Following(AgendaKinds.Brief, e => !string.Equals(e.Status, AgendaKinds.Done, StringComparison.Ordinal))
-                .OrderByDescending(e => Likeness.Share(Words.Of(e.Text), words)).ThenBy(e => e.Asked).Select(e => e.Id).ToList(),
+            routedFor is null || !string.Equals(memory.ProjectKey, routedFor, StringComparison.Ordinal)
+                ? []
+                : agenda.Following(AgendaKinds.Brief, e => !string.Equals(e.Status, AgendaKinds.Done, StringComparison.Ordinal) && string.Equals(e.Project, routedFor, StringComparison.Ordinal))
+                    .OrderByDescending(e => Likeness.Share(Words.Of(e.Text), words)).ThenBy(e => e.Asked).Select(e => e.Id).ToList(),
             agenda.Sections.Select(s => s.Name).ToList()
         );
-        await Batch(plan.Select(a => First(tick, a, ct)).ToList()).ConfigureAwait(false);
+        await Batch(plan.Select(a => First(tick, a, memory, ct)).ToList()).ConfigureAwait(false);
         if (on)
-            await FollowUp(tick, ct).ConfigureAwait(false);
+            await FollowUp(tick, memory, ct).ConfigureAwait(false);
     }
 
-    /// <summary>The project's memory and the type's sections, read once each time the page changes them (no model: the catalog and the index).</summary>
-    internal async Task Prepare(LiveAgenda agenda, CancellationToken ct)
+    /// <summary>The agenda's project memory, only while it is the memory of <paramref name="routedFor"/>; else none.</summary>
+    private static ProjectMemory Memory(LiveAgenda agenda, string? routedFor)
+    {
+        var memory = agenda.Memory;
+        return routedFor is not null && string.Equals(memory.ProjectKey, routedFor, StringComparison.Ordinal) ? memory : ProjectMemory.None;
+    }
+
+    /// <summary>
+    /// The project's memory and the type's sections, read once each time the page changes them (no model: the catalog
+    /// and the index). From a tick, only the memory of the project it was routed for (<paramref name="routedFor"/>).
+    /// </summary>
+    internal Task Prepare(LiveAgenda agenda, CancellationToken ct) => Prepare(agenda, ct, agenda.ProjectKey);
+
+    private async Task Prepare(LiveAgenda agenda, CancellationToken ct, string? routedFor)
     {
         var scope = scopes.CreateAsyncScope();
         await using (scope.ConfigureAwait(false))
         {
-            if (agenda.MemoryToRead is { } project)
+            if (agenda.MemoryToRead is { } project && string.Equals(project, routedFor, StringComparison.Ordinal))
                 agenda.SetMemory(await scope.ServiceProvider.GetRequiredService<ProjectMemories>().Load(project, ct).ConfigureAwait(false));
             if (agenda.SectionsToRead() is { Due: true, Type: var type })
             {
@@ -79,18 +102,18 @@ public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, 
         }
     }
 
-    private Func<Task> First(LiveTick tick, PlannedAsk ask, CancellationToken ct) =>
+    private Func<Task> First(LiveTick tick, PlannedAsk ask, ProjectMemory memory, CancellationToken ct) =>
         ask.Kind switch
         {
             AskKind.Tag => () => Tag(tick, ct),
-            AskKind.Recall => () => Recall(tick, ct),
+            AskKind.Recall => () => Recall(tick, memory, ct),
             AskKind.Question => () => Question(tick, (ask.Target ?? ""), ct),
             AskKind.Brief => () => Brief(tick, (ask.Target ?? ""), ct),
             _ => () => Section(tick, (ask.Target ?? ""), ct),
         };
 
     /// <summary>The second round: who took on each new task, and whether each new decision reverses a recent one.</summary>
-    private async Task FollowUp(LiveTick tick, CancellationToken ct)
+    private async Task FollowUp(LiveTick tick, ProjectMemory memory, CancellationToken ct)
     {
         var agenda = tick.Session.Agenda;
         var actions = agenda.Following(AgendaKinds.Action, e => !e.FollowedUp).Select(e => e.Id).ToList();
@@ -98,8 +121,8 @@ public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, 
         foreach (var decision in agenda.Following(AgendaKinds.Decision, e => !e.FollowedUp))
         {
             agenda.Change(decision.Id, e => e.FollowedUp = true);
-            var vector = agenda.Memory.Decisions.Any(d => d.Vector is not null) ? await Query(decision.Text, ct).ConfigureAwait(false) : null;
-            pairs.AddRange(Likeness.Best(agenda.Memory.Decisions, decision.Text, vector, Likeness.PairByMeaning, Likeness.PairByWords).Take(2).Select(e => (decision, e)));
+            var vector = memory.Decisions.Any(d => d.Vector is not null) ? await Query(decision.Text, ct).ConfigureAwait(false) : null;
+            pairs.AddRange(Likeness.Best(memory.Decisions, decision.Text, vector, Likeness.PairByMeaning, Likeness.PairByWords).Take(2).Select(e => (decision, e)));
         }
         var plan = LivePlan.Second(actions, pairs.Select((_, i) => i.ToString(CultureInfo.InvariantCulture)).ToList());
         if (plan.Count == 0)
@@ -122,13 +145,12 @@ public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, 
                 });
     }
 
-    private async Task Recall(LiveTick tick, CancellationToken ct)
+    private async Task Recall(LiveTick tick, ProjectMemory memory, CancellationToken ct)
     {
         var (spotted, run) = await Run<ISpotRecallTrain, LiveWindow, RecallSpotted>(tick.Window, ct).ConfigureAwait(false);
         if (!spotted.Refers)
             return;
         var agenda = tick.Session.Agenda;
-        var memory = agenda.Memory;
         var vector = memory.Items.Any(i => i.Vector is not null) ? await Query(tick.Window.LastLines, ct).ConfigureAwait(false) : null;
         if (Likeness.Best(memory.Items, tick.Window.LastLines, vector, Likeness.RecallByMeaning, Likeness.RecallByWords).FirstOrDefault(i => !agenda.Shows(AgendaKinds.Recall, i.From, i.Text)) is { } best)
             agenda.Add(new AgendaEntry

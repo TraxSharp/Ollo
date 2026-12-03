@@ -149,19 +149,28 @@ OpenAI-compatible API at an `https://` address. It's off by default.
 
 - **In the Mac app:** Settings → AI Models → *Cloud model*. Choose the provider, change the models if you like (the
   fields show the defaults), paste the API key (or, with your keys kept by a command, the command that prints it),
-  and **Turn On…**. **Turn Off** goes back to local only and forgets the key.
+  and **Turn On…**. **Turn Off** goes back to local only and forgets the key (a key command stays, unused).
 - **In Docker:** `bash ops/docker/local.sh --cloud` asks for the provider and the key (or runs
-  `OLLO_CLOUD_KEY_COMMAND`), and `--cloud-off` turns it off ([install.md](install.md#a-cloud-model-optional)).
+  `OLLO_CLOUD_KEY_COMMAND`), and `--cloud-off` turns it off ([install.md](install.md#optional-a-cloud-model)).
 - **On a server:** not supported yet ([server.md](server.md#a-cloud-model)).
 
 Before anything is sent, Ollo shows this, once, and asks you to agree:
 
 > For every meeting outside a project marked "Keep local", Ollo then sends to *the provider's host*:
-> - the full transcript, your title and notes, and your notes at moments in the meeting, to write the summary;
-> - the summary's points with the lines they cite, to check them;
-> - the project's open action items and decisions from earlier meetings (its memory), for follow-ups;
-> - while you record: the live transcript, a few minutes at a time, every 20 seconds, for the live agenda;
-> - your Ask questions, with the passages of your meetings found for them.
+> - the full transcript, with the names you gave the speakers, your title, the date, your notes and your notes at
+>   moments in the meeting, the tags you use, your corrections' spellings and your projects' names, to write the
+>   summary;
+> - the summary's points with the lines they cite, and the project's open action items and decisions from earlier
+>   meetings (its memory), to check and follow them up; for a meeting with no project, your projects' recent meeting
+>   titles and gists, to suggest where it belongs;
+> - while you record: the newest lines of the live transcript every 20 seconds, with the project's memory, for the
+>   live agenda; the whole live transcript every 5 minutes, for its "so far"; and the stretch you ask Catch me up
+>   about;
+> - your Ask questions, with the notes and passages of your meetings found for them;
+> - with the provider's embedding model (OpenAI's) and none of your own: the text of your meetings, earlier ones too,
+>   and of what is searched for, to search by meaning.
+>
+> A Keep-local project's meetings, name and tags are never sent.
 >
 > Speech recognition stays on this Mac: the audio is never sent.
 >
@@ -178,11 +187,15 @@ While it's on:
 - **Keep local:** a project's **⋯** menu → *Keep local*. Its meetings never go to the cloud model: their summaries,
   checks, Ask within the project, and the live agenda while recording one use your own model server only. Without one,
   they wait, and say *Local only: no local model connected*. The project shows a *local* badge. An Ask across projects
-  leaves Keep-local meetings out, and says how many; ask within the project to include them.
+  leaves Keep-local meetings out, and says how many; ask within the project to include them. A recording follows the
+  project it is filed under at each moment, so pick a Keep-local project in the Brief before you start: what was said
+  while it had none may already have gone to the cloud.
 - **Search by meaning** uses your local embedding model if you have one. Otherwise, with OpenAI, its embedding model
-  indexes meetings outside Keep-local projects; Anthropic has none, so search goes by words.
-- **Cost:** you pay the provider. With the defaults, an hour of meeting costs roughly $0.15 to $0.70, most of it the
-  live agenda while recording ([the estimate](design.md#what-a-cloud-model-costs)).
+  indexes meetings outside Keep-local projects, your earlier ones too, one each health check; Anthropic has none, so
+  search goes by words.
+- **Cost:** you pay the provider. With the defaults, a recorded hour costs roughly $0.40 (OpenAI) to $0.70
+  (Anthropic), most of it the live "so far" every 5 minutes; an hour-long file dropped in, about $0.07 to $0.13
+  ([the estimate](design.md#what-a-cloud-model-costs)).
 
 ## Use your meetings from Claude and other AI apps
 

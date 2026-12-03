@@ -153,7 +153,7 @@ export function SyncControl({ vault, onChanged }: { vault: Vault; onChanged: () 
             <div className="small setup">
               <p>
                 Syncing is ready; it needs a git repo to sync with. Your notes are already a git repo
-                ({vault.changedFiles} files), and nothing leaves the Mac until you connect one:
+                ({vault.changedFiles} files), and they stay on this machine until you connect one:
               </p>
               <ol>
                 <li>Create an empty private repo on any git server (GitHub, Gitea, your own).</li>

@@ -57,6 +57,6 @@ enum PrivateNetwork {
 
     /// Why an address is refused, for Settings and the server's start.
     static func refusal(_ address: String) -> String {
-        "\(address) isn't on this Mac or your own network. Ollo sends meetings only to a model server on this Mac, your local network, or your tailnet (an address such as 127.0.0.1, 192.168.x.x, 10.x.x.x, 100.x.x.x, a .local or .ts.net name)."
+        "\(address) isn't on this Mac or your own network. The model server must be on this Mac, your local network, or your tailnet (an address such as 127.0.0.1, 192.168.x.x, 10.x.x.x, 100.x.x.x, a .local or .ts.net name). A cloud model is set apart, under Cloud model."
     }
 }
