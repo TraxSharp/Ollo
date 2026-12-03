@@ -74,7 +74,11 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         let scripts = web.configuration.userContentController
         scripts.removeAllUserScripts()
         scripts.addUserScript(WKUserScript(source: Self.handOver(userKey), injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        web.load(URLRequest(url: server))
+        // After an update, the page cached by the version before is emptied first (PageCache), so the new one loads.
+        PageCache.emptyIfUpdated { [weak self] in
+            guard let self, self.server == server, !self.statusShown else { return }
+            self.web.load(URLRequest(url: server))
+        }
     }
 
     func reload() { onReload?() }
