@@ -94,6 +94,14 @@ public sealed class OlloOptions
     public string? DecisionModel { get; set; }
 
     /// <summary>
+    /// Optional, without <see cref="DecisionModel"/>: a small chat model on the same model server that answers the
+    /// decision questions instead of the chat model, through the same chat API, such as <c>qwen/qwen3.5-4b</c>. Load it
+    /// beside the chat model and keep it loaded: Ollo never loads or unloads it, even with <see cref="ModelOnDemand"/>.
+    /// Since it doesn't take the chat model's place, live checks go on while a summary holds the chat model.
+    /// </summary>
+    public string? DecisionChatModel { get; set; }
+
+    /// <summary>
     /// Optional: an embedding model on the same model server (<c>POST {ModelUrl}/embeddings</c>), such as
     /// <c>qwen3-embedding-0.6b</c>. Without one, questions find meetings by their words only, and earlier action items
     /// and decisions are matched to a meeting by words too.

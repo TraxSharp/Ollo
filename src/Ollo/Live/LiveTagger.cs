@@ -2,6 +2,7 @@ using System.Threading.Channels;
 using Ollo.Audio;
 using Ollo.Catalog;
 using Ollo.Cloud;
+using Ollo.Decisions;
 using Ollo.Live.Agenda;
 using Ollo.Machines;
 using Ollo.Trains.Live.CatchUp;
@@ -19,8 +20,10 @@ namespace Ollo.Live;
 /// </summary>
 /// <remarks>
 /// Waits while a summary holds the model link: with one model server and one card, asking now would swap the summary's
-/// model out from under it. One thing at a time goes to the model from here. A train that fails is logged and tried
-/// again next time; live text never depends on it.
+/// model out from under it. The live checks don't wait when they go to a decision chat model of their own
+/// (<see cref="OlloOptions.DecisionChatModel"/>), loaded beside the chat model, which asking it doesn't swap out; the
+/// gist and "Catch me up" still do. One thing at a time goes to the model server from here. A train that fails is
+/// logged and tried again next time; live text never depends on it.
 /// <para>With the opt-in cloud model on, a recording outside a Keep-local project goes to the cloud model instead, and
 /// doesn't wait for the local link. A Keep-local recording's checks wait for the local model, and are never sent to the
 /// cloud (<see cref="RouteScope"/> around each session's requests).</para>
@@ -84,17 +87,19 @@ public sealed class LiveTagger(
             using var scope = scopes.CreateScope();
             var bus = scope.ServiceProvider.GetRequiredService<ITrainBus>();
             var corrector = await scope.ServiceProvider.GetRequiredService<MeetingCatalog>().Corrector(ct).ConfigureAwait(false);
-            var localFree = await Available(ct).ConfigureAwait(false);
+            // The local model's link decides what a local recording may ask now; a cloud one asks while the cloud answers.
+            var (localCheck, localGist) = Asks(await Link(ct).ConfigureAwait(false), Deciders.AsksBesideTheChatModel(options.Value));
             foreach (var session in open)
             {
                 var (route, project) = await Route(session, ct).ConfigureAwait(false);
-                if (!(route == ModelRoute.Cloud ? cloud.Connected : localFree))
+                var (check, gist) = route == ModelRoute.Cloud ? (cloud.Connected, cloud.Connected) : (localCheck, localGist);
+                if (!check && !gist)
                     continue;
                 using var routed = RouteScope.Use(route);
                 var lines = session.Since(0).Select(l => l with { Text = corrector.Fix(l.Text) }).ToList();
-                if (lines.Count >= session.Tagged + NewLines)
+                if (check && lines.Count >= session.Tagged + NewLines)
                     await checks.Tick(session, lines, project, ct).ConfigureAwait(false);
-                if (Due(session))
+                if (gist && Due(session))
                     await Gist(bus, session, lines, ct).ConfigureAwait(false);
             }
         }
@@ -120,12 +125,26 @@ public sealed class LiveTagger(
     private async Task<bool> Available(LiveSession session, CancellationToken ct) =>
         (await Route(session, ct).ConfigureAwait(false)).Route == ModelRoute.Cloud ? cloud.Connected : await Available(ct).ConfigureAwait(false);
 
-    private async Task<bool> Available(CancellationToken ct)
+    /// <summary>
+    /// What a tick may ask, given the model link's state: the gist (chat model) only while the link is Available; the
+    /// checks then too, and, when they go to a decision chat model of their own (<paramref name="beside"/>), also while a
+    /// summary holds the link (Busy: the model server is up, and asking doesn't swap the chat model out).
+    /// </summary>
+    internal static (bool Checks, bool Gist) Asks(string? link, bool beside)
+    {
+        var available = string.Equals(link, nameof(ModelLinkState.Available), StringComparison.Ordinal);
+        var busy = string.Equals(link, nameof(ModelLinkState.Busy), StringComparison.Ordinal);
+        return (available || (beside && busy), available);
+    }
+
+    private async Task<string?> Link(CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
-        var link = await scope.ServiceProvider.GetRequiredService<MeetingCatalog>().StateOfModelLink(ct).ConfigureAwait(false);
-        return string.Equals(link, nameof(ModelLinkState.Available), StringComparison.Ordinal);
+        return await scope.ServiceProvider.GetRequiredService<MeetingCatalog>().StateOfModelLink(ct).ConfigureAwait(false);
     }
+
+    private async Task<bool> Available(CancellationToken ct) =>
+        string.Equals(await Link(ct).ConfigureAwait(false), nameof(ModelLinkState.Available), StringComparison.Ordinal);
 
     private bool Due(LiveSession s) =>
         options.Value.LiveGistEvery > TimeSpan.Zero && s.LineCount >= s.GistLines + 5 && sessions.Now - s.GistAt >= options.Value.LiveGistEvery;

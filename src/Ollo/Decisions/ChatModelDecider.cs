@@ -1,26 +1,32 @@
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Options;
+using Ollo.Audio;
 using Ollo.Summaries;
 using Trax.Core.Decisions;
 
 namespace Ollo.Decisions;
 
 /// <summary>
-/// Answers decisions with the chat model, for a setup without a decision model (LM Studio on a Mac). Its probabilities
-/// are the model's own guesses, not calibrated, so the bars tuned for Nimble mean less here.
+/// Answers decisions with a chat model, for a setup without a System One decision model (LM Studio on a Mac): the
+/// decision chat model (<see cref="OlloOptions.DecisionChatModel"/>) when there is one, else the chat model. Its
+/// probabilities are the model's own guesses, not calibrated, so the bars tuned for Nimble mean less here.
 /// </summary>
-public sealed class ChatModelDecider(ModelClient model) : IDecider
+public sealed class ChatModelDecider(ModelClient model, IOptions<OlloOptions> options) : IDecider
 {
     public async Task<DecisionResult> Decide(DecisionRequest request, CancellationToken cancellationToken)
     {
         // Room for every answer: a live tick's checks come as one request of up to DecisionBatch.MostPerChatRequest.
         var room = Math.Max(1500, 600 + (80 * request.Questions.Count));
-        var answer = await model
-            .Ask<JsonObject>(ChatDecisionPrompt.System, ChatDecisionPrompt.User(request), ChatDecisionPrompt.Schema(request), room, cancellationToken)
-            .ConfigureAwait(false);
+        var (system, user, schema) = (ChatDecisionPrompt.System, ChatDecisionPrompt.User(request), ChatDecisionPrompt.Schema(request));
+        var own = Deciders.DecisionChatModel(options.Value);
+        // Answered straight away, never thought about first: see ModelClient.Ask's think.
+        var answer = own is null
+            ? await model.Ask<JsonObject>(system, user, schema, room, think: false, cancellationToken).ConfigureAwait(false)
+            : await model.AskOther<JsonObject>(own, system, user, schema, room, think: false, cancellationToken).ConfigureAwait(false);
         var answers = new Dictionary<string, Answer>(StringComparer.Ordinal);
         foreach (var q in request.Questions)
             if (answer[q.Key] is JsonObject a && Read(q, a) is { } read)
-                answers[q.Key] = read with { Model = model.Model };
+                answers[q.Key] = read with { Model = own ?? model.Model };
         return new DecisionResult(answers);
     }
 

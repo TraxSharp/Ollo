@@ -21,7 +21,8 @@
 #   OLLO_MODEL_URL  an OpenAI-compatible server on this Mac, for summaries (found: LM Studio on 1234 or Ollama on
 #                       11434; else http://host.docker.internal:1234/v1)
 #   OLLO_MODEL      the model's name there (found from its list; else qwen3.6-35b-a3b)
-#   OLLO_DECISION_MODEL, OLLO_EMBEDDING_MODEL  optional models on the same server (docs/install.md)
+#   OLLO_DECISION_MODEL, OLLO_DECISION_CHAT_MODEL, OLLO_EMBEDDING_MODEL  optional models on the same server
+#                       (docs/install.md)
 #   OLLO_HOME       the folder for the inbox and the Obsidian notes (default ~/Ollo)
 #   OLLO_KEEP_AUDIO true to keep each recording after it is transcribed, so the page can play it (default false)
 #   OLLO_CLOUD_*    the opt-in cloud model, written by --cloud (docs/install.md): OLLO_CLOUD_PROVIDER (anthropic, openai

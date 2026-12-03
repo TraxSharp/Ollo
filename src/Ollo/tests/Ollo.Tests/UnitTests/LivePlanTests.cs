@@ -29,15 +29,43 @@ public class LivePlanTests
     }
 
     [Test]
-    public void ABusyTick_IsCappedPerKind_AndOverall_TheLastKindsGivingWay()
+    public void ABusyTick_IsCappedPerKind_AndOverall_TheSectionsKeepTheirReserve()
     {
         var plan = LivePlan.First(agenda: true, recall: true, Many("q", 10), Many("b", 10), Many("s", 5));
 
-        Assert.That(plan.Sum(a => a.Questions), Is.LessThanOrEqualTo(LivePlan.FirstRound));
+        Assert.That(plan.Sum(a => a.Questions), Is.EqualTo(LivePlan.FirstRound));
         Assert.That(plan.Count(a => a.Kind == AskKind.Question), Is.EqualTo(LivePlan.MostQuestions));
         Assert.That(plan.Where(a => a.Kind == AskKind.Question).Select(a => a.Target), Is.EqualTo(Many("q", LivePlan.MostQuestions)), "the order given: newest first");
-        Assert.That(plan.Count(a => a.Kind == AskKind.Brief), Is.EqualTo(LivePlan.MostBrief));
-        Assert.That(plan.Count(a => a.Kind == AskKind.Section), Is.Zero, "sections come last, and there's no room left");
+        Assert.That(plan.Count(a => a.Kind == AskKind.Brief), Is.EqualTo(LivePlan.FirstRound - LivePlan.SectionReserve - 3 - 1 - LivePlan.MostQuestions), "the Brief gives way to the reserve");
+        Assert.That(plan.Where(a => a.Kind == AskKind.Section).Select(a => a.Target), Is.EqualTo(Many("s", LivePlan.SectionReserve)), "the type's first sections, in order");
+        Assert.That(plan[^1].Kind, Is.EqualTo(AskKind.Section), "sections still come last");
+    }
+
+    [Test]
+    public void WithoutSections_NothingIsReserved()
+    {
+        var plan = LivePlan.First(agenda: true, recall: true, Many("q", 10), Many("b", 10), []);
+
+        Assert.That(plan.Sum(a => a.Questions), Is.EqualTo(LivePlan.FirstRound));
+        Assert.That(plan.Count(a => a.Kind == AskKind.Brief), Is.EqualTo(LivePlan.FirstRound - 3 - 1 - LivePlan.MostQuestions));
+    }
+
+    [Test]
+    public void AReserveTheSectionsDontUse_GoesBack()
+    {
+        var plan = LivePlan.First(agenda: true, recall: true, Many("q", 10), Many("b", 10), Many("s", 1));
+
+        Assert.That(plan.Sum(a => a.Questions), Is.EqualTo(LivePlan.FirstRound));
+        Assert.That(plan.Count(a => a.Kind == AskKind.Section), Is.EqualTo(1));
+        Assert.That(plan.Count(a => a.Kind == AskKind.Brief), Is.EqualTo(LivePlan.FirstRound - 1 - 3 - 1 - LivePlan.MostQuestions), "one place kept, not two");
+    }
+
+    [Test]
+    public void OnAQuietTick_TheSectionsTakeMoreThanTheirReserve()
+    {
+        var plan = LivePlan.First(agenda: true, recall: true, Many("q", 2), Many("b", 1), Many("s", 6));
+
+        Assert.That(plan.Count(a => a.Kind == AskKind.Section), Is.EqualTo(LivePlan.MostSections));
     }
 
     [Test]

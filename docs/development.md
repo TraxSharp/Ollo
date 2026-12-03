@@ -45,6 +45,9 @@ base image digest, tool version or model builds it again on the next run, and th
 `OLLO_WORKBENCH=<image>` uses an image you already have instead, and `OLLO_TEST_CONTAINER=<name>` names the test
 container, so several runs can share the machine.
 
+How well a model answers the live questions is measured apart, against a model server:
+[the decision-model evaluation](#the-decision-model-evaluation).
+
 `sync-test.sh`, `live-check.sh` and `record-check.sh` need a real meeting recording: a 16 kHz mono WAV of at least six
 minutes, at `IS1009c.wav` in the `ollo_ami` volume. Without it they print "skipped" and pass, so
 `bash ops/test/run.sh` on a fresh clone runs the NUnit suite and skips the sync test. These checks used meeting IS1009c from the
@@ -94,6 +97,69 @@ machines don't cover, whose steps a test project registers itself. Moving to the
 Ollo's machines, which are hand-written today. Then these steps move into `TraxFeatures.Configure` registrations
 (`o.Given/When/Then(pattern, step)`, the same patterns), the glossary reads the Givens that are machine moves (a meeting
 announced, transcribed, filed), and the people become the bindings' actors.
+
+## The decision-model evaluation
+
+How well a model answers Ollo's live questions: whether a tick settled a decision, agreed an action or left a question
+open, whether an open question was answered, an earlier item moved, who took a task, whether a line belongs to a brief
+section, whether something refers to an earlier meeting, whether two decisions are the same. It isn't a test and CI
+never runs it (it's `[Explicit]`, category `DecisionEval`): it needs a model server and takes about ten minutes a model.
+
+```bash
+bash ops/test/decision-eval.sh                                        # today's path: the chat model answers
+bash ops/test/decision-eval.sh qwen/qwen3.5-4b google/gemma-4-e4b     # each as Ollo:DecisionChatModel
+OLLO_EVAL_MODES=tick,single OLLO_EVAL_TAG=try bash ops/test/decision-eval.sh qwen/qwen3.5-4b
+```
+
+Load the models in LM Studio first (`lms load <model> --context-length 8192` or more); the script loads, unloads and
+downloads nothing. It runs in the test workbench, which reaches the model server through a proxy of its own
+(`ollo-eval-egress`, on a network of its own), removed at the end with the test container. Results:
+`TestResults/decision-eval/<model>.json` per model (a tag keeps a variant apart), and `report.md`, written from all of
+them. The script's header lists the other settings.
+
+**The data.** `src/Ollo/tests/Ollo.Tests/Eval/live-decisions.json`: 28 synthetic scenes (stand-ups, customer calls,
+one-to-ones, planning), each a stretch of `You`/`Call` lines with what the meeting already holds (open questions,
+earlier items, the meeting type's sections, the last meeting's decisions), and the gold answer to each question Ollo
+asks of it. They lean on the hard cases: rhetorical questions, sarcasm, partial answers, a task someone else takes,
+"last time we said…", a section mentioned but not spoken to. 247 answers are scored (a `null` gold is asked but not
+scored, where either answer is fair). To add a scene, copy one and keep its questions within one tick (`EvalSet`
+throws if `LivePlan` wouldn't ask them all).
+
+**How it asks.** Each scene's questions are built by the real trains (`TagLive`, `FollowQuestion`, `FollowUpItem`,
+`FindOwner`, `MatchSection`, `SpotRecall`, `CompareDecisions`) and asked through the same `IDecider` as in Ollo
+(`BatchingDecider` over the chat-model decider, with `Ollo:Model` and `Ollo:DecisionChatModel` set), in four ways:
+`tick`, the plan's two rounds merged as `LiveChecks` sends them (round one about 9 questions); `full`, all of a
+scene's questions in one request (up to 16); `small`, four at a time; `single`, one at a time.
+
+**What it reports.** Per model and mode, and per kind: accuracy (the answer against the gold); at the bar, what Ollo
+does past the train's bar (shown right, missed, shown wrongly); ECE and a reliability table (is a 0.9 right 9 times in
+10?); malformed answers; latency per request and per question.
+
+**Results (2026-12-02, LM Studio on a 32 GB M-series Mac).** Tick mode, after the two fixes below:
+
+| Model | Accuracy | Shown right / missed / shown wrongly | ECE | Round one (≈9 questions) | One question |
+|---|---|---|---|---|---|
+| Qwen3.6-35B-A3B, the chat model | 86% | 72 / 13 / 22 | 0.12 | 4.4 s | 0.76 s |
+| Gemma 4 E4B | 68% | 64 / 19 / 56 | 0.20 | 6.7 s | 0.67 s |
+| Qwen3.5-4B | 64% | 76 / 9 / 77 | 0.32 | 4.9 s | 0.58 s |
+
+- The small models are no substitute for the chat model. They answer 0.9 or 1 whether they're right or not, so no bar
+  helps: Qwen3.5-4B says yes to 28 of the 44 lines that don't belong to a section even at 0.85. Gemma 4 E4B is the
+  better of the two but didn't load beside the 35B (LM Studio's memory guardrail); Qwen3.5-4B did.
+- Merging helps up to a tick's size: the 35B gets 85-86% four at a time or as a tick, 82% at 16, and 70% one at a
+  time (alone, it says yes to nearly every section). Qwen3.5-4B drops to 50% at 16. The tick's cap (16, two rounds)
+  costs a little against smaller requests, not much.
+- The bars (0.5 to flag, 0.85 to be sure) matter little with a chat model: its probabilities are nearly all 0, 0.9 or 1.
+  The one kind it gets wrong at every bar is TagLive's "a decision was settled" (8 of 21 non-decisions shown at 0.5 and
+  at 0.85, 3 at 0.95, no decision missed): a raised bar for decisions alone is worth trying, on more scenes than 27.
+
+**The two fixes.** First runs, as Ollo asked before: the schema let a model add fields, so Qwen3.5-4B wrote a
+paragraph of `reasoning` after every answer (383 tokens for 9 questions instead of 117, 9 s instead of 3 s) and 14 tick
+answers were cut off at their length limit; the decision schema now sets `additionalProperties: false`. And Qwen's
+template opens a thinking block, where LM Studio's grammar puts the JSON straight away; decision requests now send
+`reasoning_effort: none` (LM Studio honours it for Qwen; `chat_template_kwargs.enable_thinking` it ignores), so the
+answer is in the content. Tick accuracy before / strict schema / and thinking off: the 35B 84% / 83% / 86%, Qwen3.5-4B
+58% / 59% / 64%, Gemma 63% / not run / 68%.
 
 ## Changing things
 

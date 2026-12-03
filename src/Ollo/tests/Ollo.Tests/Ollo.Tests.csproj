@@ -11,6 +11,11 @@
     <ProjectReference Include="..\..\Ollo.csproj" />
   </ItemGroup>
 
+  <!-- The decision-model evaluation's labelled live ticks (Eval/, run by ops/test/decision-eval.sh only). -->
+  <ItemGroup>
+    <None Include="Eval\live-decisions.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- Versions live in Directory.Packages.props, at the root of the project. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />

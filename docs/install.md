@@ -55,7 +55,21 @@ OLLO_DECISION_MODEL=nimble-9b-v3          # answers POST /v1/systemone, e.g. Nim
 OLLO_EMBEDDING_MODEL=qwen3-embedding-0.6b # answers POST /v1/embeddings
 ```
 
-Both go to the same model server as the chat model. llama-server can serve all three from one process in router mode;
+Without a System One model, a small chat model can answer the decision questions instead of the big one, the same
+way (the chat API), beside it:
+
+```
+OLLO_DECISION_CHAT_MODEL=qwen/qwen3.5-4b  # a chat model the server lists; ignored when OLLO_DECISION_MODEL is set
+```
+
+Load it in LM Studio yourself and keep it loaded beside the chat model, with room for a live tick's questions (a
+context of 8,192 tokens or more: `lms load qwen/qwen3.5-4b --context-length 8192`); Ollo never loads or unloads it.
+Since asking it doesn't swap the chat model out, live checks go on while a summary runs. It costs accuracy: Qwen3.5-4B
+got 64% of the evaluation's live questions right where the chat model (Qwen3.6-35B-A3B) got 86%, so set it only if
+checks during a summary matter more to you than fewer wrong items on the agenda. Gemma 4 E4B did a little better (68%)
+but didn't fit beside the 35B on a 32 GB Mac. The details: [the decision-model evaluation](development.md#the-decision-model-evaluation).
+
+These go to the same model server as the chat model. llama-server can serve all three from one process in router mode;
 [server.md](server.md#3-fill-in-serverenv) shows how. A decision model is only reached over HTTPS or loopback, which
 the server setup provides. Check the license of the model you pick: Bespoke-Nimble-9B-v3 is CC BY-NC 4.0
 (non-commercial), while Bespoke-Nimble-9B and -v2 are Apache 2.0.
@@ -104,6 +118,7 @@ the app is running with.
 | `OLLO_MODEL_URL` | found, else `http://host.docker.internal:1234/v1` | The model server. |
 | `OLLO_MODEL` | found, else `qwen3.6-35b-a3b` | The chat model, as the server lists it. |
 | `OLLO_DECISION_MODEL` | none | See above. |
+| `OLLO_DECISION_CHAT_MODEL` | none | See above. |
 | `OLLO_EMBEDDING_MODEL` | none | See above. |
 | `OLLO_TIMEZONE` | `UTC` | Your time zone, for the notes' dates and file names. |
 | `OLLO_HOME` | `~/Ollo` | The inbox and the notes folder. |

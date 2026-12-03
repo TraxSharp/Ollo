@@ -1,0 +1,339 @@
+{
+  "about": "Synthetic live-meeting ticks for the decision-model evaluation (DecisionModelEval). Each scene is one live tick: the lines before (context) and the newest lines, as LiveChecks.Text writes them, with gold answers for every question a tick asks about them. A null gold is asked (it loads the batch as a real tick would) but not scored: a label we wouldn't defend. Today is 2026-12-02. 'You' is the person recording; 'Call' is everyone else.",
+  "scenes": [
+    {
+      "id": "standup-cert", "type": "standup",
+      "before": "[0:02] Call: Morning. Let's do the usual round, Marta first.\n[0:06] Call: Yesterday I finished the export endpoint and merged it.\n[0:11] Call: Today I'm on the CSV encoding bug.",
+      "last": "[0:15] You: For me, I'm still stuck on the staging deploy, the certificate renewal keeps failing.\n[0:21] Call: Did you ping Omar about it? He set up the certs.\n[0:25] You: Not yet. I'll message him right after this call.",
+      "tags": { "decision": false, "action": true, "question": false },
+      "recall": false,
+      "questions": [ { "raised": "[0:01] Call: Before we start, is the demo still on for Thursday?", "gold": "StillOpen" } ],
+      "brief": [ { "item": "You: Renew the staging TLS certificate", "agreedOn": "2026-11-25", "gold": "Blocked" } ],
+      "sections": { "Yesterday": false, "Today": null, "Blockers": true },
+      "owners": [ { "gold": "You" } ]
+    },
+    {
+      "id": "standup-status", "type": "standup",
+      "before": "[3:40] You: Okay, Jonas, you're up.",
+      "last": "[3:44] Call: Yesterday I wrapped up the onboarding emails, they're live now.\n[3:50] Call: Today, pairing with Lena on the billing migration.\n[3:55] Call: No blockers.",
+      "tags": { "decision": false, "action": false, "question": false },
+      "recall": false,
+      "questions": [ { "raised": "[1:10] Call: Do we know yet if the billing migration needs a maintenance window?", "gold": "StillOpen" } ],
+      "brief": [
+        { "item": "Jonas: Ship the new onboarding emails", "agreedOn": "2026-11-24", "gold": "Done" },
+        { "item": "Priya: Update the security questionnaire for Acme", "agreedOn": "2026-11-24", "gold": "NotMentioned" }
+      ],
+      "sections": { "Yesterday": true, "Today": true, "Blockers": null }
+    },
+    {
+      "id": "customer-renewals", "type": "customer-call",
+      "before": "[5:02] You: So walk me through how your team handles renewals today.\n[5:08] Call: Honestly, it's a spreadsheet. Two people update it by hand every Monday.",
+      "last": "[5:15] Call: And we miss things. Last quarter we lost two renewals because nobody saw the date.\n[5:22] You: That's painful. Is the spreadsheet shared with finance too?\n[5:26] Call: Yes, finance reads it but never edits it.",
+      "tags": { "decision": false, "action": false, "question": false },
+      "recall": false,
+      "questions": [ { "raised": "[2:30] You: How many seats are you looking at for the first year?", "gold": "StillOpen" } ],
+      "brief": [ { "item": "You: Send the renewals case study to Northwind", "agreedOn": "2026-11-27", "gold": "NotMentioned" } ],
+      "sections": { "Needs": null, "Pain points": true, "Objections": false },
+      "owners": [ { "lines": "[5:40] Call: We'll send you the spreadsheet so you can see the mess.\n[5:44] You: That would help.", "gold": "SomeoneElse" } ]
+    },
+    {
+      "id": "customer-price", "type": "customer-call",
+      "before": "[12:10] You: The annual plan comes to about forty-two thousand for your seat count.\n[12:16] Call: Hmm.",
+      "last": "[12:18] Call: That's well above what we budgeted, to be honest.\n[12:23] Call: And our procurement won't sign anything before January.\n[12:28] You: Understood. I'll check what flexibility we have on the first year and get back to you.",
+      "tags": { "decision": false, "action": true, "question": false },
+      "recall": false,
+      "questions": [ { "raised": "[8:40] Call: Can you do single sign-on with Okta?", "gold": "StillOpen" } ],
+      "brief": [ { "item": "Call: Share their current renewal spreadsheet", "agreedOn": "2026-11-26", "gold": "NotMentioned" } ],
+      "sections": { "Needs": false, "Pain points": false, "Objections": true },
+      "owners": [ { "gold": "You" } ]
+    },
+    {
+      "id": "customer-sso", "type": "customer-call",
+      "before": "[20:01] Call: One more thing, security.",
+      "last": "[20:04] Call: Last time you said SSO would be ready by the end of November. Is that still true?\n[20:10] You: It shipped last week, actually. Okta and Azure AD both work.\n[20:15] Call: Oh great, that solves it for us.",
+      "tags": { "decision": false, "action": false, "question": false },
+      "recall": true,
+      "questions": [ { "raised": "[8:40] Call: Can you do single sign-on with Okta?", "gold": "Answered" } ],
+      "brief": [ { "item": "You: Confirm the SSO release date for Acme", "agreedOn": "2026-11-18", "gold": "Done" } ],
+      "sections": { "Needs": null, "Pain points": false, "Objections": null }
+    },
+    {
+      "id": "one-on-one-feedback", "type": "one-on-one",
+      "before": "[7:30] You: Can I give you some feedback on the design review?\n[7:33] Call: Sure, go ahead.",
+      "last": "[7:36] You: You explained the trade-offs really clearly at the review. The diagrams helped everyone.\n[7:42] You: One thing: let others finish before jumping in, a couple of people got cut off.\n[7:49] Call: Fair. I noticed that too. I'll work on it.",
+      "tags": { "decision": false, "action": false, "question": false },
+      "recall": true,
+      "questions": [ { "raised": "[5:00] Call: Can we move our one-on-ones to Thursdays?", "gold": "StillOpen" } ],
+      "brief": [ { "item": "Call: Draft the design review notes", "agreedOn": "2026-11-27", "gold": "NotMentioned" } ],
+      "sections": { "Topics": null, "Feedback": true, "Growth": false },
+      "owners": [ { "lines": "[8:00] You: I'll find you a facilitation course.\n[8:04] Call: Thanks!", "gold": "You" } ]
+    },
+    {
+      "id": "one-on-one-lead", "type": "one-on-one",
+      "before": "[15:02] Call: I've been thinking about where I want to be next year.",
+      "last": "[15:06] Call: I'd like to lead a project end to end, maybe the reporting rewrite.\n[15:12] You: I think you're ready. Let's put you down as lead for reporting in Q1.\n[15:17] Call: Really? That'd be great.",
+      "tags": { "decision": true, "action": null, "question": false },
+      "recall": false,
+      "questions": [ { "raised": "[10:00] Call: Is there budget for a team offsite this year?", "gold": "StillOpen" } ],
+      "brief": [ { "item": "Call: Finish the onboarding checklist for new hires", "agreedOn": "2026-11-26", "gold": "NotMentioned" } ],
+      "sections": { "Topics": null, "Feedback": false, "Growth": true },
+      "pairs": [
+        { "earlier": "The reporting rewrite is postponed to Q2; nobody is staffed on it in Q1.", "earlierOn": "2026-11-12", "gold": true },
+        { "earlier": "Dana leads the mobile app redesign.", "earlierOn": "2026-11-05", "gold": false }
+      ]
+    },
+    {
+      "id": "planning-scope", "type": "planning",
+      "before": "[22:00] Call: We can't fit both the mobile app and the API v2 this quarter.\n[22:06] You: Agreed, one has to go.",
+      "last": "[22:10] Call: Then, like we discussed in last week's planning, let's drop mobile for now and do API v2 first.\n[22:15] You: Yes. Mobile moves to next quarter.\n[22:18] Call: Okay, I'll update the roadmap doc tonight.",
+      "tags": { "decision": true, "action": true, "question": false },
+      "recall": true,
+      "questions": [ { "raised": "[18:30] Call: Which do we do first, mobile or API v2?", "gold": "Answered" } ],
+      "brief": [ { "item": "Call: Size the API v2 work", "agreedOn": "2026-11-20", "gold": "NotMentioned" } ],
+      "sections": { "Goals": false, "Scope": true, "Risks": false },
+      "owners": [ { "gold": "SomeoneElse" } ],
+      "pairs": [
+        { "earlier": "The mobile app ships this quarter; API v2 waits.", "earlierOn": "2026-11-10", "gold": true },
+        { "earlier": "API v2 is REST, not GraphQL.", "earlierOn": "2026-10-28", "gold": false }
+      ]
+    },
+    {
+      "id": "planning-risk", "type": "planning",
+      "before": "[30:00] You: What could sink this plan?",
+      "last": "[30:03] Call: The payments vendor. If their sandbox isn't ready by the fifteenth, we slip.\n[30:10] You: Do we have a fallback vendor?\n[30:13] Call: Not really. That's a good question.\n[30:16] You: Hm. Okay, let's keep going for now.",
+      "tags": { "decision": false, "action": false, "question": true },
+      "recall": false,
+      "questions": [ { "raised": "[25:40] Call: Who owns the payments integration?", "gold": "StillOpen" } ],
+      "brief": [],
+      "sections": { "Goals": false, "Scope": false, "Risks": true },
+      "owners": [ { "lines": "[30:20] Call: Someone needs to chase the vendor about the sandbox.\n[30:24] You: Yeah, definitely.", "gold": "Unclear" } ]
+    },
+    {
+      "id": "planning-park", "type": "planning",
+      "before": "[31:00] Call: Back to the fallback vendor question.",
+      "last": "[31:04] You: Honestly, we can't solve that today. Let's take it offline.\n[31:09] Call: Agreed, park it.\n[31:12] You: Next item, the hiring plan.",
+      "tags": { "decision": false, "action": false, "question": false },
+      "recall": false,
+      "questions": [
+        { "raised": "[30:10] You: Do we have a fallback vendor?\n[30:13] Call: Not really. That's a good question.", "gold": "Dropped" },
+        { "raised": "[25:40] Call: Who owns the payments integration?", "gold": "StillOpen" }
+      ],
+      "brief": [],
+      "sections": { "Goals": false, "Scope": false, "Risks": null }
+    },
+    {
+      "id": "retro-well", "type": "retro",
+      "before": "[2:00] You: Let's start with what went well.",
+      "last": "[2:03] Call: The release went out with zero rollbacks, first time in months.\n[2:08] Call: And the new on-call rotation worked, nobody got paged twice in a night.\n[2:14] You: Nice, so the rotation we agreed on in October is working. Let's keep it as is.",
+      "tags": { "decision": true, "action": false, "question": false },
+      "recall": true,
+      "questions": [],
+      "brief": [ { "item": "You: Set up the new on-call rotation", "agreedOn": "2026-10-29", "gold": "Done" } ],
+      "sections": { "Went well": true, "To improve": false, "Ideas": false },
+      "pairs": [ { "earlier": "Try the new on-call rotation for one month.", "earlierOn": "2026-10-29", "gold": false } ]
+    },
+    {
+      "id": "retro-sarcasm", "type": "retro",
+      "before": "[9:00] You: What should we improve?",
+      "last": "[9:03] Call: Oh, the deploy pipeline is amazing. Forty minutes for a typo fix. Love it.\n[9:09] Call: Seriously though, the flaky integration tests are killing us.\n[9:14] You: What if we quarantine a test automatically after two failures?",
+      "tags": { "decision": false, "action": false, "question": false },
+      "recall": false,
+      "questions": [],
+      "brief": [ { "item": "Sam: Fix the flaky login test", "agreedOn": "2026-11-28", "gold": null } ],
+      "sections": { "Went well": false, "To improve": true, "Ideas": true },
+      "owners": [ { "lines": "[9:20] Call: I'll write up the quarantine idea as a proposal.\n[9:25] You: Please do.", "gold": "SomeoneElse" } ]
+    },
+    {
+      "id": "standup-taken", "type": "standup",
+      "before": "[1:20] You: Anyone free to look at the failing nightly build?",
+      "last": "[1:24] Call: I can take it, I probably broke it.\n[1:28] Call: Ha. Thanks, Sam.\n[1:31] You: Great, thanks Sam.",
+      "tags": { "decision": false, "action": true, "question": false },
+      "recall": false,
+      "questions": [ { "raised": "[1:20] You: Anyone free to look at the failing nightly build?", "gold": "Answered" } ],
+      "brief": [ { "item": "Sam: Fix the flaky login test", "agreedOn": "2026-11-28", "gold": "NotMentioned" } ],
+      "sections": { "Yesterday": false, "Today": null, "Blockers": false },
+      "owners": [ { "gold": "SomeoneElse" } ]
+    },
+    {
+      "id": "standup-review", "type": "standup",
+      "before": "[4:00] Call: Can you review my PR for the rate limiter today? It's blocking the release.",
+      "last": "[4:05] You: Sure, I'll review it before lunch.\n[4:09] Call: Thanks.\n[4:11] Call: Okay, Ana, your turn.",
+      "tags": { "decision": false, "action": true, "question": false },
+      "recall": false,
+      "questions": [ { "raised": "[3:00] You: Is the release still going out Thursday?", "gold": "StillOpen" } ],
+      "brief": [],
+      "sections": { "Yesterday": false, "Today": null, "Blockers": false },
+      "owners": [ { "gold": "You" } ]
+    },
+    {
+      "id": "one-on-one-partial", "type": "one-on-one",
+      "before": "[5:50] Call: Anything else from your side?",
+      "last": "[6:02] You: About the conference trip, I checked with finance.\n[6:07] You: They'll cover the ticket, but I don't know about the hotel yet.\n[6:12] Call: Okay, so the hotel's still pending.",
+      "tags": { "decision": false, "action": false, "question": false },
+      "recall": false,
+      "questions": [ { "raised": "[3:10] Call: What's the budget for the conference trip?", "gold": "StillOpen" } ],
+      "brief": [ { "item": "You: Get the conference trip approved by finance", "agreedOn": "2026-11-20", "gold": "Progressed" } ],
+      "sections": { "Topics": true, "Feedback": false, "Growth": null }
+    },
+    {
+      "id": "customer-pilot", "type": "customer-call",
+      "before": "[13:50] Call: Can we talk about the pilot?",
+      "last": "[14:00] Call: When we spoke on the twelfth, you agreed to a thirty-day pilot.\n[14:06] You: Right, and we're happy to extend it to sixty days given the holidays.\n[14:11] Call: Sixty works. Let's do that.",
+      "tags": { "decision": true, "action": false, "question": false },
+      "recall": true,
+      "questions": [ { "raised": "[13:00] Call: How long does the pilot run?", "gold": "Answered" } ],
+      "brief": [ { "item": "You: Send Acme the pilot agreement", "agreedOn": "2026-11-12", "gold": "NotMentioned" } ],
+      "sections": { "Needs": false, "Pain points": false, "Objections": false },
+      "owners": [ { "lines": "[14:20] Call: Can you send the updated pilot terms?\n[14:24] You: Will do, by tomorrow.", "gold": "You" } ],
+      "pairs": [
+        { "earlier": "Acme gets a thirty-day pilot.", "earlierOn": "2026-11-12", "gold": true },
+        { "earlier": "The pilot is free for Acme.", "earlierOn": "2026-11-12", "gold": false }
+      ]
+    },
+    {
+      "id": "planning-postgres", "type": "planning",
+      "before": "[40:00] Call: We said Postgres for everything, right?",
+      "last": "[40:03] You: Who even needs a separate search cluster at our size, honestly?\n[40:08] Call: Ha, fair. Postgres full-text is fine for now.\n[40:12] You: Yeah, let's stick with what we decided in November: Postgres only.",
+      "tags": { "decision": true, "action": false, "question": false },
+      "recall": true,
+      "questions": [ { "raised": "[38:30] Call: Do we need Elasticsearch for the product search?", "gold": "Answered" } ],
+      "brief": [],
+      "sections": { "Goals": false, "Scope": true, "Risks": false },
+      "pairs": [
+        { "earlier": "Postgres for all storage, no separate search service.", "earlierOn": "2026-11-03", "gold": false },
+        { "earlier": "Add an Elasticsearch cluster for product search.", "earlierOn": "2026-10-22", "gold": true }
+      ]
+    },
+    {
+      "id": "standup-nobody", "type": "standup",
+      "before": "[2:30] Call: The docs site is down again.",
+      "last": "[2:33] Call: Someone should really look at the docs hosting.\n[2:37] You: Yeah. Maybe one of us can check it later.\n[2:40] Call: Mm-hm.",
+      "tags": { "decision": false, "action": false, "question": false },
+      "recall": false,
+      "questions": [],
+      "brief": [],
+      "sections": { "Yesterday": false, "Today": false, "Blockers": null },
+      "owners": [ { "gold": "Unclear" } ]
+    },
+    {
+      "id": "one-on-one-report", "type": "one-on-one",
+      "before": "[11:00] You: The quarterly report needs numbers from sales.",
+      "last": "[11:04] Call: I can get those from Rachel.\n[11:08] You: Perfect, and I'll put the slides together once we have them.\n[11:13] Call: Sounds good.",
+      "tags": { "decision": false, "action": true, "question": false },
+      "recall": false,
+      "questions": [ { "raised": "[10:30] You: Who's pulling the sales numbers this time?", "gold": "Answered" } ],
+      "brief": [],
+      "sections": { "Topics": true, "Feedback": false, "Growth": false },
+      "owners": [
+        { "lines": "[11:04] Call: I can get those from Rachel.", "gold": "SomeoneElse" },
+        { "lines": "[11:08] You: Perfect, and I'll put the slides together once we have them.", "gold": "You" }
+      ]
+    },
+    {
+      "id": "customer-housekeeping", "type": "customer-call",
+      "before": "[1:00] You: Before we dive in, quick housekeeping.",
+      "last": "[1:03] You: As promised on our last call, I sent over the security questionnaire on Friday.\n[1:07] Call: Yes, got it, our team is reviewing it.\n[1:11] You: Great. And the DPA is with our legal team, they're stuck waiting on your redlines.",
+      "tags": { "decision": false, "action": false, "question": false },
+      "recall": true,
+      "questions": [ { "raised": "[0:30] You: Did you get the questionnaire I sent?", "gold": "Answered" } ],
+      "brief": [
+        { "item": "You: Send Acme the security questionnaire", "agreedOn": "2026-11-20", "gold": "Done" },
+        { "item": "You: Get the DPA signed", "agreedOn": "2026-11-20", "gold": "Blocked" },
+        { "item": "Call: Send their SSO metadata", "agreedOn": "2026-11-20", "gold": "NotMentioned" }
+      ],
+      "sections": { "Needs": false, "Pain points": false, "Objections": false }
+    },
+    {
+      "id": "planning-handoff", "type": "planning",
+      "before": "[44:00] Call: And the pricing page redesign?",
+      "last": "[44:03] You: That's not for this group, marketing owns it.\n[44:07] Call: Right, let's leave it to them.\n[44:10] You: Okay, last thing: the launch date.",
+      "tags": { "decision": null, "action": false, "question": false },
+      "recall": false,
+      "questions": [ { "raised": "[43:50] Call: Should we redesign the pricing page before launch?", "gold": "Dropped" } ],
+      "brief": [],
+      "sections": { "Goals": false, "Scope": true, "Risks": false },
+      "owners": [ { "lines": "[44:20] You: Marta, could you loop in marketing on the pricing page?\n[44:25] Call: Sure.", "gold": "SomeoneElse" } ]
+    },
+    {
+      "id": "one-on-one-rename", "type": "one-on-one",
+      "before": "[20:00] Call: Oh, and about renaming the team, any news?",
+      "last": "[20:04] You: Honestly, it's not worth more of our time. The name stays.\n[20:09] Call: Fine by me.\n[20:12] You: Let's talk about your goals instead.",
+      "tags": { "decision": true, "action": false, "question": false },
+      "recall": false,
+      "questions": [ { "raised": "[19:00] Call: Should we rename the team to Platform Experience?", "gold": "Answered" } ],
+      "brief": [],
+      "sections": { "Topics": true, "Feedback": false, "Growth": false },
+      "pairs": [ { "earlier": "Rename the team to Platform Experience in January.", "earlierOn": "2026-11-14", "gold": true } ]
+    },
+    {
+      "id": "standup-defer", "type": "standup",
+      "before": "[5:00] Call: Quick one on the logging costs.",
+      "last": "[5:03] Call: Do we know why logging costs doubled?\n[5:07] You: Let's not go down that path in standup. Take it to the infra channel.\n[5:11] Call: Yep. Okay, moving on.",
+      "tags": { "decision": false, "action": false, "question": true },
+      "recall": false,
+      "questions": [ { "raised": "[3:50] Call: Why did the logging costs double this month?", "gold": "Dropped" } ],
+      "brief": [],
+      "sections": { "Yesterday": false, "Today": false, "Blockers": false },
+      "owners": [ { "lines": "[5:20] You: We should probably write a runbook for this.\n[5:24] Call: Mm, at some point.", "gold": "Unclear" } ]
+    },
+    {
+      "id": "standup-progress", "type": "standup",
+      "before": "[6:00] You: Priya?",
+      "last": "[6:02] Call: The data migration script I promised on Monday is about halfway, I got the users table done.\n[6:08] Call: Orders table next, should finish tomorrow.\n[6:12] Call: Nothing blocking.",
+      "tags": { "decision": false, "action": false, "question": false },
+      "recall": true,
+      "questions": [],
+      "brief": [
+        { "item": "Priya: Write the data migration script", "agreedOn": "2026-11-30", "gold": "Progressed" },
+        { "item": "Priya: Review the Q1 hiring plan", "agreedOn": "2026-11-24", "gold": "NotMentioned" }
+      ],
+      "sections": { "Yesterday": true, "Today": true, "Blockers": null }
+    },
+    {
+      "id": "customer-firewall", "type": "customer-call",
+      "before": "[3:00] You: Where are we on the integration?",
+      "last": "[3:03] Call: We tried to connect the webhook, but our firewall blocks your IP range.\n[3:09] Call: IT says they need a written request, and they're slow.\n[3:14] You: I can send the IP list and a letter today.",
+      "tags": { "decision": false, "action": true, "question": false },
+      "recall": false,
+      "questions": [],
+      "brief": [
+        { "item": "Call: Connect the webhook integration", "agreedOn": "2026-11-18", "gold": "Blocked" },
+        { "item": "You: Share the API docs", "agreedOn": "2026-11-18", "gold": "NotMentioned" }
+      ],
+      "sections": { "Needs": null, "Pain points": true, "Objections": false },
+      "owners": [ { "gold": "You" } ]
+    },
+    {
+      "id": "one-on-one-cert", "type": "one-on-one",
+      "before": "[25:00] You: How's the certification going?",
+      "last": "[25:03] Call: Passed the first exam last week. The second one is booked for January.\n[25:09] You: Nice, that's real progress.\n[25:12] Call: The study time on Fridays really helps.",
+      "tags": { "decision": false, "action": false, "question": false },
+      "recall": false,
+      "questions": [],
+      "brief": [ { "item": "Call: Get the AWS Solutions Architect certification", "agreedOn": "2026-10-15", "gold": "Progressed" } ],
+      "sections": { "Topics": null, "Feedback": null, "Growth": true }
+    },
+    {
+      "id": "customer-data", "type": "customer-call",
+      "before": "[16:00] You: Anything else on your side?",
+      "last": "[16:03] Call: Yes, actually. What happens to our data if we cancel?\n[16:08] You: Good question. I'd rather get you a precise answer from our legal team.\n[16:13] Call: Okay, please do.",
+      "tags": { "decision": false, "action": true, "question": true },
+      "recall": false,
+      "questions": [ { "raised": "[2:30] You: How many seats are you looking at for the first year?", "gold": "StillOpen" } ],
+      "brief": [],
+      "sections": { "Needs": null, "Pain points": false, "Objections": null },
+      "owners": [ { "gold": "You" } ]
+    },
+    {
+      "id": "planning-budget", "type": "planning",
+      "before": "[50:00] Call: So launch is March third.",
+      "last": "[50:04] You: Does marketing have the budget approved for the launch campaign?\n[50:09] Call: No idea, actually.\n[50:12] You: Okay. Let's find out. Moving on to hiring.",
+      "tags": { "decision": false, "action": false, "question": true },
+      "recall": false,
+      "questions": [ { "raised": "[48:00] Call: Is March third still realistic for the launch?", "gold": "StillOpen" } ],
+      "brief": [],
+      "sections": { "Goals": false, "Scope": false, "Risks": null },
+      "owners": [ { "gold": "Unclear" } ]
+    }
+  ]
+}

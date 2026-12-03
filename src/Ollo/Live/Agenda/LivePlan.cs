@@ -11,6 +11,9 @@ namespace Ollo.Live.Agenda;
 /// <item>the Brief's open items, the likeliest first (their words said now), then the least asked, at most <see cref="MostBrief"/>;</item>
 /// <item>the meeting type's sections, in order, at most <see cref="MostSections"/>.</item>
 /// </list>
+/// Except that <see cref="SectionReserve"/> of the places are kept for the sections when the type has any, so a busy
+/// tick of questions and Brief items doesn't leave the sections out every time; a reserve the sections don't use (a
+/// type with one section) goes back to the others.
 /// The second round asks who took on each task just found (at most <see cref="MostOwners"/>), and whether each decision
 /// just found reverses one of the project's recent decisions (its likeliest pairs, at most <see cref="MostPairs"/>).
 /// </summary>
@@ -21,6 +24,7 @@ public static class LivePlan
     public const int MostQuestions = 6;
     public const int MostBrief = 6;
     public const int MostSections = 6;
+    public const int SectionReserve = 2;
     public const int MostOwners = 4;
     public const int MostPairs = 4;
 
@@ -34,15 +38,16 @@ public static class LivePlan
     )
     {
         var asks = new List<PlannedAsk> { new(AskKind.Tag, Target: null, Questions: 3) };
-        if (agenda)
-        {
-            if (recall)
-                asks.Add(new(AskKind.Recall, Target: null, Questions: 1));
-            asks.AddRange(openQuestions.Take(MostQuestions).Select(q => new PlannedAsk(AskKind.Question, q, 1)));
-            asks.AddRange(briefItems.Take(MostBrief).Select(b => new PlannedAsk(AskKind.Brief, b, 1)));
-            asks.AddRange(sections.Take(MostSections).Select(s => new PlannedAsk(AskKind.Section, s, 1)));
-        }
-        return Fit(asks, FirstRound);
+        if (!agenda)
+            return Fit(asks, FirstRound);
+        if (recall)
+            asks.Add(new(AskKind.Recall, Target: null, Questions: 1));
+        asks.AddRange(openQuestions.Take(MostQuestions).Select(q => new PlannedAsk(AskKind.Question, q, 1)));
+        asks.AddRange(briefItems.Take(MostBrief).Select(b => new PlannedAsk(AskKind.Brief, b, 1)));
+        var sectionAsks = sections.Take(MostSections).Select(s => new PlannedAsk(AskKind.Section, s, 1)).ToList();
+        var reserve = Math.Min(SectionReserve, sectionAsks.Count);
+        var before = Fit(asks, FirstRound - reserve);
+        return [.. before, .. Fit(sectionAsks, FirstRound - before.Sum(a => a.Questions))];
     }
 
     /// <summary>The second round: who took on each new task, and each likely pair of a new decision and an earlier one.</summary>

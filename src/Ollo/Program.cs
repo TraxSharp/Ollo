@@ -13,6 +13,7 @@
 //   Ollo:KeysDir            optional: a folder with one file per key (Docker's ollo_keys volume)
 //   Ollo:ModelUrl, :Model   the model server for summaries (default http://localhost:1234/v1, qwen3.6-35b-a3b)
 //   Ollo:DecisionModel      optional: a decision model on that server (/systemone), such as nimble-9b-v3
+//   Ollo:DecisionChatModel  optional, without one: a small chat model there for the decisions, such as qwen/qwen3.5-4b
 //   Ollo:EmbeddingModel     optional: an embedding model on that server (/embeddings), such as qwen3-embedding-0.6b
 //   Ollo:Cloud:*            optional, off by default: a cloud model (anthropic, openai or custom) for meetings outside
 //                           Keep-local projects; needs :Consent and the secret :ApiKey (Cloud/CloudOptions.cs)

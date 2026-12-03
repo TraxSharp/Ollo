@@ -8,7 +8,8 @@ namespace Ollo.Decisions;
 
 /// <summary>
 /// The decider every train asks: Nimble (or another System One model) on the model server when
-/// <see cref="OlloOptions.DecisionModel"/> is set, else the chat model.
+/// <see cref="OlloOptions.DecisionModel"/> is set, else a chat model (<see cref="ChatModelDecider"/>): the decision chat
+/// model when <see cref="OlloOptions.DecisionChatModel"/> names one, else the chat model itself.
 /// </summary>
 /// <remarks>
 /// <para>Trax's <c>AddNimbleDecider</c> builds its own HTTP client, and refuses plain HTTP to anything but loopback.
@@ -17,6 +18,9 @@ namespace Ollo.Decisions;
 /// pod's socket, which goes to the host's loopback.</para>
 /// <para>No cascade to the chat model: with one model on the card at a time, every escalated question would swap the
 /// models twice. An unsure answer takes the train's Unsure or Otherwise track instead.</para>
+/// <para>A decision chat model is small and stays loaded beside the chat model (on a Mac's unified memory, a 4B model
+/// beside a 35B one), so nothing swaps: it is the one decider that doesn't wait while a summary holds the chat model
+/// (<see cref="AsksBesideTheChatModel"/>). Ollo doesn't load or unload it.</para>
 /// </remarks>
 public static class Deciders
 {
@@ -57,6 +61,28 @@ public static class Deciders
 
     private static IDecider LocalModel(IServiceProvider services) =>
         services.GetRequiredService<NimbleSlot>().Decider is { } nimble ? nimble : services.GetRequiredService<ChatModelDecider>();
+
+    /// <summary>
+    /// The decision chat model the chat-model decider asks instead of the chat model, or null: none is set, a System One
+    /// decision model is set (it answers instead), or it names the chat model itself.
+    /// </summary>
+    public static string? DecisionChatModel(OlloOptions o)
+    {
+        var name = o.DecisionChatModel?.Trim();
+        if (string.IsNullOrEmpty(name) || !string.IsNullOrWhiteSpace(o.DecisionModel))
+            return null;
+        var chat = o.Model.Trim();
+        var same = string.Equals(name, chat, StringComparison.Ordinal)
+            || name.EndsWith("/" + chat, StringComparison.Ordinal)
+            || chat.EndsWith("/" + name, StringComparison.Ordinal);
+        return same ? null : name;
+    }
+
+    /// <summary>
+    /// Whether the decision questions go to a model of their own beside the chat model (a decision chat model), so
+    /// asking them never swaps the chat model out: live checks then go on while a summary holds the model link.
+    /// </summary>
+    public static bool AsksBesideTheChatModel(OlloOptions o) => DecisionChatModel(o) is not null;
 
     /// <summary>
     /// Whether questions about different states may share a request: yes for the chat model, which reads them as one

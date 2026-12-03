@@ -34,7 +34,12 @@ internal static class ChatDecisionPrompt
         return $"Data:\n{JsonSerializer.Serialize(request.State, request.State.GetType(), Json)}\n\nQuestions:\n{questions.ToJsonString()}";
     }
 
-    /// <summary>One property per question, each constrained to its kind of answer.</summary>
+    /// <summary>
+    /// One property per question, each constrained to its kind of answer and nothing else: without
+    /// <c>additionalProperties: false</c> LM Studio's grammar lets a model add a free-text <c>reasoning</c> to every
+    /// answer, after the number it explains, so it changes nothing but the time a tick takes, and a long tick's answer
+    /// was cut off at its length limit (seen with Qwen3.5-4B, 2026-12-02).
+    /// </summary>
     public static JsonObject Schema(DecisionRequest request)
     {
         var properties = new JsonObject();
@@ -54,6 +59,7 @@ internal static class ChatDecisionPrompt
             ["type"] = "object",
             ["properties"] = properties,
             ["required"] = new JsonArray([.. request.Questions.Select(q => (JsonNode)q.Key)]),
+            ["additionalProperties"] = false,
         };
     }
 
@@ -66,5 +72,6 @@ internal static class ChatDecisionPrompt
             ["type"] = "object",
             ["properties"] = new JsonObject(fields.Select(f => KeyValuePair.Create(f.Name, (JsonNode?)f.Schema))),
             ["required"] = new JsonArray([.. fields.Select(f => (JsonNode)f.Name)]),
+            ["additionalProperties"] = false,
         };
 }

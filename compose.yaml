@@ -51,6 +51,7 @@ services:
       Ollo__ModelUrl: ${OLLO_MODEL_URL:-http://host.docker.internal:1234/v1}
       Ollo__Model: ${OLLO_MODEL:-qwen3.6-35b-a3b}
       Ollo__DecisionModel: ${OLLO_DECISION_MODEL:-}
+      Ollo__DecisionChatModel: ${OLLO_DECISION_CHAT_MODEL:-}
       Ollo__EmbeddingModel: ${OLLO_EMBEDDING_MODEL:-}
       Ollo__KeepAudio: ${OLLO_KEEP_AUDIO:-false}
       # The opt-in cloud model, off unless ops/docker/local.sh --cloud set these (and put its key in ollo_keys).

@@ -24,7 +24,7 @@ public sealed class ModelStatus(IOptions<OlloOptions> options, CloudSetup cloud,
     {
         var o = options.Value;
         var listed = _listed;
-        var roles = new List<(string Role, string? Name)> { ("summaries", o.Model), ("decisions", o.DecisionModel), ("search", o.EmbeddingModel) };
+        var roles = new List<(string Role, string? Name)> { ("summaries", o.Model), ("decisions", string.IsNullOrWhiteSpace(o.DecisionModel) ? o.DecisionChatModel : o.DecisionModel), ("search", o.EmbeddingModel) };
         var local = roles
             .Where(r => !string.IsNullOrWhiteSpace(r.Name))
             .Select(r => new ModelView

@@ -7,8 +7,13 @@
 #   bash ops/test/run.sh --out src/Ollo/packages.lock.json 'dotnet restore src/Ollo'
 #                                              copy a file or folder back from the container afterwards
 #                                              (--out TestResults/page: a failed page scenario's trace and screenshot)
+#   bash ops/test/run.sh --in TestResults/decision-eval '...'
+#                                              copy a file or folder in too, after the repository (TestResults and
+#                                              other ignored paths are otherwise left out)
 #   bash ops/test/run.sh --clean               remove the workbench image afterwards (about 4 GB)
 #   OLLO_TEST_CONTAINER=name                the test container's name, to run several copies at once
+#   OLLO_TEST_NETWORK=name                  also attach the test container to this network (ops/test/decision-eval.sh:
+#                                              its own proxy's, the one way to a model server)
 #   OLLO_WORKBENCH=ollo-workbench:latest use this image instead (built if missing), e.g. to skip a rebuild
 #
 # The workbench image (ops/docker/Dockerfile, target workbench: the .NET SDK, Node, ffmpeg, the speech models, Playwright's
@@ -21,10 +26,11 @@
 # ---------------------------------------------------------------------------
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-OUT=() CLEAN=no
+OUT=() IN=() CLEAN=no
 while [ $# -gt 0 ]; do
     case "$1" in
         --out) OUT+=("$2"); shift 2 ;;
+        --in) IN+=("$2"); shift 2 ;;
         --clean) CLEAN=yes; shift ;;
         *) break ;;
     esac
@@ -59,6 +65,7 @@ docker rm -f "$NAME" >/dev/null 2>&1 || true
 docker run -d --name "$NAME" --network ollo_build ${AMI[@]+"${AMI[@]}"} \
     --cap-drop ALL --security-opt no-new-privileges:true --entrypoint sleep "$IMAGE" infinity >/dev/null
 trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
+[ -z "${OLLO_TEST_NETWORK:-}" ] || docker network connect "$OLLO_TEST_NETWORK" "$NAME"
 # macOS's tar (bsdtar) packs extended attributes and ._ AppleDouble files unless told not to; GNU tar (Linux, CI)
 # packs neither and doesn't know --no-mac-metadata.
 MAC_TAR=()
@@ -66,6 +73,9 @@ tar --version 2>/dev/null | grep -q bsdtar && MAC_TAR=(--no-xattrs --no-mac-meta
 COPYFILE_DISABLE=1 tar ${MAC_TAR[@]+"${MAC_TAR[@]}"} --exclude bin --exclude obj --exclude node_modules \
     --exclude wwwroot --exclude .git --exclude TestResults --exclude .env --exclude server.env --exclude .DS_Store \
     -cf - . | docker exec -i "$NAME" sh -c 'mkdir -p /home/agent/Ollo && tar -xf - -C /home/agent/Ollo'
+for path in ${IN[@]+"${IN[@]}"}; do
+    [ ! -e "$path" ] || COPYFILE_DISABLE=1 tar ${MAC_TAR[@]+"${MAC_TAR[@]}"} -cf - "$path" | docker exec -i "$NAME" tar -xf - -C /home/agent/Ollo
+done
 
 status=0
 docker exec "$NAME" bash -c "source /etc/profile.d/proxy.sh; cd /home/agent/Ollo && $CMD" || status=$?

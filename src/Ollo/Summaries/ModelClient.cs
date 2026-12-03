@@ -152,21 +152,31 @@ public sealed class ModelClient(
     /// Counted as asking from before the model is loaded until the answer is in, so the model is never unloaded while
     /// it answers.
     /// </remarks>
-    public async Task<T> Ask<T>(string system, string user, JsonObject schema, int maxTokens, CancellationToken ct)
+    public Task<T> Ask<T>(string system, string user, JsonObject schema, int maxTokens, CancellationToken ct) =>
+        Ask<T>(system, user, schema, maxTokens, think: true, ct);
+
+    /// <inheritdoc cref="Ask{T}(string, string, JsonObject, int, CancellationToken)"/>
+    /// <param name="think">
+    /// False: a reasoning model is asked not to think first (<c>reasoning_effort: none</c>, which LM Studio honours for
+    /// Qwen). With a schema, LM Studio's grammar holds from the first token, so a model left thinking writes its answer
+    /// as its first thought, in the thinking block, without having thought: for the typed questions, worse than not
+    /// thinking (docs/development.md, the decision-model evaluation). A server or model without reasoning ignores it.
+    /// </param>
+    public async Task<T> Ask<T>(string system, string user, JsonObject schema, int maxTokens, bool think, CancellationToken ct)
     {
         if (Routed is { } routed)
             return await routed.Ask<T>(CloudRole.Chat, system, user, schema, maxTokens, ct).ConfigureAwait(false);
-        return await AskLocal<T>(system, user, schema, maxTokens, ct).ConfigureAwait(false);
+        return await AskLocal<T>(system, user, schema, maxTokens, think, ct).ConfigureAwait(false);
     }
 
-    private async Task<T> AskLocal<T>(string system, string user, JsonObject schema, int maxTokens, CancellationToken ct)
+    private async Task<T> AskLocal<T>(string system, string user, JsonObject schema, int maxTokens, bool think, CancellationToken ct)
     {
         loading.Began();
         loading.LastUsed = clock.GetUtcNow();
         try
         {
             await EnsureLoaded(ct).ConfigureAwait(false);
-            return await Complete<T>(system, user, schema, maxTokens, ct).ConfigureAwait(false);
+            return await Complete<T>(Model, system, user, schema, maxTokens, think, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -175,11 +185,18 @@ public sealed class ModelClient(
         }
     }
 
-    private async Task<T> Complete<T>(string system, string user, JsonObject schema, int maxTokens, CancellationToken ct)
+    /// <summary>
+    /// <see cref="Ask{T}"/> of another model on the same server (<see cref="OlloOptions.DecisionChatModel"/>): never
+    /// loaded or unloaded here, and not counted as using the chat model, which may be unloaded meanwhile.
+    /// </summary>
+    public Task<T> AskOther<T>(string model, string system, string user, JsonObject schema, int maxTokens, bool think, CancellationToken ct) =>
+        Complete<T>(model, system, user, schema, maxTokens, think, ct);
+
+    private async Task<T> Complete<T>(string model, string system, string user, JsonObject schema, int maxTokens, bool think, CancellationToken ct)
     {
         var body = new JsonObject
         {
-            ["model"] = Model,
+            ["model"] = model,
             ["temperature"] = 0.2,
             ["max_tokens"] = maxTokens,
             ["messages"] = new JsonArray(
@@ -192,6 +209,8 @@ public sealed class ModelClient(
                 ["json_schema"] = new JsonObject { ["name"] = "notes", ["strict"] = true, ["schema"] = schema.DeepClone() },
             },
         };
+        if (!think)
+            body["reasoning_effort"] = "none";
         using var request = Request(HttpMethod.Post, "chat/completions", JsonContent.Create(body));
         using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();

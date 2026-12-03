@@ -28,7 +28,9 @@ public sealed class LiveHost : IAsyncDisposable
     private readonly string _root;
     private readonly WebApplicationFactory<Program> _app;
 
-    public LiveHost(bool decisionModel = true)
+    /// <param name="decisionModel">The fake System One decision model answers; false: the chat model does.</param>
+    /// <param name="decisionChatModel">Without <paramref name="decisionModel"/>: the decision chat model's name, if any.</param>
+    public LiveHost(bool decisionModel = true, string? decisionChatModel = null)
     {
         _root = Path.Combine(Path.GetTempPath(), "ollo-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_root);
@@ -40,6 +42,7 @@ public sealed class LiveHost : IAsyncDisposable
                 .UseSetting("Ollo:Keys:Sync", SyncKey)
                 .UseSetting("Ollo:Keys:User", UserKey)
                 .UseSetting("Ollo:DecisionModel", decisionModel ? FakeModel.DecisionModel : "")
+                .UseSetting("Ollo:DecisionChatModel", decisionChatModel ?? "")
                 .UseSetting("Ollo:LiveTagEvery", "00:00:01")
                 .UseSetting("Ollo:LiveGistEvery", "00:00:00")
                 .ConfigureServices(services =>
@@ -88,6 +91,25 @@ public sealed class LiveHost : IAsyncDisposable
         await WaitFor(sha, "Summarized").ConfigureAwait(false);
         await Health().ConfigureAwait(false); // the summary has let go of the model
         return project;
+    }
+
+    /// <summary>
+    /// A meeting being summarized, its summary held at the chat model (so the model link stays Busy) until the answer
+    /// is set.
+    /// </summary>
+    public async Task<TaskCompletionSource> SummaryRunning(string name)
+    {
+        var answering = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Model.Hold = answering.Task;
+        var sha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(name)));
+        await Do("announceMeeting", $"{{ fileName: \"{name}.m4a\", sizeBytes: {name.Length}, sha256: \"{sha}\" }}", SyncKey).ConfigureAwait(false);
+        Directory.CreateDirectory(Path.Combine(_root, "intake"));
+        await File.WriteAllTextAsync(Path.Combine(_root, "intake", sha), name).ConfigureAwait(false);
+        await Do("meetingArrived", $"{{ sha256: \"{sha}\" }}", SyncKey).ConfigureAwait(false);
+        await WaitFor(sha, "Transcribed").ConfigureAwait(false);
+        await Health().ConfigureAwait(false);
+        await WaitFor(sha, "Summarizing").ConfigureAwait(false);
+        return answering;
     }
 
     /// <summary>Opens a live session as the page's Record does; answers its id and the session.</summary>

@@ -35,7 +35,7 @@ public sealed class FakeModel : HttpMessageHandler
 
     public int Unloads => Volatile.Read(ref _unloads);
 
-    /// <summary>Holds every chat completion until it completes.</summary>
+    /// <summary>Holds every chat completion until it completes, but the typed questions of <see cref="AnswersChatDecisions"/>.</summary>
     public Task? Hold { get; set; }
 
     /// <summary>Replaces the notes the model answers with (say, something that is not JSON).</summary>
@@ -65,6 +65,9 @@ public sealed class FakeModel : HttpMessageHandler
 
     /// <summary>The data and question keys of every typed question request put to the chat model (<see cref="AnswersChatDecisions"/>).</summary>
     public ConcurrentQueue<(string State, string[] Questions)> ChatDecisions { get; } = new();
+
+    /// <summary>The whole request of each of <see cref="ChatDecisions"/>: the model it was asked of, its options.</summary>
+    public ConcurrentQueue<JsonObject> ChatDecisionRequests { get; } = new();
 
     /// <summary>Opt-in: what a live "Catch me up" recap says (the chat completion that asks for <c>recap</c>).</summary>
     public string? Recap { get; set; }
@@ -102,14 +105,17 @@ public sealed class FakeModel : HttpMessageHandler
         if (path.EndsWith("/embeddings", StringComparison.Ordinal))
             return Json(Embeddings(body));
 
-        if (Hold is { } hold)
-            await hold.ConfigureAwait(false);
         var user = body["messages"]?[1]?["content"]?.GetValue<string>() ?? "";
         var system = body["messages"]?[0]?["content"]?.GetValue<string>() ?? "";
+        if (AnswersChatDecisions && Asked(body) is { } asked && system.StartsWith("You answer typed questions", StringComparison.Ordinal))
+        {
+            ChatDecisionRequests.Enqueue(body);
+            return Reasoned(ChatDecision(user, asked));
+        }
+        if (Hold is { } hold)
+            await hold.ConfigureAwait(false);
         if (Asked(body) is { } schema)
         {
-            if (AnswersChatDecisions && system.StartsWith("You answer typed questions", StringComparison.Ordinal))
-                return Reasoned(ChatDecision(user, schema));
             if (Recap is { } recap && schema["properties"]?["recap"] is not null)
                 return Reasoned(new JsonObject { ["recap"] = recap }.ToJsonString());
         }

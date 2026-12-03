@@ -269,7 +269,8 @@ further; Ollo doesn't ask for it yet.
 
 The notes are checked after they are written, by small trains that each ask one typed question and route on the answer
 with Trax's `Decide`, `Gate` and `Switch`. The questions go to a decision model if one is configured
-(`Ollo:DecisionModel`, such as Nimble), through Trax's System One decider, or else to the chat model. Every answer is
+(`Ollo:DecisionModel`, such as Nimble), through Trax's System One decider, or else to a chat model: a small one of
+their own when `Ollo:DecisionChatModel` names one (such as Qwen3.5-4B in LM Studio), else the chat model. Every answer is
 recorded against its run (`trax.decision`), so a retry replays it, and your edits afterwards are labelled data for
 tuning the bars.
 
@@ -299,18 +300,36 @@ it is on; it never computes the agenda itself, so the Mac app's floating panel (
 
 One model server has one card, so each tick's checks are planned and capped (`LivePlan`): at most 16 questions about
 the newest lines, in this order: TagLive (3), recall (1, with a project), the open questions (newest first, up to 6),
-the Brief's open items (the likeliest first, up to 6), the type's sections (up to 6). Then at most 8 about what they
+the Brief's open items (the likeliest first, up to 6), the type's sections (up to 6). Two of the 16 places are kept
+for the sections when the type has any, so a busy tick doesn't leave them out every time; a place they don't use goes
+back to the others. Then at most 8 about what they
 found: who took on each new task, and whether each new decision reverses its two likeliest earlier ones. Every check
 is its own small train and records its own decision, but a tick's trains run together and their questions go out
 together (`DecisionBatch`): to the chat model as one request (the states side by side), to a decision model one
 request per state (TagLive and recall share the window, so theirs is one). Talk time needs no model. "Catch me up"
-asks the chat model, only when pressed. Like the rest, all of it waits while a summary holds the local model (with a
-cloud model on, a recording outside Keep-local projects goes to it and doesn't wait).
+asks the chat model, only when pressed. Like the rest, all of it waits while a summary holds the local model, but for
+the checks with a decision chat model of their own (below); with a cloud model on, a recording outside Keep-local
+projects goes to it and doesn't wait.
 
 A decision model is the one to have for this. Without one the chat model answers, one generation of a few seconds per
 tick that the next tick may have to wait for, with probabilities that are its own guesses. A small local System One
 model such as Nimble (`Ollo:DecisionModel`) answers a tick's questions in well under a second, calibrated, and the
 bars above are tuned for it. It runs on the same model server; Ollo doesn't download it.
+
+Without one, a small chat model (`Ollo:DecisionChatModel`) can answer instead: the same prompt and the same merged
+request as the chat model, answered by a 4B model loaded beside it. It answers worse than the chat model (about two
+live questions in three right against more than four in five, in the evaluation below) and as surely when it's wrong,
+so no bar makes up for it; what it buys is checks while a summary runs. It is the one decider that doesn't wait while a
+summary holds the model link (the gist and "Catch me up" still do): a llama-server router or a System One model shares
+the one card with the chat model and would swap it out, but a small chat model in LM Studio stays loaded beside the
+big one on a Mac's unified memory, so asking it moves nothing. Ollo neither loads nor unloads it, with
+`Ollo:ModelOnDemand` too: you load it once, and the sidebar shows it as the decisions model. How the candidates did,
+and how to run the evaluation again, are in [development.md](development.md#the-decision-model-evaluation).
+
+The chat model, and a decision chat model, are asked not to think first (`reasoning_effort: none`) and to write the
+answers and nothing else (`additionalProperties: false`). LM Studio's grammar holds from the first token, so a thinking
+model wrote its answer as its first thought without having thought, and, free to add fields, a small model wrote a
+paragraph of reasoning after every answer, which only slowed the tick and once cut it off at its length limit.
 
 What you keep or dismiss on the agenda is recorded as a run of its own (`LabelLiveItem`, whose input, kept in the run
 history, names the run whose decision made the item, its kind and status, and your verdict): labelled data for the
@@ -326,7 +345,7 @@ Without one, both go by shared words.
 
 A check the decision model doesn't answer is skipped and named in the summary. It never stops the notes from being
 written. While a summary holds the model, live tagging waits, because the model server has one card and asking would
-swap the summary's model out.
+swap the summary's model out; only a decision chat model, loaded beside the chat model, goes on.
 
 Hotwords (biasing the recognizer toward your terms) were tried and dropped: sherpa-onnx 2.0.3 accepts a hotwords file
 for Parakeet TDT with modified beam search, but on test speech it changed nothing even at a score of 5.
