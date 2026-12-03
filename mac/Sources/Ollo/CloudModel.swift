@@ -110,6 +110,12 @@ enum CloudSettings {
         set { defaults.set(newValue?.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "CloudKeyCommand") }
     }
 
+    /// Whether a command's first line can be a provider's API key (sk-ant-…, sk-proj-…, a custom API's token): not Ollo's
+    /// own key format, which only the user and sync keys must have.
+    nonisolated static func looksLikeKey(_ key: String) -> Bool {
+        key.count >= 20 && key.allSatisfy { $0.isASCII && !$0.isWhitespace && !$0.isNewline && $0.asciiValue.map { $0 > 32 && $0 < 127 } == true }
+    }
+
     /// A provider is chosen and agreed to (the key is read at start).
     static var isOn: Bool { provider != nil && consent != nil }
 
@@ -195,7 +201,8 @@ enum CloudKey {
         case .keychain: return try Keychain.readCloud()
         case .command:
             guard let command = CloudSettings.keyCommand else { return nil }
-            return try await KeyCommand.run(command)
+            return try await KeyCommand.run(command, accepts: CloudSettings.looksLikeKey,
+                                            expected: "an API key (20 or more characters, no spaces)")
         }
     }
 

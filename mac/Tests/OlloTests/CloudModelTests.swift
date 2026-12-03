@@ -63,4 +63,18 @@ import Testing
     @Test func theDay_isWrittenTheSameEverywhere() {
         #expect(CloudSettings.today(Date(timeIntervalSince1970: 1_796_212_800)) == "2026-12-02")
     }
+
+    @Test func aKeyCommand_mayPrintAProvidersKey_notOnlyOllosOwn() {
+        #expect(CloudSettings.looksLikeKey("sk-ant-api03-" + String(repeating: "a", count: 40)))
+        #expect(CloudSettings.looksLikeKey("sk-proj-AbC_123-xyz.456789012"))
+        #expect(!CloudSettings.looksLikeKey("short"))
+        #expect(!CloudSettings.looksLikeKey("has a space in it but is long enough"))
+        #expect(!CloudSettings.looksLikeKey(""))
+    }
+
+    @Test func aCommandThatPrintsAnAnthropicKey_isAccepted() async throws {
+        let key = "sk-ant-api03-" + String(repeating: "b", count: 40)
+        let read = try await KeyCommand.run("echo \(key)", accepts: CloudSettings.looksLikeKey, expected: "an API key")
+        #expect(read == key)
+    }
 }
