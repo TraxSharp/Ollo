@@ -1,0 +1,111 @@
+# Roadmap: a better harness around a meeting
+
+Recorded 2026-12-03. What makes Ollo better at understanding a meeting and connecting it to the work around it, in
+the order to build it. Each item says what exists today, what to add, and what must not change. Ollo's rules hold
+throughout: the transcript never leaves the Mac, Keep-local projects send nothing, and nothing is sent or filed
+until the person presses something.
+
+**Not on this roadmap, by decision:** learning from the person's clicks (kept or dismissed items, sent or ignored
+suggestions, edited filings) to tune thresholds or train anything. Ollo does not record that behaviour for learning.
+
+## 1. A running memory of the meeting
+
+**Today:** each live tick's checks (`src/Ollo/Live/Agenda/LiveChecks.cs`) read only `LiveWindow`: the newest lines
+and a few before them. They don't see the agenda so far or what the context cards say.
+
+**Add:** a short, structured memory of the meeting, kept by the live session and handed to every check as part of
+its state: the topics so far, the references in play with each card's key facts (state, failing checks, the last
+decision a source recorded), the decisions and action items so far, and the open questions. Bounded in size; the
+newest and most-referenced first. It lives with the recording, like the agenda.
+
+**Why first:** every existing check (decisions, owners, questions, "what the room settled") gets better at once, and
+the facts are already on the cards.
+
+## 2. Knowing who is talking, with voice data protected
+
+**Today:** live speech is labelled by side ("You" for the microphone, "Call" for system audio). After the meeting,
+speaker diarization (sherpa-onnx, `SpeechTools`) splits the call side into Speaker 1, 2, … for that recording only.
+
+**Add:**
+- Name the speakers: match the meeting's speakers to the calendar event's attendees, and attendees to the logins
+  sources know (a GitHub login, a context server's `/me`). Action items get real owners; the brief can say who in the
+  room is waiting on what.
+- Remember voices across meetings, so a person is recognised without naming them each time.
+
+**Voice data is biometric data, and most of it belongs to other people.** Requirements:
+- **Consent first.** Remembering a voice (a voice embedding kept beyond one recording) needs that person's consent;
+  in some places it is the law (Illinois' BIPA, the GDPR's special categories, Texas, Washington). Without it,
+  speakers are named per meeting only, by the person picking names from the attendees, and nothing about the voice
+  is kept. The person's own voice ("You") can be remembered on their own say-so.
+- **Encrypted at rest, readable by nobody else.** Voice embeddings are stored only encrypted (AES-GCM, a random key),
+  and that key lives in the macOS Keychain: `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, not synchronizable (never
+  in iCloud Keychain), with an access control list naming only the signed Ollo app; preferably wrapped by a Secure
+  Enclave key that can't be exported. Without the key the file is noise. The server process gets embeddings only from
+  the Mac app over the existing local handover, in memory, never on disk in the clear.
+- **Never leaves the Mac.** Not synced to the vault, not in exports, not in Ask, not over MCP or to any AI app or
+  context server, not in logs or the run log. A server (Docker) install without a Keychain doesn't offer remembered
+  voices at all.
+- **Deletable.** Forget one person (their embedding and every link from it), or all of them; forgetting removes the
+  Keychain key too when nothing is left. Shown in Settings with who is remembered and since when.
+- Document it in `docs/data.md` and `SECURITY.md` before shipping.
+
+## 3. Prepared before the meeting
+
+**Today:** the brief (what waits on you in GitHub and context servers) is shown on Home and at the top of the live
+agenda, but the model never sees it.
+
+**Add:** at Record, load the calendar event's agenda and attendees, the brief's items for the meeting's
+repositories, and those items' cards into the meeting's memory (item 1), so the checks start knowing what the meeting
+is probably about.
+
+## 4. Recognising references from what people mean
+
+**Today:** `ContextSpotter` matches patterns: "PR 238 in Widgets", "issue two thirty", aliases.
+
+**Add:** match what was said against the titles of the open issues and pull requests Ollo already knows (the brief,
+each source's lists), so "the zip code bug" or "Kim's sign-up PR" becomes a suggested card the person confirms. Local
+only: the titles are fetched as today; the matching runs on the Mac.
+
+## 5. The past, live
+
+**Today:** a summarized meeting keeps the references it named (`MeetingSummary.References`), and `meetings_about`
+answers other apps over MCP.
+
+**Add:** when a card appears, show what earlier meetings said about it: "Last discussed Nov 26: decided session; Sam
+took the test", linked to that meeting. Same data, read locally. A quick win.
+
+## 6. Answering questions in the moment
+
+**Today:** lookup only: a reference is spotted and its card is read.
+
+**Add:** when someone asks something a source can answer ("did that fix pass CI?", "who's reviewing it?"), the model
+picks a read-only tool on a source (GitHub's API, a context server) and the answer appears on the card. Read-only
+tools only; only references and the question's subject go out, never the transcript; Keep-local projects never.
+
+## 7. Live sessions on a context server
+
+Some trackers run working sessions on an issue that several people take part in: a design interview, a review, a
+spec being written. A meeting about that issue should be able to take part.
+
+**Add to the context server protocol** (`docs/context-servers.md`), as an optional feature `sessions`:
+- List the live sessions on an item: what kind (the server's words), who is in it, what it waits on.
+- Join a session as the meeting: settled outcomes from the room (a decision, an answer, an open question) go to it as
+  contributions, each one confirmed by the person, never the transcript.
+- **Review sessions:** a pull request's open review threads on its card; feedback the room settles goes back as a
+  review comment (a filing offer whose target is the thread).
+- **Spec sessions:** decisions and open questions go into the spec's sections as they're settled (filing offers whose
+  target is a section).
+Generic wire shapes only; the server maps its own sessions onto them, as it does for questions today.
+
+## 8. More built-in sources
+
+GitHub is built in because its API is public. Others with public APIs get built-in adapters the same way, starting
+with **Jira**: issue keys (`WID-238`, said "WID two thirty eight") alongside `owner/repo#n` in `ContextRef` and the
+spotter; status, assignee, sprint and links on the card; action items as issues and decisions as comments; a brief
+from "assigned to me" and "waiting on me"; sign-in by Atlassian OAuth or an API token from a key source. Linear the
+same way after.
+
+## Order
+
+1 and 5 first (cheap; every feature gets smarter), then 3 and 4, then 2 (most valuable, most work, and the consent
+and encryption design comes before any code), then 6, 7 and 8.
