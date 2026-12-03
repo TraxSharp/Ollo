@@ -82,16 +82,23 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         storage.stopServer = { [weak self] in await self?.stopServer?() }
         storage.onRestartServer = { [weak self] in self?.onRestartServer?() }
 
-        let controller = NSTabViewController()
+        let controller = SettingsTabs()
         controller.tabStyle = .toolbar
+        controller.onSelect = { [weak self] in self?.fit() }
         for (pane, title, symbol) in [(general as NSViewController, "General", "gearshape"), (recording, "Recording", "mic"),
                                       (calendar, "Calendar", "calendar"), (models, "AI Models", "sparkles"),
                                       (notes, "Notes & Sync", "arrow.triangle.2.circlepath"),
                                       (shortcuts, "Shortcuts", "keyboard"), (storage, "Storage", "internaldrive")] {
-            let item = NSTabViewItem(viewController: pane)
+            let page = ScrollingPage(pane)
+            page.onResize = { [weak self, weak page] in
+                guard let self, let page, self.tabs?.tabViewItems[self.tabs?.selectedTabViewItemIndex ?? 0].viewController === page else { return }
+                self.fit()
+            }
+            let item = NSTabViewItem(viewController: page)
             item.label = title
             // The window's title is the tab's ("Recording"), not "Untitled".
             pane.title = title
+            page.title = title
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
             controller.addTabViewItem(item)
         }
@@ -116,18 +123,109 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         fit()
     }
 
-    /// Each tab's size, from its page: the window takes it when the tab is chosen. Without it the window kept the
-    /// toolbar's width, narrower than the pages, and cut their text off.
+    /// Each tab's size, from its page, measured again whenever the page changes (a check that finishes, a provider
+    /// chosen, a row shown) and when the tab is chosen: measured only as the window opened, a page that grew after
+    /// was cut off at the bottom, which is where AI Models keeps the cloud model. No taller than the screen: a longer
+    /// page scrolls.
     private func fit() {
-        for pane in [general, recording, calendar, models, notes, shortcuts, storage] as [NSViewController] {
-            pane.view.layoutSubtreeIfNeeded()
-            let size = pane.view.fittingSize
-            pane.preferredContentSize = NSSize(width: max(size.width, UI.width + 48), height: size.height)
+        let maxHeight = SettingsSize.maxHeight(screen: (window?.screen ?? NSScreen.main)?.visibleFrame.height)
+        for item in tabs?.tabViewItems ?? [] {
+            guard let page = item.viewController as? ScrollingPage else { continue }
+            page.pane.view.layoutSubtreeIfNeeded()
+            page.preferredContentSize = SettingsSize.content(fitting: page.pane.view.fittingSize, minWidth: UI.width + 48, maxHeight: maxHeight)
         }
-        if let pane = tabs?.tabViewItems[tabs?.selectedTabViewItemIndex ?? 0].viewController, let w = window {
-            w.setContentSize(pane.preferredContentSize)
+        if let page = tabs?.tabViewItems[tabs?.selectedTabViewItemIndex ?? 0].viewController, let w = window,
+           w.contentRect(forFrameRect: w.frame).size != page.preferredContentSize {
+            // Grown or shrunk from the top edge down, as a settings window does, not from the bottom up.
+            let old = w.frame
+            let frame = w.frameRect(forContentRect: NSRect(origin: .zero, size: page.preferredContentSize))
+            w.setFrame(NSRect(x: old.minX, y: old.maxY - frame.height, width: frame.width, height: frame.height), display: true)
         }
     }
+}
+
+/// The Settings window's size for a page: as tall as the page, at most the screen's height less room for the title
+/// and toolbar.
+enum SettingsSize {
+    static let chrome: CGFloat = 120
+
+    static func maxHeight(screen: CGFloat?) -> CGFloat {
+        max(360, (screen ?? 900) - chrome)
+    }
+
+    static func content(fitting: NSSize, minWidth: CGFloat, maxHeight: CGFloat) -> NSSize {
+        NSSize(width: max(fitting.width, minWidth), height: min(ceil(fitting.height), maxHeight))
+    }
+}
+
+/// Settings' tabs, telling the window when another is chosen, so it takes that page's size as it is now.
+@MainActor
+private final class SettingsTabs: NSTabViewController {
+    var onSelect: (() -> Void)?
+
+    override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
+        super.tabView(tabView, didSelect: tabViewItem)
+        onSelect?()
+    }
+}
+
+/// A Settings page in a scroll view: it scrolls only when taller than the screen allows, and says when it grows or
+/// shrinks.
+@MainActor
+private final class ScrollingPage: NSViewController {
+    let pane: NSViewController
+    var onResize: (() -> Void)?
+    private var observer: NSObjectProtocol?
+    private var lastHeight: CGFloat = 0
+
+    init(_ pane: NSViewController) {
+        self.pane = pane
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+    override func loadView() {
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+        let clip = TopClipView()
+        clip.drawsBackground = false
+        scroll.contentView = clip
+        addChild(pane)
+        let page = pane.view
+        page.translatesAutoresizingMaskIntoConstraints = false
+        scroll.documentView = page
+        NSLayoutConstraint.activate([
+            page.topAnchor.constraint(equalTo: clip.topAnchor),
+            page.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+            page.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
+        ])
+        page.postsFrameChangedNotifications = true
+        observer = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: page, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let height = self.pane.view.frame.height
+                guard abs(height - self.lastHeight) >= 1 else { return }
+                self.lastHeight = height
+                // After this layout pass: resizing the window inside it would lay out again.
+                DispatchQueue.main.async { [weak self] in self?.onResize?() }
+            }
+        }
+        view = scroll
+    }
+
+    isolated deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
+}
+
+/// A clip view that keeps a page at its top.
+private final class TopClipView: NSClipView {
+    override var isFlipped: Bool { true }
 }
 
 // MARK: - Layout helpers
