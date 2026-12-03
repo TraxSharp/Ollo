@@ -247,10 +247,11 @@ app.MapIdentity();
 app.MapMcp();
 
 // The Ollo page (web/, built into wwwroot). Like the console's shell it carries no data; it asks for the user
-// key and reads everything through GraphQL.
+// key and reads everything through GraphQL. index.html is checked again on every load and the hashed assets kept
+// for good, so an update's page replaces the old one in the Mac app's web view (Intake/PageCaching.cs).
 app.UseDefaultFiles();
-app.UseStaticFiles();
-app.MapFallbackToFile("index.html");
+app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = PageCaching.Apply });
+app.MapFallbackToFile("index.html", new StaticFileOptions { OnPrepareResponse = PageCaching.Apply });
 
 await app.RunTraxAsync(args).ConfigureAwait(false);
 
