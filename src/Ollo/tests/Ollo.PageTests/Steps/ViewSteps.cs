@@ -17,6 +17,15 @@ public sealed class ViewSteps(PageWorld world)
 
     private ILocator ActionRow(string task) => ActionTable.Locator($"[role=row][data-task=\"{task}\"]");
 
+    [Then(@"^Sync is beside Record at the top of the sidebar$")]
+    public async Task SyncBesideRecord()
+    {
+        var top = world.Page.Locator("nav.sidebar > .toolbar");
+        await Expect(top.GetByRole(AriaRole.Button, new() { Name = "Sync details", Exact = true })).ToBeVisibleAsync(new() { Timeout = Moves.Slow }).ConfigureAwait(false);
+        await Expect(top.Locator(".split.sync .split-main")).ToContainTextAsync("Sync").ConfigureAwait(false);
+        await Expect(world.Page.Locator("nav.sidebar .status")).Not.ToContainTextAsync("Notes").ConfigureAwait(false);
+    }
+
     [Then(@"^Home needs \w+ to review ""([^""]*)""$")]
     public async Task NeedsReview(string title)
     {

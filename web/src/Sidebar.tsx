@@ -37,7 +37,7 @@ type Props = {
   onView: (v: View) => void;
   /** Record (or, while recording, the clock and Stop) and Import, at the top, where they stay put. */
   record: ReactNode;
-  /** The notes' sync line, beside the models' status. */
+  /** Sync: the notes' sync button, beside Record. */
   sync?: ReactNode;
   /** A meeting dropped on a project (or on Not in a project: null). */
   onFile: (sha256: string, projectKey: string | null) => void;
@@ -93,7 +93,10 @@ export function Sidebar({ view, onView, record, sync, meetings, projects, filter
       <div className="brand">
         <Logo />
       </div>
-      <div className="toolbar">{record}</div>
+      <div className="toolbar">
+        {record}
+        {sync}
+      </div>
 
       <ul className="nav-list views">
         {VIEWS.map(([key, label], i) => (
@@ -215,7 +218,6 @@ export function Sidebar({ view, onView, record, sync, meetings, projects, filter
         <div className="status" aria-label="Status">
           <ModelsStatus link={model} models={models} onOpen={() => onView("settings")} />
           <SpeechToolsStatus ready={speechToolsReady} />
-          {sync}
         </div>
         <ul className="nav-list">
           <li className={`nav-item${view === "settings" ? " on" : ""}`}>

@@ -15,7 +15,7 @@ type Look = { label: string; tone: "syncing" | "done" | "pending" | "bad" | "qui
  * The Sync button beside Record: one press syncs the Obsidian vault with its git repo (green and turning while it
  * runs); the arrow opens where it stands (repo, last synced, last checked, what moved, conflicts, how to connect).
  */
-export function SyncControl({ vault, onChanged, line = false }: { vault: Vault; onChanged: () => Promise<void>; /** The sidebar's status line rather than a button. */ line?: boolean }) {
+export function SyncControl({ vault, onChanged }: { vault: Vault; onChanged: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -96,27 +96,18 @@ export function SyncControl({ vault, onChanged, line = false }: { vault: Vault; 
   }, []);
 
   return (
-    <div className={line ? `sync-line ${look.tone}` : `split sync ${look.tone}`} ref={box}>
-      {line ? (
-        <button className="status-line" title={`${look.status}: sync details`} aria-label="Sync details" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          <span className={`status-dot ${chipTone(look.tone)}`} aria-hidden />
-          <span className="status-text">{lineText(vault, look)}</span>
-        </button>
-      ) : (
-        <>
-          <button
-            className="split-main"
-            title={look.status}
-            disabled={look.tone === "syncing"}
-            onClick={() => (canSync ? void sync() : setOpen((o) => !o))}
-          >
-            <SyncIcon /> {look.label}
-          </button>
-          <button className="split-more" aria-label="Sync details" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-            ▾
-          </button>
-        </>
-      )}
+    <div className={`split sync ${look.tone}`} ref={box}>
+      <button
+        className="split-main"
+        title={look.status}
+        disabled={look.tone === "syncing"}
+        onClick={() => (canSync ? void sync() : setOpen((o) => !o))}
+      >
+        <SyncIcon /> {look.label}
+      </button>
+      <button className="split-more" aria-label="Sync details" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        ▾
+      </button>
       {open && (
         <div className="popover" role="dialog" aria-label="Notes sync" style={at ? { top: at.top, bottom: at.bottom, left: at.left } : { visibility: "hidden" }}>
           <div className="popover-head">
@@ -232,21 +223,6 @@ function lookOf(v: Vault, busy: boolean): Look {
           };
     default:
       return { label: "Sync", tone: "quiet", status: "Checking…" };
-  }
-}
-
-/** The sidebar's line: where the notes stand, in a few words. */
-function lineText(v: Vault, look: Look): string {
-  if (look.tone === "syncing") return "Notes syncing…";
-  switch (v.state) {
-    case "NotSetUp":
-      return "Notes on this machine only";
-    case "Failed":
-      return "Notes sync failed";
-    case "Idle":
-      return v.changedFiles === 0 ? "Notes synced" : `Notes: ${v.changedFiles} not synced`;
-    default:
-      return "Notes: checking…";
   }
 }
 

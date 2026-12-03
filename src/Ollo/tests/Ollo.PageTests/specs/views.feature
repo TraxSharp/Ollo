@@ -14,6 +14,13 @@ Feature: The views
     When Ada reviews "Pricing review" from Home
     Then the review of "Pricing review" opens
 
+  Scenario: Sync is beside Record at the top of the sidebar, on every view
+    Given Ada uses Ollo in a browser
+    When Ada opens Ollo
+    Then Sync is beside Record at the top of the sidebar
+    When Ada goes to Action items
+    Then Sync is beside Record at the top of the sidebar
+
   Scenario: Ada puts a review off until later
     Given Ada uses Ollo in a browser
     And Ada has a meeting "Pricing review"

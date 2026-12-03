@@ -493,7 +493,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
         speechToolsReady={data?.speechToolsReady ?? true}
         openActions={openActions}
         record={<RecordButton recorder={recorder} onOpenLive={recorder.liveText ? () => pickView("live") : undefined} />}
-        sync={data && <SyncControl vault={data.vault} onChanged={refresh} line />}
+        sync={data && <SyncControl vault={data.vault} onChanged={refresh} />}
         onFile={(sha, key) => void file(sha, key)}
         onProject={(p) => {
           setFilter({ project: p, tag: null, archived: false });
