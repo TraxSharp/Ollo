@@ -96,6 +96,18 @@ kind and status, and yes or no, never its words, kept as labelled data for tunin
 (what was found, the project and type you picked, the event's end) is in memory only, with the live session, and goes
 when the session does (two quiet minutes after you stop, or a restart).
 
+## Issues and pull requests a meeting names
+
+When a meeting is summarized, Ollo notes the issues and pull requests it named, without a model: by the repositories
+your connections know (Settings → Connections), and any written in full (`owner/repo#238`, or a GitHub link to one)
+whether a connection is set up or not. It keeps them in the meeting's summary file (`summaries/<sha256>.json`, under
+`references`): each as `owner/repo#number`, with every turn that named it (up to 8), its time, and the turn before,
+the turn and the turn after, each cut to about 400 characters. Meetings in Keep-local projects are noted too: nothing
+is looked up and nothing leaves your machine for this. Only an AI app you connect reads them, through
+`meetings_about` and `search_meetings` ([Use your meetings from Claude and other AI apps](using.md#use-your-meetings-from-claude-and-other-ai-apps)),
+and then its model reads those lines like any other part of a meeting it fetches. They go when the summary does
+(discarding the meeting), and are written again when it's summarized again.
+
 ## The model server's own logs
 
 The model server may keep its own copy of all of the above.
@@ -143,6 +155,22 @@ file in Docker's `ollo_keys` volume.
 
 A meeting of a Keep-local project never goes to the cloud model, and an Ask across projects leaves such meetings out.
 Turning Keep local on for a project affects what is sent from then on, not what was sent before.
+
+## Issue trackers you file to
+
+When you file an action item or a decision (**File…**, then **Send**), Ollo sends it as you to the source you picked:
+GitHub, with your token, or a context server, signed in as you. It sends the item, its owner, the meeting's title
+and day, and the lines it was said in (four at most, each cut at 500 characters, and none for a context server's way
+that takes no quotes), never the rest of the transcript. Nothing is sent from a project kept local. What you file then
+lives on GitHub or that server, under their own rules.
+
+Signed in to a context server, Ollo keeps its refresh token in `<DataRoot>/connections/servers/<host>.json`, readable by
+your user only, until you sign out (Ollo then asks the server to revoke it, and deletes the file). The short-lived
+access tokens stay in memory. Neither is ever logged.
+
+Ollo keeps where each item went (the source, the issue or repository, the link and its title, and when), so it isn't
+filed there twice: for a saved meeting, in the meeting's entry in the database (`filed`, beside its ticks and review),
+until you discard the meeting; for a live item, in memory with the live agenda until the recording is dropped.
 
 ## AI apps you connect
 

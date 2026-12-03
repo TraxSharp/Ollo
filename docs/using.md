@@ -17,8 +17,8 @@ You can also drop audio or video files into `~/Ollo/inbox` (anything ffmpeg read
 The sidebar has **Record** at the top (`r`), then the views (`1`–`5`), your projects, and at its foot what Ollo is
 running on (the models, speech, notes sync; a *cloud* pill when a cloud model is on) and **Settings**.
 
-- **Home:** the next event on your calendar with **Record** (the Mac app, calendar on), **Needs you** (summaries to
-  review, meetings that look like one of your projects, decisions a later meeting changed), your recent meetings, and
+- **Home:** the next event on your calendar with **Record** (the Mac app, calendar on), what waits on you in GitHub and
+  your context servers (below), **Needs you** (summaries to review, meetings that look like one of your projects, decisions a later meeting changed), your recent meetings, and
   your open action items.
 - **Meetings:** every meeting as a **Timeline** (a list, a week or a month), as **Notes** (a card per meeting), or by
   **Tags**; filter by project, tag, or the archived ones. A project in the sidebar opens Meetings filtered to it, and
@@ -72,6 +72,62 @@ The red **Recording** line in the sidebar brings it back from any other view.
     with the check that found it, to tune the checks.
 - **Note** (`n`) writes your own note at that second, such as a link. **Mute me** (`m`) leaves your voice out; your
   call app's own mute can't be seen from the browser, so mute here too.
+
+### Issues and pull requests in a meeting
+
+When someone names an issue or pull request ("PR 238 in WidgetShop", "issue 12 in Ollo"), the live agenda shows a
+card for it at the top: PR or Issue, its title (a link), its state (open, draft, merged, closed), and what each
+connected source knows, side by side: GitHub's checks and reviews, and a context server's state, its notes and what
+it's waiting on. Ollo spots the reference itself, without a model.
+
+- **Only the reference leaves the Mac** (owner/repo#238), never the transcript. Projects kept local are never looked
+  up.
+- **Add one by hand** with **Add issue or PR** (`owner/repo#238`, `repo#238`, or `#238` for the repository last
+  named). **Refresh** asks again when a source failed; dismiss a card like any agenda item.
+- **A context server's question** waiting on someone shows with its answers (the recommended one marked) and a box for
+  your own words. Your answer goes to that server as you. A picker that asks several things at once shows each of them;
+  choose or type an answer for every one, then **Send answers**.
+- **What the room settled:** while you record, Ollo checks whether what was just said answers a waiting question (at
+  most two cards each round). When it's sure enough, the card says which answer the room seems to have agreed on
+  ("Session, 86% sure") with a button to send it, or offers **Use what was said** for a question that takes words.
+  Nothing is sent until you press it, and the suggestion goes away once the question changes.
+- **Setting it up:** in the Mac app, **Settings → Connections**: GitHub's token (by default the command
+  `gh auth token`, or any key source), the **Owners** whose repositories may be named, **Aliases** for names people
+  say differently (`shopfront=acme/WidgetShop`), and the **Context servers'** addresses, one per line. Then
+  sign in to each context server in the page's **Settings → Connections**: open the link, check it shows the code, and
+  allow it. On a server, set the `Ollo:Context:*` settings instead (`Ollo:Context:Servers:0:Url`, `…:1:Url`, …).
+- **Context servers** are trackers that speak Ollo's own protocol: any tool can, and
+  [context-servers.md](context-servers.md) says how. Each shows under the name it gives itself, and offers only the
+  parts it has (questions, what waits on you, filing).
+
+### What's waiting on you
+
+With GitHub or a context server set up, Ollo also shows what waits on you there, so you walk into a meeting knowing
+it: pull requests asking for your review, your own with changes asked for or checks failing, open issues assigned to
+you, and whatever a context server says waits on you (questions, handoffs and the like). Each is a link.
+
+- **On Home,** under the next event (**Before your next meeting**; **Waiting on you** without one), grouped by kind.
+- **In the live agenda,** **Waiting on you** is read as the recording starts, before anyone speaks, and folded under its
+  count. Once someone names one of them, it's marked **Discussed**, with a link to its card.
+- **What leaves the Mac:** nothing about the meeting. GitHub is asked for your reviews, pull requests and issues (only
+  the **Owners**' repositories are shown, when set); a context server for what waits on you there. A recording in a project kept local
+  doesn't ask at all. Ollo keeps the answer two minutes.
+
+### Filing action items and decisions
+
+An action item or a decision, on the live agenda or in a meeting's notes, has **File…** (shown on hover). It opens a
+picker: a comment (GitHub), or what a context server offers, on each issue or pull request the meeting named, first;
+then a new issue (GitHub), or a context server's own, in a repository you pick. It shows the title, which you can
+change, and the exact text that will be sent. Nothing is filed until you press **Send**.
+
+- **What is sent:** the item in plain words, its owner, the meeting's title and day, and the lines it was said in
+  (four at most), quoted. Never the rest of the transcript.
+- **Context servers** say what they take and how: a title or not, the lines quoted or not, and how long the text may
+  be. A way that takes no quotes gets the item alone (the meeting's title and day go beside it); a long text loses its
+  last quotes first. Either way the picker shows exactly what will be sent.
+- **Once per source:** a filed item shows its link, and isn't offered to that source again. A saved meeting keeps
+  the links with its other details; a live one keeps them while the live view is open.
+- **Keep-local projects** never file anything out.
 
 ## Your calendar (the Mac app)
 
@@ -237,7 +293,8 @@ your machine or your own network keeps the meetings there. If that isn't what yo
 
 | Tool | Gives | Takes |
 |---|---|---|
-| `search_meetings` | The meetings that match, best first: id, date, title, project, gist, and the passages that matched | `query`; optional `project`, `limit` (up to 25), `offset` |
+| `search_meetings` | The meetings that match, best first: id, date, title, project, gist, and the passages that matched. A search for an issue or pull request (`owner/repo#238`, `repo#238`) puts the meetings that named it first | `query`; optional `project`, `limit` (up to 25), `offset` |
+| `meetings_about` | The meetings that named a GitHub issue or pull request, newest first: id, date, title, project, gist, the lines around each mention (who said them, and when), and the decisions and action items from those moments | `ref`: `owner/repo#238`, `owner/repo` (anything in it), `repo#238`, or a GitHub link; optional `project`, `limit` (up to 25), `offset` |
 | `get_meeting` | One meeting: summary, decisions, action items with owners and whether they're done, open questions, your notes; with `include_transcript`, its transcript a page at a time | `id` (or its first 8 characters); optional `include_transcript`, `transcript_offset`, `transcript_limit` (up to 1000 lines) |
 | `list_action_items` | Open action items across meetings, by owner, like the Action items view | optional `only_mine`, `owner`, `project`, `include_done`, `limit` (up to 200), `offset` |
 | `list_projects` | Your projects, how many meetings each has, and the last one's date | nothing |
@@ -247,6 +304,12 @@ It reads what the page shows: your speaker names and correction rules apply, the
 left out, and discarded meetings are gone. Archived meetings are left out of the action items and the recent list.
 Search goes by words, and also by meaning when you've set an embedding model; then your search words go to your
 model server, as Ask's do.
+
+`meetings_about` knows the issues and pull requests a meeting named once it is summarized: by the repositories your
+connections know ([Issues and pull requests in a meeting](#issues-and-pull-requests-in-a-meeting)), and any written in
+full (`owner/repo#238`) with no connection at all. A decision or action item counts as said about one when the
+transcript turns it cites are within two turns of a mention. Meetings summarized before Ollo noted them name none until
+they're summarized again. What's kept is in [Where your data lives](data.md#issues-and-pull-requests-a-meeting-names).
 
 ### The address and the key
 
@@ -308,6 +371,13 @@ to `claude_desktop_config.json`, then restart Claude Desktop:
 ```
 
 The key is then in that file, in plain text.
+
+### Other MCP clients
+
+Any MCP client that can send a header can reach Ollo, `meetings_about` included: an agent or a tracker's own sessions
+can ask what your meetings said about an issue before asking you. Give it the address above and the `X-Api-Key`
+header with your user key, from a command or your Keychain where the client allows it rather than in its files.
+Everything above about the AI app's model applies to it too.
 
 ### Cursor and other apps
 

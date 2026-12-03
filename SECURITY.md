@@ -233,9 +233,10 @@ on the app's own listener, so it is reachable exactly where the page is: `127.0.
 Mac app, your tailnet on a server.
 
 - **It needs the user key,** as `X-Api-Key`, on every request. No key or a wrong one is 401; the sync key is 403.
-- **It only reads.** Its five tools search and list meetings, and read one meeting's notes and transcript. None of
-  them moves a machine or writes a file, and no tool takes a free-form query: each reads what the page shows, without
-  the items you dismissed in Review and without discarded meetings.
+- **It only reads.** Its six tools search and list meetings, find the meetings that named an issue or pull request,
+  and read one meeting's notes and transcript. None of them moves a machine or writes a file, and no tool takes a
+  free-form query: each reads what the page shows, without the items you dismissed in Review and without discarded
+  meetings.
 - **Held to what every route is:** the Host allowlist (`Ollo:AllowedHosts`), which also stops DNS rebinding. On top
   of that it refuses a request whose `Origin` is another site (a browser page elsewhere), anything but
   `application/json`, a body over 64 KB, and more than 120 requests a minute. It keeps no session and sends nothing
