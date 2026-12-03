@@ -27,6 +27,16 @@ export function modelRowLabel(m: ModelRow, models: readonly ModelRow[]): string 
   return models.some((o) => o.cloud && o.role === m.role) ? `${role} (Keep local)` : role;
 }
 
+/**
+ * The sidebar's status line for a model, beside a "cloud" pill for a cloud one: "Summaries: Claude"; "Summaries (Keep
+ * local)" for the local one beside it; else just the role.
+ */
+export function modelStatusLabel(m: ModelRow, models: readonly ModelRow[]): string {
+  const role = roleLabel[m.role] ?? m.role;
+  if (m.cloud) return `${role}: ${m.provider ?? "cloud model"}`;
+  return models.some((o) => o.cloud && o.role === m.role) ? `${role} (Keep local)` : role;
+}
+
 /** A stable key for a model row: a role can have a cloud and a local model. */
 export function modelKey(m: ModelRow): string {
   return `${m.role}-${m.cloud ? "cloud" : "local"}`;
@@ -46,9 +56,15 @@ export const LOCAL_ONLY_WAITING = "Local only: no local model connected";
  */
 export function writtenBy(model: string | null, where: string | null, provider: string | null): string {
   if (!model) return "";
-  if (where === "cloud") return `Written by ${model} in the cloud (${provider ?? "cloud model"})`;
   if (model.startsWith("imported")) return model;
-  return `Written by ${model} on your own model server (local)`;
+  return `Written by ${writtenWhere(model, where, provider)}`;
+}
+
+/** The model and where it ran, for the meeting's "Written by" line: "qwen3 on your own model server (local)". */
+export function writtenWhere(model: string, where: string | null, provider: string | null): string {
+  if (model.startsWith("imported")) return model;
+  if (where === "cloud") return `${model} in the cloud (${provider ?? "cloud model"})`;
+  return `${model} on your own model server (local)`;
 }
 
 /** Whether a meeting of this project waits for the local model: Keep local, a cloud model on, and no local model. */

@@ -5,7 +5,7 @@ Feature: The page
   Scenario: Ada opens the page signed in
     Given Ada uses Ollo in a browser
     When Ada opens Ollo
-    Then Ada sees her timeline
+    Then Ada sees Home
     And Ada is not asked for her key
 
   Scenario: A summarized meeting shows its summary
@@ -25,8 +25,16 @@ Feature: The page
     And Ada has a meeting "Hiring loop"
     And Ada has a meeting "Vendor call"
     And Ada has a meeting "Retro"
+    And Ada has a meeting "Budget check"
+    And Ada has a meeting "Roadmap"
+    And Ada has a meeting "Customer call"
+    And Ada has a meeting "Offsite plan"
+    And Ada has a meeting "Security review"
+    And Ada has a meeting "Launch prep"
     When Ada opens the meeting "Quarter review"
     Then the summary has the decision "Decision 30: we keep the long-standing plan for the quarter as written"
     And the window itself doesn't scroll
     And the open meeting scrolls on its own
+    When Ada goes back
+    Then the window itself doesn't scroll
     And the list scrolls on its own

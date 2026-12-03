@@ -287,6 +287,9 @@ type MeetingNotesView {
   actionItems: [ActionView!]!
   questions: [String!]!
   toReview: Int!
+  followUps: [FollowUp!]!
+  reversals: [Reversal!]!
+  suggestedProject: ProjectSuggestion
 }
 
 input MeetingTypeInput {

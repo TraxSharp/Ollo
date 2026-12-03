@@ -237,27 +237,6 @@ public class LiveAgendaTests
         Assert.That(first.Questions.Count(q => q.EndsWith(".SaysForSection", StringComparison.Ordinal)), Is.EqualTo(3));
     }
 
-    [Test]
-    public async Task TheLiveSessionInProgress_IsFound_AndNotOnceItEnds()
-    {
-        var (id, _) = await Recording().ConfigureAwait(false);
-
-        using (var current = await Host.Client().GetAsync(new Uri("/live/current", UriKind.Relative)).ConfigureAwait(false))
-        {
-            Assert.That(current.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-            using var doc = JsonDocument.Parse(await current.Content.ReadAsStringAsync().ConfigureAwait(false));
-            Assert.That(doc.RootElement.GetProperty("id").GetString(), Is.EqualTo(id));
-        }
-        using (var anonymous = await Host.Client(key: null).GetAsync(new Uri("/live/current", UriKind.Relative)).ConfigureAwait(false))
-            Assert.That(anonymous.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        using (var sync = await Host.Client(LiveHost.SyncKey).GetAsync(new Uri("/live/current", UriKind.Relative)).ConfigureAwait(false))
-            Assert.That(sync.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
-
-        await Host.Do("endLive", $"{{ id: \"{id}\" }}", LiveHost.UserKey).ConfigureAwait(false);
-        using var ended = await Host.Client().GetAsync(new Uri("/live/current", UriKind.Relative)).ConfigureAwait(false);
-        Assert.That(ended.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-    }
-
     [TestCase("{\"on\": \"yes\"}", TestName = "An agenda setting that isn't true or false is refused")]
     [TestCase("{\"projectKey\": \"../x\"}", TestName = "A project key out of shape is refused")]
     [TestCase("{\"endsAt\": \"soon\"}", TestName = "An end that isn't a time is refused")]

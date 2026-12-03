@@ -37,6 +37,8 @@ export type AppAction =
   | "settings.recording"
   | "settings.notes"
   | "settings.models"
+  | "settings.calendar"
+  | "settings.shortcuts"
   | "settings.storage"
   | "privacy.microphone"
   | "audio.midi"

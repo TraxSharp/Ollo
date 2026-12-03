@@ -86,6 +86,12 @@ final class MeetingCalendar {
         return CalendarChoice.json(CalendarChoice.now(events, at: now))
     }
 
+    /// The next event, for the page's Home (CalendarChoice.next), as the page's JSON: an object, or null.
+    func nextJSON(at now: Date = Date()) -> String {
+        let events = events(from: now.addingTimeInterval(-3600), to: now.addingTimeInterval(CalendarChoice.nextAhead))
+        return CalendarChoice.json(CalendarChoice.next(events, at: now))
+    }
+
     private static func event(_ e: EKEvent) -> CalendarEvent {
         let people = (e.attendees ?? []).filter { $0.participantType == .person || $0.participantType == .unknown }
         let me = people.first { $0.isCurrentUser }

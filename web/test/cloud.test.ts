@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { askNote, cloudOn, leftOutNote, LOCAL_ONLY_WAITING, modelKey, modelRowLabel, waitsForLocal, writtenBy, type ModelRow } from "../src/cloud.ts";
+import { askNote, cloudOn, leftOutNote, LOCAL_ONLY_WAITING, modelKey, modelRowLabel, modelStatusLabel, waitsForLocal, writtenBy, writtenWhere, type ModelRow } from "../src/cloud.ts";
 
 const local = (role: string, connected = true): ModelRow => ({ role, name: `local-${role}`, connected, cloud: false, provider: null });
 const cloud = (role: string, provider = "Claude"): ModelRow => ({ role, name: `cloud-${role}`, connected: true, cloud: true, provider });
@@ -51,3 +51,14 @@ test("Ask's note says where answers come from: never 'nothing leaves' while the 
   assert.match(askNote(on, { name: "Legal", keepLocal: true }), /your own model server .* in Legal\. Nothing leaves/);
   assert.match(askNote(on, { name: "Sales", keepLocal: false }), /^Answered by Claude \(cloud\) .* in Sales: your question and their notes and passages go to it\.$/);
 });
+
+test("the sidebar's status names the cloud provider (its pill says cloud), and the local model beside it as Keep local", () => {
+  const models = [cloud("summaries"), local("summaries"), local("search")];
+  assert.equal(modelStatusLabel(models[0]!, models), "Summaries: Claude");
+  assert.equal(modelStatusLabel(models[1]!, models), "Summaries (Keep local)");
+  assert.equal(modelStatusLabel(models[2]!, models), roleOf(models[2]!, models));
+  assert.equal(writtenWhere("claude-opus-5-5", "cloud", "Claude"), "claude-opus-5-5 in the cloud (Claude)");
+  assert.equal(writtenWhere("qwen3", null, null), "qwen3 on your own model server (local)");
+});
+
+const roleOf = (m: ModelRow, models: readonly ModelRow[]) => modelRowLabel(m, models);

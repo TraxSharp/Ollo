@@ -14,15 +14,15 @@ export interface Shortcut {
 
 /** Every shortcut, once: the cheatsheet and the buttons' hover hints are both made from this. */
 export const SHORTCUTS: Shortcut[] = [
-  { id: "search", keys: ["/"], what: "Search everything, transcripts too", button: "The search box, top right", group: "Anywhere" },
-  { id: "ask", keys: ["a"], what: "Ask your meetings a question", button: "The Ask tab", group: "Anywhere" },
-  { id: "views", keys: ["1", "2", "3", "4", "5"], what: "Timeline, Notes, Action items, Tags, Decisions", button: "The tabs under the heading", group: "Anywhere" },
+  { id: "search", keys: ["/"], what: "Search everything, transcripts too", button: "The search box at the top of Home and Meetings", group: "Anywhere" },
+  { id: "ask", keys: ["a"], what: "Ask your meetings a question", button: "Ask, in the sidebar", group: "Anywhere" },
+  { id: "views", keys: ["1", "2", "3", "4", "5"], what: "Home, Meetings, Action items, Decisions, Ask", button: "The views at the top of the sidebar", group: "Anywhere" },
   { id: "record", keys: ["r"], what: "Record, or stop recording", button: "Record and Stop, top of the sidebar", group: "Anywhere" },
-  { id: "help", keys: ["?"], what: "Show this cheatsheet", button: "Shortcuts, beside the search box", group: "Anywhere" },
-  { id: "mute", keys: ["m"], what: "Mute or unmute yourself (the call still records)", button: "Mute me, in the recording bar", group: "While recording" },
-  { id: "note", keys: ["n"], what: "Write a note at this moment, such as a link", button: "Note, in the recording bar", group: "While recording" },
+  { id: "help", keys: ["?"], what: "Show this cheatsheet", button: "Shortcuts, at the foot of the sidebar", group: "Anywhere" },
+  { id: "mute", keys: ["m"], what: "Mute or unmute yourself (the call still records)", button: "Mute me, in the live view", group: "While recording" },
+  { id: "note", keys: ["n"], what: "Write a note at this moment, such as a link", button: "Note, in the live view", group: "While recording" },
   { id: "step", keys: ["j", "k"], what: "Next and previous meeting", button: "‹ and › at the top of the meeting", group: "With a meeting open" },
-  { id: "escape", keys: ["Esc"], what: "Close the meeting, a dialog, or clear the search", button: "× on the meeting, the dialog, or the search box", group: "With a meeting open" },
+  { id: "escape", keys: ["Esc"], what: "Back from the meeting, close a dialog, or clear the search", button: "The back link above the meeting, × on the dialog or the search box", group: "With a meeting open" },
 ];
 
 /** " (R)": the shortcut for a button's hover text. */

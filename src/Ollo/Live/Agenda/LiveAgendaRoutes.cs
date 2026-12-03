@@ -9,8 +9,6 @@ namespace Ollo.Live.Agenda;
 /// <summary>
 /// The live agenda's routes, all with the user key, beside <see cref="LiveAudio"/>'s:
 /// <list type="bullet">
-/// <item><c>GET /live/current</c>: <c>{ id }</c> of the recording being made now (the latest heard, if several), or
-/// 404 NO_SESSION. A second window (the Mac app's floating panel, <c>/?view=live-panel</c>) follows it with it.</item>
 /// <item><c>POST /live/{id}/agenda</c>, a JSON body of <see cref="AgendaSettings"/>: sets what the page knows (on or
 /// off, talk notes, project, type, the event's end, Wrap up).</item>
 /// <item><c>POST /live/{id}/agenda/{item}?keep=true|false</c>: keeps or dismisses an item, and records your verdict
@@ -28,16 +26,10 @@ public static class LiveAgendaRoutes
 
     public static void MapLiveAgenda(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/live/current", Current).RequireUserKey();
         app.MapPost("/live/{id}/agenda", Set).RequireUserKey();
         app.MapPost("/live/{id}/agenda/{item}", Judge).RequireUserKey();
         app.MapPost("/live/{id}/catch-up", CatchUp).RequireUserKey();
     }
-
-    private static IResult Current(LiveSessions sessions) =>
-        sessions.All.Where(s => !s.Ended).OrderByDescending(s => s.LastHeard).FirstOrDefault() is { } live
-            ? Results.Json(new { id = live.Id })
-            : LiveAudio.Problem(StatusCodes.Status404NotFound, "NO_SESSION");
 
     private static async Task<IResult> Set(string id, int? after, HttpRequest request, LiveSessions sessions, LiveChecks checks, MeetingCatalog catalog, TimeProvider clock, CancellationToken ct)
     {

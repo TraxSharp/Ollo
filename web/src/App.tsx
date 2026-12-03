@@ -1,31 +1,75 @@
-import { ReviewDialog, ReviewPrompt, useReviewedVersion } from "./Review";
+import { ReviewDialog, useReviewedVersion } from "./Review";
 import { Working } from "./Working";
 import { Calendar, CalendarModePicker, readCalendarMode, saveCalendarMode, type CalendarMode } from "./Calendar";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from "react";
-import { editMeeting, notes as readNotes, setAutoSync, settings as readSettings, timeline, TraxOperationError, type NotesResult, type TimelineResult } from "./trax/index.g";
-import { Sidebar, type Filter } from "./Sidebar";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
+import { editMeeting, notes as readNotes, setAutoSync, settings as readSettings, timeline, TraxOperationError, type TimelineResult } from "./trax/index.g";
+import { Sidebar, VIEWS, type Filter, type View } from "./Sidebar";
 import { Timeline } from "./Timeline";
 import { MeetingPanel } from "./MeetingPanel";
 import { problemText, title, type Meeting } from "./format";
-import { ActionsView, DecisionsView, NotesView, SearchView, TagsView, VIEWS, type View } from "./Views";
+import { NotesView, SearchView, TagsView, type Notes } from "./Views";
+import { ActionsView, DecisionsView } from "./Lists";
+import { HomeView } from "./Home";
 import { ImportButton, NOTE_EVENT, RecordButton, UploadList } from "./recorder/RecorderBar";
 import { useRecorder } from "./recorder/useRecorder";
-import { LivePanel } from "./recorder/LivePanel";
+import { LiveView } from "./recorder/LiveView";
 import { SyncControl } from "./VaultPanel";
-import { SidebarResizer, usePanelWidth, useSidebarWidth } from "./PanelResizer";
+import { SidebarResizer, useSidebarWidth } from "./PanelResizer";
 import { AskView } from "./Ask";
-import { SettingsView } from "./Settings";
+import { SettingsView, type SettingsSection } from "./Settings";
 import { Cheatsheet } from "./Cheatsheet";
 import { SetupChecklist, SummariesOffBanner, setupDismissed, showSetupAgain } from "./Setup";
 import { keyHint, useShortcuts } from "./shortcuts";
 import { notifyChanges, notifyOn } from "./notify";
-import { askApp, inApp, tellApp, tellAppVault } from "./key";
-import { CorrectionsView } from "./Corrections";
+import { inApp, tellApp, tellAppVault } from "./key";
 import { useCalendarRecordings } from "./calendar/hooks";
-import { MeetingTypesView } from "./MeetingTypes";
+import { actionRows, filterActions, greeting, newestFirst } from "./overview";
+import { SearchIcon } from "./icons";
 
 const REFRESH_MS = 4000;
 const AUTH_CODES = new Set(["TRAX_AUTHORIZATION", "AUTH_NOT_AUTHENTICATED", "AUTH_NOT_AUTHORIZED", "UNAUTHENTICATED", "FORBIDDEN"]);
+
+/** What the Meetings view shows: the timeline (as a list, week or month), the notes' cards, or the tags. */
+type MeetingsTab = "timeline" | "notes" | "tags";
+
+const VIEW_NAMES: Record<View, string> = {
+  home: "Home",
+  meetings: "Meetings",
+  actions: "Action items",
+  decisions: "Decisions",
+  ask: "Ask",
+  settings: "Settings",
+  live: "Live",
+};
+
+/** The view a page opens on: the last one, with the old views (Timeline, Notes, Tags…) found under their new place. */
+function savedView(): View {
+  try {
+    const v = window.localStorage.getItem("ollo.view");
+    if (v === "timeline" || v === "notes" || v === "tags") return "meetings";
+    if (v === "corrections" || v === "types") return "settings";
+    return v && (VIEWS.some(([k]) => k === v) || v === "settings") ? (v as View) : "home";
+  } catch {
+    return "home";
+  }
+}
+
+function savedTab(): MeetingsTab {
+  try {
+    const v = window.localStorage.getItem("ollo.meetingsTab") ?? window.localStorage.getItem("ollo.view");
+    return v === "notes" || v === "tags" ? v : "timeline";
+  } catch {
+    return "timeline";
+  }
+}
+
+function remember(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Not remembered.
+  }
+}
 
 export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
   const [data, setData] = useState<TimelineResult | null>(null);
@@ -33,13 +77,14 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
   const [filter, setFilter] = useState<Filter>({ project: "all", tag: null, archived: false });
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string | null>(takeMeetingLink);
-  const [view, setView] = useState<View>(() => {
+  const [view, setView] = useState<View>(savedView);
+  const [tab, setTab] = useState<MeetingsTab>(savedTab);
+  const [section, setSection] = useState<SettingsSection>(() => {
     try {
-      const v = window.localStorage.getItem("ollo.view") as View | null;
-      // In the Mac app, Settings is the app's own window, not a page here.
-      return v && (VIEWS.some(([k]) => k === v) || v === "corrections" || v === "types" || (v === "settings" && !inApp())) ? v : "timeline";
+      const v = window.localStorage.getItem("ollo.view");
+      return v === "corrections" ? "recording" : v === "types" ? "types" : "general";
     } catch {
-      return "timeline";
+      return "general";
     }
   });
   const [calendarMode, setCalendarMode] = useState<CalendarMode>(readCalendarMode);
@@ -47,7 +92,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
     setCalendarMode(m);
     saveCalendarMode(m);
   };
-  const [notes, setNotes] = useState<Map<string, NonNullable<NotesResult>["meetings"][number]>>(new Map());
+  const [notes, setNotes] = useState<Map<string, Notes>>(new Map());
   const [toast, setToast] = useState<string | null>(null);
   /** Where to open the selected meeting's transcript (a search hit's time). */
   const [focusAt, setFocusAt] = useState<number | null>(null);
@@ -58,6 +103,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
   const [reviewing, setReviewing] = useState<string | null>(null);
   const reviewedVersion = useReviewedVersion();
   const [dropping, setDropping] = useState(false);
+  const [focusSearch, setFocusSearch] = useState(0);
   const searchBox = useRef<HTMLInputElement>(null);
   const states = useRef<Map<string, string> | null>(null);
 
@@ -73,11 +119,17 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
 
   const pickView = (v: View) => {
     setView(v);
-    try {
-      window.localStorage.setItem("ollo.view", v);
-    } catch {
-      // Not remembered.
-    }
+    setSelected(null);
+    setSearch("");
+    if (v !== "live") remember("ollo.view", v);
+  };
+  const pickTab = (t: MeetingsTab) => {
+    setTab(t);
+    remember("ollo.meetingsTab", t);
+  };
+  const openSettings = (s: SettingsSection) => {
+    setSection(s);
+    pickView("settings");
   };
 
   const refresh = useCallback(async () => {
@@ -109,8 +161,16 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
   // In the Mac app, its menu bar item shows when a recording is going (and muted), even with the window closed.
   const recording = !!recorder.live;
   useEffect(() => tellApp({ recording, muted: recording && recorder.muted }), [recording, recorder.muted]);
-  const [panelWidth, setPanelWidth] = usePanelWidth();
   const [sidebarWidth, setSidebarWidth] = useSidebarWidth();
+
+  // A recording that starts shows the live view; once its live text is put away, the view goes back to Home.
+  const liveId = recorder.liveText?.id ?? null;
+  useEffect(() => {
+    if (liveId) {
+      setView("live");
+      setSelected(null);
+    } else setView((v) => (v === "live" ? savedView() : v));
+  }, [liveId]);
 
   useEffect(() => {
     void refresh();
@@ -122,17 +182,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
   }, [refresh]);
 
   const meetings = useMemo(() => (data?.meetings ?? []).filter((m) => m.state !== "Discarded"), [data]);
-  const shown = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return meetings.filter((m) => {
-      if (m.archived !== filter.archived) return false;
-      if (filter.project === "unfiled" && m.projectKey) return false;
-      if (filter.project !== "all" && filter.project !== "unfiled" && m.projectKey !== filter.project) return false;
-      if (filter.tag && !m.tags.some((t) => t.toLowerCase() === filter.tag!.toLowerCase())) return false;
-      if (!q) return true;
-      return [title(m), m.fileName, m.notes ?? "", ...m.tags].some((s) => s.toLowerCase().includes(q));
-    });
-  }, [meetings, filter, search]);
+  const live = useMemo(() => meetings.filter((m) => !m.archived), [meetings]);
 
   // The Mac app's Settings → Notes & Sync shows the vault's state, which only the page can read.
   const vault = data?.vault;
@@ -163,7 +213,7 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
     await loadNotes();
   };
 
-  // Every filter but the search box: the views other than the timeline, and search itself, start from these.
+  // The Meetings view's filters (project, tag, archived); search starts from them.
   const filtered = useMemo(
     () =>
       meetings.filter((m) => {
@@ -175,6 +225,10 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
       }),
     [meetings, filter],
   );
+  const searching = search.trim().length >= 2;
+  /** The project being looked at, for Ask, the lists and the live view's Brief. */
+  const project = filter.project !== "all" && filter.project !== "unfiled" ? filter.project : null;
+  const openActions = useMemo(() => filterActions(actionRows(live, notes), "mine").length, [live, notes]);
 
   // A meeting dropped on a project in the sidebar: filed there, everything else about it kept.
   const file = async (sha256: string, projectKey: string | null) => {
@@ -198,23 +252,30 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
       say(e instanceof Error ? e.message : String(e));
     }
   };
-  const searching = search.trim().length >= 2;
 
-  // The list j and k move through: what the current view shows, newest first.
-  const order = view === "timeline" && !searching ? shown : filtered;
-  /** Settings and the word corrections aren't about the meetings shown: no meeting count above them. */
-  const ownPage = (view === "settings" || view === "corrections" || view === "types") && !searching;
-  /** The word corrections and meeting types are reached from the sidebar or the Mac app, not a tab: no tabs, and a way back. */
-  const aside = (view === "corrections" || view === "types") && !searching;
+  // The list j and k move through: what the view a meeting was opened from shows, in its order.
+  const order = useMemo(() => (view === "home" && !searching ? newestFirst(live) : filtered), [view, searching, live, filtered]);
+  const at = order.findIndex((m) => m.sha256 === selected);
   const step = (by: 1 | -1) => {
-    if (order.length === 0) return;
-    const at = order.findIndex((m) => m.sha256 === selected);
+    if (order.length === 0 || view === "live" || view === "settings") return;
     const next = at < 0 ? 0 : Math.min(order.length - 1, Math.max(0, at + by));
     select(order[next].sha256);
   };
+  useEffect(() => {
+    if (focusSearch) searchBox.current?.focus();
+  }, [focusSearch]);
+  const setup = () => {
+    showSetupAgain();
+    setSetupOpen(true);
+    pickView("home");
+  };
   useShortcuts({
-    search: () => searchBox.current?.focus(),
-    ask: () => (setSearch(""), pickView("ask")),
+    search: () => {
+      if (view !== "home" && view !== "meetings") pickView("meetings");
+      else setSelected(null);
+      setFocusSearch((n) => n + 1);
+    },
+    ask: () => pickView("ask"),
     record: () => {
       if (recorder.live) void recorder.stop();
       else document.querySelector<HTMLButtonElement>(".rec-start")?.click();
@@ -226,26 +287,19 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
       if (helpOpen) setHelpOpen(false);
       else if (selected) select(null);
       else if (search) setSearch("");
-      else if (aside) pickView("timeline");
     },
     view: (n) => {
       const v = VIEWS[n - 1];
-      if (v) (setSearch(""), pickView(v[0]));
+      if (v) pickView(v[0]);
     },
     help: () => setHelpOpen((o) => !o),
     autoSync: (on) =>
       void setAutoSync({ enabled: on })
         .then(() => refresh())
         .catch(() => undefined),
-    setup: () => {
-      showSetupAgain();
-      setSetupOpen(true);
-      setSearch("");
-      select(null);
-      pickView("timeline");
-    },
-    corrections: () => (setSearch(""), pickView("corrections")),
-    types: () => (setSearch(""), pickView("types")),
+    setup,
+    corrections: () => openSettings("recording"),
+    types: () => openSettings("types"),
   });
 
   // An audio or video file dropped anywhere on the page is imported (meetings dragged onto projects are not files).
@@ -270,222 +324,210 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
     },
   };
 
+  const searchBoxEl = (
+    <span className="search-box">
+      <SearchIcon />
+      <input
+        className="search"
+        type="search"
+        placeholder="Search, transcripts too"
+        title={`Search${keyHint("search")}`}
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        aria-label="Search meetings"
+        ref={searchBox}
+      />
+      {search && (
+        <button className="icon search-clear" aria-label="Clear the search" title={`Clear the search${keyHint("escape")}`} onClick={() => setSearch("")}>
+          ×
+        </button>
+      )}
+    </span>
+  );
+
+  /** One view: its header (a title, a line under it, what it offers on the right) and a body that scrolls on its own. */
+  const page = (name: string, head: ReactNode, sub: ReactNode, body: ReactNode, extra?: ReactNode, cls = "") => (
+    <div className={`view view-${name}${cls}`}>
+      <header className="view-head">
+        <div className="view-title">
+          <h1>{head}</h1>
+          {sub && <p className="muted">{sub}</p>}
+        </div>
+        {extra && <div className="head-actions">{extra}</div>}
+      </header>
+      <div className="view-body">{body}</div>
+    </div>
+  );
+  const count = (n: number) => (n === 1 ? "1 meeting" : `${n} meetings`);
+  const now = new Date();
+
+  let content: ReactNode;
+  if (data === null)
+    content = (
+      <div className="loading-screen muted">
+        <Working size={56} tile />
+        <span>{offline ? "Waiting for Ollo to answer…" : "Loading your meetings…"}</span>
+      </div>
+    );
+  else if (current && view !== "live")
+    content = (
+      <MeetingPanel
+        key={current.sha256}
+        meeting={current}
+        meetings={meetings}
+        projects={projects}
+        onClose={() => select(null)}
+        backTo={searching ? "Search" : VIEW_NAMES[view]}
+        onChanged={changed}
+        focusAt={focusAt}
+        keepAudio={keepAudio}
+        onStep={(by) => step(by)}
+        canStep={{ prev: at > 0, next: at >= 0 && at < order.length - 1 }}
+        onReview={() => setReviewing(current.sha256)}
+        models={data.models}
+      />
+    );
+  else if (view === "live" && recorder.liveText)
+    content = (
+      <LiveView
+        link={recorder.liveText}
+        recording={recording}
+        onDismiss={recorder.dismissLive}
+        recorder={recorder}
+        projects={projects.filter((p) => !p.archived)}
+        meetings={meetings}
+        project={project}
+        models={data.models}
+      />
+    );
+  else if (searching && (view === "home" || view === "meetings"))
+    content = page(
+      "search",
+      "Search",
+      `In ${filter.project === "all" && !filter.tag && !filter.archived ? "every meeting" : heading(filter, projects)}`,
+      <SearchView text={search.trim()} meetings={filtered} onSelect={select} onOpenAt={(sha, t) => select(sha, t)} />,
+      searchBoxEl,
+    );
+  else if (view === "actions")
+    content = page(
+      "actions",
+      "Action items",
+      "Every action item from every meeting. Tick one off here, in its meeting or in Obsidian.",
+      <ActionsView meetings={live} all={meetings} notes={notes} projects={projects} onSelect={select} onChanged={changed} project={filter.project} />,
+    );
+  else if (view === "decisions")
+    content = page(
+      "decisions",
+      "Decisions",
+      "Every decision from every meeting, newest first, and the later meeting that changed it.",
+      <DecisionsView meetings={live} all={meetings} notes={notes} projects={projects} onSelect={select} onChanged={changed} project={filter.project} />,
+    );
+  else if (view === "ask")
+    content = page(
+      "ask",
+      "Ask",
+      "Questions about your meetings, answered from the meetings that match best.",
+      <AskView projects={projects} project={project} model={data.model} models={data.models} onSelect={select} />,
+    );
+  else if (view === "settings")
+    content = <SettingsView section={section} onSection={setSection} data={data} onSetup={setup} onChanged={refresh} />;
+  else if (view === "meetings")
+    content = page(
+      "meetings",
+      heading(filter, projects),
+      count(filtered.length),
+      <MeetingsBody
+        tab={tab}
+        filtered={filtered}
+        meetings={meetings}
+        notes={notes}
+        projects={projects}
+        selected={selected}
+        select={select}
+        changed={changed}
+        calendarMode={calendarMode}
+        pickCalendarMode={pickCalendarMode}
+        filter={filter}
+        setFilter={setFilter}
+        pickTab={pickTab}
+        unsynced={data.vault.state === "NotSetUp" || data.vault.state === "Unknown" ? undefined : new Set(data.vault.changed)}
+      />,
+      <>
+        {searchBoxEl}
+        <ImportButton recorder={recorder} onProblem={say} />
+      </>,
+    );
+  else
+    content = page(
+      "home",
+      greeting(now),
+      now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }),
+      <>
+        {setupOpen && <SetupChecklist data={data} onClose={() => setSetupOpen(false)} onRefresh={refresh} />}
+        <HomeView
+          meetings={meetings}
+          notes={notes}
+          projects={projects}
+          recording={recording}
+          onSelect={select}
+          onReview={setReviewing}
+          onRecord={() => document.querySelector<HTMLButtonElement>(".rec-start")?.click()}
+          onAllActions={() => pickView("actions")}
+          onAllMeetings={() => pickView("meetings")}
+          onChanged={changed}
+        />
+      </>,
+      searchBoxEl,
+    );
+
   return (
-    <div
-      className={`shell${current ? " has-panel" : ""}${dropping ? " dropping" : ""}`}
-      style={{ "--panel-w": `${panelWidth}px`, "--sidebar-w": `${sidebarWidth}px` } as CSSProperties}
-      {...drop}
-    >
+    <div className={`shell${dropping ? " dropping" : ""}`} style={{ "--sidebar-w": `${sidebarWidth}px` } as CSSProperties} {...drop}>
       <Sidebar
+        view={view}
+        onView={pickView}
         meetings={meetings}
         projects={projects}
         filter={filter}
         model={data?.model ?? "Unknown"}
         models={data?.models ?? []}
         speechToolsReady={data?.speechToolsReady ?? true}
-        toolbar={
-          <>
-            <RecordButton recorder={recorder} />
-            <ImportButton recorder={recorder} onProblem={say} />
-            {data && <SyncControl vault={data.vault} onChanged={refresh} />}
-          </>
-        }
+        openActions={openActions}
+        record={<RecordButton recorder={recorder} onOpenLive={recorder.liveText ? () => pickView("live") : undefined} />}
+        sync={data && <SyncControl vault={data.vault} onChanged={refresh} line />}
         onFile={(sha, key) => void file(sha, key)}
-        onFilter={setFilter}
+        onProject={(p) => {
+          setFilter({ project: p, tag: null, archived: false });
+          pickView("meetings");
+        }}
         onChanged={refresh}
         onSignOut={() => onSignOut()}
-        onCorrections={() => (setSearch(""), pickView("corrections"))}
-        onTypes={() => (setSearch(""), pickView("types"))}
         onShortcuts={() => setHelpOpen(true)}
       />
       <SidebarResizer width={sidebarWidth} onResize={setSidebarWidth} />
       <main className="main">
-        <header className="main-head">
-          <div>
-            <h1>{ownPage ? (view === "settings" ? "Settings" : view === "types" ? "Meeting types" : "Word corrections") : heading(filter, projects)}</h1>
-            <p className="muted">
-              {aside ? (
-                <button className="link" onClick={() => pickView("timeline")}>
-                  ← Back to the meetings
-                </button>
-              ) : ownPage ? null : (view === "timeline" ? shown : filtered).length === 1 ? (
-                "1 meeting"
-              ) : (
-                `${(view === "timeline" ? shown : filtered).length} meetings`
-              )}
-              {offline && (
-                <span className="offline" title={offline}>
-                  {" "}
-                  · Ollo isn't responding{inApp() ? ". If this lasts, choose View → Reload (⌘R)" : ". Is it still running?"}
-                </span>
-              )}
-            </p>
-          </div>
-          <div className="head-actions">
-            <span className="search-box">
-              <input
-                className="search"
-                type="search"
-                placeholder="Search everything, transcripts too"
-                title={`Search${keyHint("search")}`}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                aria-label="Search meetings"
-                ref={searchBox}
-              />
-              {search && (
-                <button className="icon search-clear" aria-label="Clear the search" title={`Clear the search${keyHint("escape")}`} onClick={() => setSearch("")}>
-                  ×
-                </button>
-              )}
-            </span>
-            <button className="shortcuts-button" title={`Keyboard shortcuts${keyHint("help")}`} onClick={() => setHelpOpen(true)}>
-              <span aria-hidden>⌨</span> Shortcuts
-            </button>
-          </div>
-        </header>
-        {!aside && (
-        <nav className="tabs" aria-label="Views">
-          {VIEWS.map(([key, label]) => (
-            <button
-              key={key}
-              className={`tab${view === key && !searching ? " on" : ""}`}
-              title={key === "ask" ? `Ask your meetings${keyHint("ask")}` : `Shortcut: ${VIEWS.findIndex(([k]) => k === key) + 1}`}
-              onClick={() => (setSearch(""), pickView(key))}
-            >
-              {label}
-            </button>
-          ))}
-          <button
-            className={`tab${view === "settings" && !searching ? " on" : ""}`}
-            title={inApp() ? "Ollo's settings, in their own window (⌘,)" : undefined}
-            onClick={() => (inApp() ? askApp("settings.general") : (setSearch(""), pickView("settings")))}
-          >
-            {inApp() ? "Settings…" : "Settings"}
-          </button>
-          {searching && <span className="tab on">Search</span>}
-        </nav>
+        {offline && (
+          <p className="banner bad offline" title={offline} role="status">
+            Ollo isn't responding{inApp() ? ". If this lasts, choose View → Reload (⌘R)." : ". Is it still running?"}
+          </p>
         )}
         {toast && (
           <div className="toast" role="status">
             {toast}
           </div>
         )}
-        {setupOpen && data && !searching && view === "timeline" && (
-          <SetupChecklist data={data} onClose={() => setSetupOpen(false)} onRefresh={refresh} />
-        )}
-        {data && !searching && view === "timeline" && (
-          <ReviewPrompt meetings={meetings} toReview={(sha) => notes.get(sha)?.toReview ?? 0} onReview={(m) => setReviewing(m.sha256)} />
-        )}
-        {!(setupOpen && view === "timeline") && data?.model === "Unavailable" && !aside && (
-          <SummariesOffBanner
-            onOpen={() => {
-              showSetupAgain();
-              setSetupOpen(true);
-              pickView("timeline");
-            }}
-          />
-        )}
+        {!(setupOpen && view === "home") && data?.model === "Unavailable" && view !== "settings" && <SummariesOffBanner onOpen={setup} />}
         <UploadList recorder={recorder} />
-        {recorder.liveText && (
-          <LivePanel
-            link={recorder.liveText}
-            recording={!!recorder.live}
-            onDismiss={recorder.dismissLive}
-            recorder={recorder}
-            projects={projects.filter((p) => !p.archived)}
-            meetings={meetings}
-            project={filter.project !== "all" && filter.project !== "unfiled" ? filter.project : null}
-            models={data?.models ?? []}
-          />
-        )}
-        {data === null ? (
-          <div className="loading-screen muted">
-            <Working size={56} tile />
-            <span>{offline ? "Waiting for Ollo to answer…" : "Loading your meetings…"}</span>
-          </div>
-        ) : searching ? (
-          <SearchView text={search.trim()} meetings={filtered} onSelect={select} onOpenAt={(sha, at) => select(sha, at)} />
-        ) : view === "notes" ? (
-          <NotesView meetings={filtered} notes={notes} projects={projects} onSelect={select} onChanged={changed} />
-        ) : view === "actions" ? (
-          <ActionsView meetings={filtered} notes={notes} projects={projects} onSelect={select} onChanged={changed} />
-        ) : view === "tags" ? (
-          <TagsView
-            meetings={filtered}
-            onPick={(tag) => {
-              setFilter({ ...filter, tag });
-              pickView("notes");
-            }}
-          />
-        ) : view === "ask" ? (
-          <AskView
-            project={filter.project !== "all" && filter.project !== "unfiled" ? (projects.find((p) => p.key === filter.project) ?? null) : null}
-            model={data.model}
-            models={data.models}
-            onSelect={select}
-          />
-        ) : view === "settings" ? (
-          <SettingsView
-            onSetup={() => {
-              showSetupAgain();
-              setSetupOpen(true);
-              pickView("timeline");
-            }}
-          />
-        ) : view === "corrections" ? (
-          <CorrectionsView />
-        ) : view === "types" ? (
-          <MeetingTypesView />
-        ) : view === "decisions" ? (
-          <DecisionsView meetings={filtered} notes={notes} projects={projects} onSelect={select} onChanged={changed} />
-        ) : (
-          <>
-            <div className="view-bar">
-              <CalendarModePicker mode={calendarMode} onMode={pickCalendarMode} />
-            </div>
-            {calendarMode === "list" || shown.length === 0 ? (
-              <Timeline
-                meetings={shown}
-                projects={projects}
-                selected={selected}
-                onSelect={select}
-                hasAny={meetings.length > 0}
-                onShowAll={() => setFilter({ project: "all", tag: null, archived: false })}
-                unsynced={data.vault.state === "NotSetUp" || data.vault.state === "Unknown" ? undefined : new Set(data.vault.changed)}
-              />
-            ) : (
-              <Calendar mode={calendarMode} meetings={shown} projects={projects} selected={selected} onSelect={select} />
-            )}
-          </>
-        )}
+        {content}
       </main>
-      {current && (
-        <MeetingPanel
-          key={current.sha256}
-          meeting={current}
-          meetings={meetings}
-          projects={projects}
-          onClose={() => select(null)}
-          onChanged={refresh}
-          onResize={setPanelWidth}
-          focusAt={focusAt}
-          keepAudio={keepAudio}
-          onStep={(by) => step(by)}
-          canStep={{ prev: order.findIndex((m) => m.sha256 === selected) > 0, next: order.findIndex((m) => m.sha256 === selected) < order.length - 1 }}
-          onReview={() => setReviewing(current.sha256)}
-          models={data?.models ?? []}
-        />
-      )}
       {reviewing && meetings.some((m) => m.sha256 === reviewing) && (
         <ReviewDialog
           meeting={meetings.find((m) => m.sha256 === reviewing)!}
           onClose={() => setReviewing(null)}
-          onCite={(at) => {
-            select(reviewing, at);
+          onCite={(t) => {
+            select(reviewing, t);
             setReviewing(null);
           }}
-          onChanged={() => void refresh()}
+          onChanged={() => void changed()}
         />
       )}
       {helpOpen && (
@@ -507,6 +549,116 @@ export function App({ onSignOut }: { onSignOut: (why?: string) => void }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** The Meetings view: Timeline (list, week or month), Notes or Tags, filtered by project, tag and archived. */
+function MeetingsBody({
+  tab,
+  filtered,
+  meetings,
+  notes,
+  projects,
+  selected,
+  select,
+  changed,
+  calendarMode,
+  pickCalendarMode,
+  filter,
+  setFilter,
+  pickTab,
+  unsynced,
+}: {
+  tab: MeetingsTab;
+  filtered: Meeting[];
+  meetings: Meeting[];
+  notes: Map<string, Notes>;
+  projects: TimelineResult["projects"];
+  selected: string | null;
+  select: (sha: string | null, at?: number | null) => void;
+  changed: () => Promise<void>;
+  calendarMode: CalendarMode;
+  pickCalendarMode: (m: CalendarMode) => void;
+  filter: Filter;
+  setFilter: (f: Filter) => void;
+  pickTab: (t: MeetingsTab) => void;
+  unsynced: Set<string> | undefined;
+}) {
+  return (
+    <>
+      <div className="view-bar meetings-bar">
+        <span className="segmented" role="tablist" aria-label="Show meetings as">
+          {(
+            [
+              ["timeline", "Timeline"],
+              ["notes", "Notes"],
+              ["tags", "Tags"],
+            ] as [MeetingsTab, string][]
+          ).map(([k, label]) => (
+            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : undefined} onClick={() => pickTab(k)}>
+              {label}
+            </button>
+          ))}
+        </span>
+        {tab === "timeline" && <CalendarModePicker mode={calendarMode} onMode={pickCalendarMode} />}
+        <span className="grow" />
+        {filter.tag && (
+          <span className="tag filter-tag">
+            #{filter.tag}
+            <button aria-label={`Stop filtering by ${filter.tag}`} onClick={() => setFilter({ ...filter, tag: null })}>
+              ×
+            </button>
+          </span>
+        )}
+        <select
+          className="project-filter"
+          aria-label="Project"
+          value={filter.project}
+          onChange={(e) => setFilter({ ...filter, project: e.target.value })}
+        >
+          <option value="all">All projects</option>
+          <option value="unfiled">Not in a project</option>
+          {projects
+            .filter((p) => !p.archived || p.key === filter.project)
+            .map((p) => (
+              <option key={p.key} value={p.key}>
+                {p.name}
+              </option>
+            ))}
+        </select>
+        <label className="toggle small">
+          <input
+            type="checkbox"
+            checked={filter.archived}
+            onChange={(e) => setFilter({ ...filter, archived: e.target.checked })}
+          />
+          Archived
+        </label>
+      </div>
+      {tab === "notes" ? (
+        <NotesView meetings={filtered} notes={notes} projects={projects} onSelect={select} onChanged={changed} />
+      ) : tab === "tags" ? (
+        <TagsView
+          meetings={filtered}
+          onPick={(tag) => {
+            setFilter({ ...filter, tag });
+            pickTab("notes");
+          }}
+        />
+      ) : calendarMode === "list" || filtered.length === 0 ? (
+        <Timeline
+          meetings={filtered}
+          projects={projects}
+          selected={selected}
+          onSelect={select}
+          hasAny={meetings.length > 0}
+          onShowAll={() => setFilter({ project: "all", tag: null, archived: false })}
+          unsynced={unsynced}
+        />
+      ) : (
+        <Calendar mode={calendarMode} meetings={filtered} projects={projects} selected={selected} onSelect={select} />
+      )}
+    </>
   );
 }
 

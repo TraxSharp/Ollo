@@ -25,6 +25,15 @@ public sealed class CloudSteps(PageWorld world)
     [Then(@"^the sidebar says ""([^""]*)""$")]
     public Task SidebarSays(string text) => Expect(Models).ToContainTextAsync(text);
 
+    /// <summary>The model's line in the sidebar's status, with the "cloud" pill beside it.</summary>
+    [Then(@"^the sidebar says ""([^""]*)"", marked cloud$")]
+    public async Task SidebarSaysCloud(string text)
+    {
+        var row = Models.Locator(".model-row").Filter(new() { Has = world.Page.Locator(".status-text", new() { HasTextString = text }) });
+        await Expect(row.Locator(".status-text")).ToHaveTextAsync(text).ConfigureAwait(false);
+        await Expect(row.Locator(".pill.cloud")).ToHaveTextAsync("cloud").ConfigureAwait(false);
+    }
+
     [Then(@"^the sidebar doesn't mention the cloud$")]
     public async Task NoCloud()
     {
@@ -48,11 +57,16 @@ public sealed class CloudSteps(PageWorld world)
         await Expect(item).ToHaveAttributeAsync("title", "Keep local: its meetings never go to the cloud model").ConfigureAwait(false);
     }
 
+    /// <summary>The meeting's Details: "Written by", then the model and where it ran.</summary>
     [Then(@"^the summary says it was written (in the cloud|locally)$")]
-    public Task WrittenWhere(string where) =>
-        Expect(Moves.Panel(world.Page)).ToContainTextAsync(string.Equals(where, "locally", StringComparison.Ordinal)
+    public async Task WrittenWhere(string where)
+    {
+        var details = Moves.Details(world.Page);
+        await Expect(details.GetByText("Written by", new() { Exact = true })).ToBeVisibleAsync().ConfigureAwait(false);
+        await Expect(details.Locator(".written-by")).ToContainTextAsync(string.Equals(where, "locally", StringComparison.Ordinal)
             ? "on your own model server (local)"
-            : "Written by claude-opus-5-5 in the cloud (Claude)");
+            : "claude-opus-5-5 in the cloud (Claude)").ConfigureAwait(false);
+    }
 
     [Then(@"^the cloud model was never sent ""([^""]*)""$")]
     public void NeverSent(string text)

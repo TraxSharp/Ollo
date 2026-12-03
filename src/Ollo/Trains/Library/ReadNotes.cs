@@ -41,6 +41,9 @@ public class ReadNotes(MeetingCatalog catalog, MeetingPaths paths) : Junction<No
                     .ToList(),
                 Questions = n.Questions,
                 ToReview = Reviewing.ToReview(all, m.Reviewed),
+                FollowUps = raw.FollowUps ?? [],
+                Reversals = raw.Reversals ?? [],
+                SuggestedProject = m.ProjectKey is null ? raw.SuggestedProject : null,
             });
         }
         return new NotesView { Meetings = list };

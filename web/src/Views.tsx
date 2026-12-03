@@ -3,21 +3,8 @@ import { search as runSearch, setActionDone, type NotesResult, type SearchResult
 import { Markdown } from "./markdown";
 import { draggable } from "./drag";
 import { clock, hue, problemText, speakerName, title, when, type Meeting, type Project } from "./format";
-import { SendTasks, TaskAppPicker, taskOf } from "./Export";
-import { inApp } from "./key";
 
-export type View = "timeline" | "notes" | "actions" | "tags" | "decisions" | "ask" | "settings" | "corrections" | "types";
-
-export const VIEWS: [View, string][] = [
-  ["timeline", "Timeline"],
-  ["notes", "Notes"],
-  ["actions", "Action items"],
-  ["tags", "Tags"],
-  ["decisions", "Decisions"],
-  ["ask", "Ask"],
-];
-
-type Notes = NonNullable<NotesResult>["meetings"][number];
+export type Notes = NonNullable<NotesResult>["meetings"][number];
 type Shared = {
   meetings: Meeting[];
   notes: Map<string, Notes>;
@@ -28,7 +15,7 @@ type Shared = {
 
 const date = (m: Meeting) => when(m).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
-function MeetingLink({ m, onSelect }: { m: Meeting; onSelect: (sha: string) => void }) {
+export function MeetingLink({ m, onSelect }: { m: Meeting; onSelect: (sha: string) => void }) {
   return (
     <button className="link meeting-link" onClick={() => onSelect(m.sha256)}>
       {title(m)} <span className="muted">· {date(m)}</span>
@@ -36,7 +23,7 @@ function MeetingLink({ m, onSelect }: { m: Meeting; onSelect: (sha: string) => v
   );
 }
 
-function ProjectChip({ m, projects }: { m: Meeting; projects: Project[] }) {
+export function ProjectChip({ m, projects }: { m: Meeting; projects: Project[] }) {
   const p = projects.find((x) => x.key === m.projectKey);
   if (!p) return null;
   return (
@@ -47,29 +34,7 @@ function ProjectChip({ m, projects }: { m: Meeting; projects: Project[] }) {
   );
 }
 
-/** A switch remembered in this browser. */
-function useRemembered(key: string): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(() => {
-    try {
-      return window.localStorage.getItem(key) === "on";
-    } catch {
-      return false;
-    }
-  });
-  return [
-    on,
-    (next) => {
-      setOn(next);
-      try {
-        window.localStorage.setItem(key, next ? "on" : "off");
-      } catch {
-        // Not remembered.
-      }
-    },
-  ];
-}
-
-function useTick(onChanged: () => Promise<void>) {
+export function useTick(onChanged: () => Promise<void>) {
   const [problem, setProblem] = useState<string | null>(null);
   const tick = async (sha256: string, task: string, done: boolean) => {
     setProblem(null);
@@ -179,84 +144,6 @@ function NoteCard({
   );
 }
 
-/** Every action item, grouped by who owns it (you first); tick one to mark it done here and in Obsidian. */
-export function ActionsView({ meetings, notes, onSelect, onChanged }: Shared) {
-  const { tick, problem } = useTick(onChanged);
-  const [showDone, setShowDone] = useState(false);
-  const [mine, setMine] = useRemembered("ollo.actions.mine");
-  const groups = useMemo(() => {
-    // Grouped by the name you gave the speaker, so one person's items across meetings land together.
-    const by = new Map<string, { m: Meeting; owner: string; task: string; done: boolean; maybe: boolean }[]>();
-    for (const m of meetings)
-      for (const a of notes.get(m.sha256)?.actionItems ?? []) {
-        if (mine && a.owner !== "You") continue;
-        const owner = a.owner === "You" ? "You" : speakerName(m, a.owner);
-        const list = by.get(owner) ?? [];
-        list.push({ m, owner: a.owner, task: a.task, done: a.done, maybe: a.maybe });
-        by.set(owner, list);
-      }
-    return [...by.entries()].sort(([a], [b]) => (a === "You" ? -1 : b === "You" ? 1 : a.localeCompare(b)));
-  }, [meetings, notes, mine]);
-  const open = groups.reduce((n, [, items]) => n + items.filter((i) => !i.done).length, 0);
-  const [said, setSaid] = useState<string | null>(null);
-  const say = (text: string) => {
-    setSaid(text);
-    window.setTimeout(() => setSaid((s) => (s === text ? null : s)), 6000);
-  };
-  const openTasks = () => groups.flatMap(([, items]) => items.filter((i) => !i.done).map((i) => taskOf(i.m, i.owner, i.task)));
-  return (
-    <>
-      <div className="view-bar">
-        <span className="muted">{open === 1 ? "1 open" : `${open} open`}</span>
-        {open > 0 && <SendTasks tasks={openTasks} label={(app) => `Send all open to ${app}`} onStatus={say} />}
-        <label className="toggle">
-          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Only mine
-        </label>
-        <label className="toggle">
-          <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show done
-        </label>
-        {/* The Mac app's Settings is a window of its own, so the task app is chosen here. */}
-        {inApp() && <TaskAppPicker />}
-      </div>
-      {said && (
-        <p className="muted small" role="status">
-          {said}
-        </p>
-      )}
-      {problem && <p className="problem">{problem}</p>}
-      {groups.length === 0 && <p className="empty">No action items yet. They come with each meeting's summary.</p>}
-      <div className="action-groups">
-        {groups.map(([owner, items]) => {
-          const list = items.filter((i) => showDone || !i.done);
-          if (list.length === 0) return null;
-          return (
-            <section key={owner} className="action-group">
-              <h2 style={{ color: `hsl(${hue(owner)} 60% var(--speaker-l))` }}>
-                {owner} <span className="muted">{items.filter((i) => !i.done).length}</span>
-              </h2>
-              <ul className="checks">
-                {list.map((i, k) => (
-                  <li key={k} className={i.done ? "done" : ""}>
-                    <label>
-                      <input type="checkbox" checked={i.done} onChange={(e) => void tick(i.m.sha256, i.task, e.target.checked)} />
-                      <span>
-                        {i.task}
-                        {i.maybe && <MaybeTag />}
-                      </span>
-                    </label>
-                    <MeetingLink m={i.m} onSelect={onSelect} />
-                    {!i.done && <SendTasks tasks={() => [taskOf(i.m, i.owner, i.task)]} onStatus={say} className="link small send-task" />}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
-    </>
-  );
-}
-
 /** Every tag with how many meetings carry it; picking one shows those meetings as notes. */
 export function TagsView({ meetings, onPick }: { meetings: Meeting[]; onPick: (tag: string) => void }) {
   const tags = useMemo(() => {
@@ -294,49 +181,11 @@ export function TagsView({ meetings, onPick }: { meetings: Meeting[]; onPick: (t
 }
 
 /** Marks an item the transcript it cites doesn't clearly back up. */
-function MaybeTag() {
+export function MaybeTag() {
   return (
     <span className="maybe-tag" title="The summary has this, but the transcript it cites doesn't clearly say so">
       maybe
     </span>
-  );
-}
-
-/** Every decision, newest meeting first, grouped by month. */
-export function DecisionsView({ meetings, notes, onSelect }: Shared) {
-  const months = useMemo(() => {
-    const out: { label: string; items: { m: Meeting; d: string; maybe: boolean }[] }[] = [];
-    for (const m of meetings) {
-      const n = notes.get(m.sha256);
-      const ds = n?.decisions ?? [];
-      if (ds.length === 0) continue;
-      const label = when(m).toLocaleDateString(undefined, { month: "long", year: "numeric" });
-      let month = out[out.length - 1];
-      if (!month || month.label !== label) out.push((month = { label, items: [] }));
-      ds.forEach((d, i) => month.items.push({ m, d, maybe: n?.decisionNotes[i]?.maybe ?? false }));
-    }
-    return out;
-  }, [meetings, notes]);
-  return (
-    <>
-      {months.length === 0 && <p className="empty">No decisions recorded yet.</p>}
-      {months.map((month) => (
-        <section key={month.label} className="decision-month">
-          <h2>{month.label}</h2>
-          <ul className="decisions">
-            {month.items.map((i, k) => (
-              <li key={k}>
-                <span className="decision">
-                  {i.d}
-                  {i.maybe && <MaybeTag />}
-                </span>
-                <MeetingLink m={i.m} onSelect={onSelect} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </>
   );
 }
 

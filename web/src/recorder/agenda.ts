@@ -1,7 +1,7 @@
 // The live agenda: the TypeScript twin of src/Ollo/Live/Agenda/LiveAgendaView.cs and the records beside it (AgendaItem,
 // AgendaSection, LiveTalk, LiveCatchUp, EarlierMeetingRef). The server owns the agenda and sends it whole as `agenda` in
-// every live answer (POST /live/{id}/audio, GET /live/{id}/lines, and the agenda routes in agendaApi.ts); the page and
-// the Mac app's floating panel (/?view=live-panel) only show it and send what you do. The two files change together.
+// every live answer (POST /live/{id}/audio, GET /live/{id}/lines, and the agenda routes in agendaApi.ts); the page's
+// live view only shows it and sends what you do. The two files change together.
 //
 // Only types and pure helpers here (no fetch, no window), so `node --test` can read it.
 

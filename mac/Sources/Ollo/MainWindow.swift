@@ -124,6 +124,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         case .syncRequested: onSyncRequested?()
         case .recording(let recording, let muted): onRecording?(recording, muted)
         case .calendarNow: onCalendarNow?()
+        case .calendarNext: onCalendarNext?()
         case .share(let share): showShare(share)
         case .print(let title): printPage(title: title)
         case .reminders(let request): onReminders?(request)
@@ -187,8 +188,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
 
     /// Runs before the page's own scripts. The page (web/src/key.ts) takes the key from window.olloApp instead of
     /// asking for it, and never stores it. As a second guard, whatever the page's version, the key is never written
-    /// to this window's storage: in the app, it is kept only where Settings says (Keys), or in memory. The live panel
-    /// (LivePanel) signs its page in with the same script.
+    /// to this window's storage: in the app, it is kept only where Settings says (Keys), or in memory.
     static func handOver(_ key: String) -> String {
         let literal = String(data: try! JSONEncoder().encode(key), encoding: .utf8)!
         return """
@@ -358,6 +358,8 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
 
     /// The page asked for the calendar event happening now: the app answers with sendCalendarNow.
     var onCalendarNow: (() -> Void)?
+    /// The page asked for the next calendar event (its Home): the app answers with sendCalendarNext.
+    var onCalendarNext: (() -> Void)?
     /// The page asked to add items to Reminders: the app answers with sendRemindersDone.
     var onReminders: ((RemindersRequest) -> Void)?
     private var shareTitle = ""
@@ -366,6 +368,12 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     func sendCalendarNow(_ json: String) {
         guard server != nil, !statusShown else { return }
         web.evaluateJavaScript("window.olloCalendarNow && window.olloCalendarNow(\(json))")
+    }
+
+    /// The next event (CalendarChoice.json: an object, or null) for the page, if it is shown.
+    func sendCalendarNext(_ json: String) {
+        guard server != nil, !statusShown else { return }
+        web.evaluateJavaScript("window.olloCalendarNext && window.olloCalendarNext(\(json))")
     }
 
     /// How adding to Reminders went: `{ added: n }` or `{ error: "…" }`.
@@ -420,7 +428,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
 
     private func isServer(_ url: URL?) -> Bool { Self.onServer(url, server) }
 
-    /// Whether `url` is on `server` (its scheme, host and port): the only place the window and the live panel go.
+    /// Whether `url` is on `server` (its scheme, host and port): the only place the window goes.
     nonisolated static func onServer(_ url: URL?, _ server: URL?) -> Bool {
         guard let server, let url, let scheme = url.scheme?.lowercased() else { return false }
         return scheme == server.scheme && url.host?.lowercased() == server.host?.lowercased() && url.port == server.port
@@ -552,7 +560,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     }
 }
 
-/// The page's messages, without the content controller keeping the window (or the live panel) alive.
+/// The page's messages, without the content controller keeping the window alive.
 final class WeakHandler: NSObject, WKScriptMessageHandler {
     weak var target: (any WKScriptMessageHandler)?
     init(_ target: any WKScriptMessageHandler) { self.target = target }
@@ -576,6 +584,8 @@ enum PageMessage: Equatable {
     case recording(Bool, muted: Bool)
     /// The calendar event happening now, for the page (answered with window.olloCalendarNow).
     case calendarNow
+    /// The next calendar event, for the page's Home (answered with window.olloCalendarNext).
+    case calendarNext
     /// The share menu, with this text (web/src/appBridge.ts).
     case share(ShareRequest)
     /// Print the page (Save as PDF is in the print panel).
@@ -585,11 +595,14 @@ enum PageMessage: Equatable {
 
     init?(_ body: [String: Any]) {
         // The bridge's messages are checked strictly: one key, and a body of the right shape (PageBridge.swift).
-        if body.keys.contains(where: { ["calendarNow", "share", "print", "reminders"].contains($0) }) {
+        if body.keys.contains(where: { ["calendarNow", "calendarNext", "share", "print", "reminders"].contains($0) }) {
             guard body.count == 1 else { return nil }
             if let ask = body["calendarNow"] {
-                guard let yes = ask as? NSNumber, CFGetTypeID(yes) == CFBooleanGetTypeID(), yes.boolValue else { return nil }
+                guard Bridge.isTrue(ask) else { return nil }
                 self = .calendarNow
+            } else if let ask = body["calendarNext"] {
+                guard Bridge.isTrue(ask) else { return nil }
+                self = .calendarNext
             } else if let share = ShareRequest(body["share"]) {
                 self = .share(share)
             } else if let p = body["print"] as? [String: Any], Bridge.only(p, ["title"]),
@@ -637,6 +650,8 @@ enum PageAction: String {
     case settingsRecording = "settings.recording"
     case reload
     case settingsNotes = "settings.notes"
+    case settingsCalendar = "settings.calendar"
+    case settingsShortcuts = "settings.shortcuts"
 }
 
 /// Places in the page the app's Settings and Help menu open (the page's own `ollo:command` names).

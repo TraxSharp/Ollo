@@ -295,8 +295,8 @@ While the page records, every 20 seconds (`Ollo:LiveTagEvery`) the newest lines 
 and what they find is the live agenda: state the app keeps with the live session, in memory, and sends with every live
 answer (`agenda`, beside `lines`, `flags` and `gist`; `Live/Agenda/LiveAgendaView.cs` and its TypeScript twin
 `web/src/recorder/agenda.ts`). The page tells it the project, the meeting type, the calendar event's end and whether
-it is on; it never computes the agenda itself, so the Mac app's floating panel (`/?view=live-panel`, which follows
-`GET /live/current`) shows the same one.
+it is on; it never computes the agenda itself, only shows it, first in the page's live view with the transcript in a
+rail beside it.
 
 One model server has one card, so each tick's checks are planned and capped (`LivePlan`): at most 16 questions about
 the newest lines, in this order: TagLive (3), recall (1, with a project), the open questions (newest first, up to 6),

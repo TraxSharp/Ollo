@@ -5,10 +5,8 @@ import ServiceManagement
 /// "This Mac" mode the server (LocalServer) and the sync job (SyncJob). Closing the window leaves the menu bar item;
 /// Quit ends everything, the server included.
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let main = MainWindow()
-    /// The live panel: the server's live page, floating above the call (LivePanel).
-    private let livePanel = LivePanel()
     private let server = LocalServer()
     private let sync = SyncJob()
     private let settings = SettingsWindow()
@@ -19,7 +17,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private let recordItem = NSMenuItem(title: "Start Recording", action: #selector(menuRecord), keyEquivalent: "")
     private let noteItem = NSMenuItem(title: "Note at This Moment", action: #selector(menuNote), keyEquivalent: "")
     private let muteItem = NSMenuItem(title: "Mute Me", action: #selector(menuMute), keyEquivalent: "")
-    private let panelItem = NSMenuItem(title: "Live Panel", action: #selector(menuLivePanel), keyEquivalent: "")
     private let whereItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private var recording = false
     private var muted = false
@@ -54,13 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             self?.recording = recording
             self?.muted = muted
             self?.updateIcon()
-            // Opens on a start, closes a minute after a stop (Settings → Recording); it sends the event itself.
-            self?.livePanel.recordingChanged(recording)
         }
-        livePanel.calendarNow = { MeetingCalendar.shared.nowJSON() }
-        livePanel.onPageAction = { [weak self] in self?.pageAction($0) }
-        livePanel.onSyncRequested = { [weak self] in self?.runSync() }
-        livePanel.onOpenWindow = { [weak self] in self?.main.show() }
         Self.watch(server, main: main, sync: sync)
         // Back, and proven to be ours again (LocalServer.start): the page is loaded afresh and the sync job restarted.
         server.onRestarted = { [weak self] in self?.connect(restart: false) }
@@ -83,11 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         // Sync now goes through the page, which asks the server for it; the job runs once the server has the request.
         settings.onSyncNow = { [weak self] in self?.main.send(.sync) }
         main.onSyncRequested = { [weak self] in self?.runSync() }
-        main.onPageShown = { [weak self] shown in
-            self?.settings.pageShown = shown
-            // A status page in the window (the server stopped): the panel's page and its key go too.
-            if !shown { self?.livePanel.signOut() }
-        }
+        main.onPageShown = { [weak self] in self?.settings.pageShown = $0 }
         settings.onAutoSync = { [weak self] in self?.main.tell($0 ? .autosyncOn : .autosyncOff) }
         main.onVault = { [weak self] in self?.settings.vault = $0 }
         settings.onImportNotes = { [weak self] in
@@ -96,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
         main.onPageAction = { [weak self] in self?.pageAction($0) }
         main.onCalendarNow = { [weak self] in self?.main.sendCalendarNow(MeetingCalendar.shared.nowJSON()) }
+        main.onCalendarNext = { [weak self] in self?.main.sendCalendarNext(MeetingCalendar.shared.nextJSON()) }
         main.onReminders = { [weak self] request in
             Task {
                 do {
@@ -207,10 +195,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    /// The page, in the window and in the live panel, both signed in with the key in memory (MainWindow.handOver).
+    /// The page in the window, signed in with the key in memory (MainWindow.handOver).
     private func load(server url: URL, userKey: String) {
         main.load(server: url, userKey: userKey)
-        livePanel.signIn(server: url, userKey: userKey)
     }
 
     /// The speech tools, on this Mac: downloaded only once someone said yes, asked the first time. Not Now starts
@@ -326,6 +313,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             settings.show(.recording)
         case .settingsNotes:
             settings.show(.notes)
+        case .settingsCalendar: settings.show(.calendar)
+        case .settingsShortcuts: settings.show(.shortcuts)
         case .privacyAudio:
             // "Screen & System Audio Recording", where "System Audio Recording Only" lists Ollo once it has asked.
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
@@ -406,8 +395,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             main.send(command)
         case .sync:
             main.send(command) // the page posts syncRequested once the server has it: runSync
-        case .panel:
-            livePanel.toggle()
         }
     }
 
@@ -464,7 +451,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc private func menuNote() { perform(.note) }
     @objc private func menuMute() { perform(.mute) }
     @objc private func menuSync() { perform(.sync) }
-    @objc private func menuLivePanel() { perform(.panel) }
     @objc private func menuSettings() { settings.show() }
     @objc private func menuSetup() { main.open(.setup) }
     @objc private func menuCorrections() { main.open(.corrections) }
@@ -502,16 +488,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         muteItem.title = muted ? "Unmute Me" : "Mute Me"
     }
 
-    /// The Window menu's Live Panel is ticked while the panel is up; the other items are always on.
-    func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        if item.action == #selector(menuLivePanel) { item.state = livePanel.isVisible ? .on : .off }
-        return true
-    }
-
     func menuNeedsUpdate(_ menu: NSMenu) {
         noteItem.isEnabled = recording
         muteItem.isEnabled = recording
-        panelItem.state = livePanel.isVisible ? .on : .off
     }
 
     // MARK: Quitting
@@ -561,7 +540,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let items: [NSMenuItem] = [
             NSMenuItem(title: "Open Ollo", action: #selector(menuOpen), keyEquivalent: ""),
             .separator(),
-            recordItem, noteItem, muteItem, panelItem,
+            recordItem, noteItem, muteItem,
             NSMenuItem(title: "Sync Notes Now", action: #selector(menuSync), keyEquivalent: ""),
             .separator(),
             whereItem,
@@ -625,8 +604,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
             item("Zoom", #selector(NSWindow.performZoom(_:)), ""),
             item("Close", #selector(NSWindow.performClose(_:)), "w"),
-            .separator(),
-            item("Live Panel", #selector(menuLivePanel), "l", [.command, .option], target: self),
         ]
         submenu("Window", windowMenu)
         submenu("Help", [

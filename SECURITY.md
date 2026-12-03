@@ -286,22 +286,15 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   server you choose, the cloud model's host if you turn one on, and your notes repo if you connect one.
 - **`ollo://` links** that record, mute or sync always ask first, whichever app is in front, since a link can come
   from any app or web page. Shortcuts actions and Ollo's own menus act at once.
-- **What the page can ask the app for.** The window takes messages only from the server's own page, in its main
-  frame, and only a fixed few: open a Settings tab or a System Settings page, record this Mac's sound, report the
-  recording and the vault, the calendar event happening now, share text (with an `http`/`https` link), print the
+- **What the page can ask the app for.** The app has one web view, its window. It takes messages only from the
+  server's own page, in its main frame, and only a fixed few: open a Settings tab or a System Settings page, record
+  this Mac's sound, report the recording and the vault, the calendar event happening now (`calendarNow`) or the next
+  one (`calendarNext`), share text (with an `http`/`https` link), print the
   page, and add items to Reminders. Each is checked for its fields, their types, lengths and counts, and anything
   else is ignored (`mac/Sources/Ollo/PageBridge.swift`). Links in the page open other apps only for `http`, `https`,
   `mailto`, `things`, `omnifocus` and `todoist`. Someone who could change the page (the server) could share or
-  print what it shows through macOS's own panels, add reminders, or read the event happening now (its title, times
-  and the people invited), if the calendar is on.
-- **The live panel** is a second web view of the same page, at `/?view=live-panel` on the same server, signed in
-  the same way (the user key in memory, never in its address or a file) and sharing the window's website data store.
-  It is held to the same rules, and to narrower ones: it goes nowhere on the server but that page, takes messages
-  only from it in its main frame through the same checks, and acts only on the calendar event, Settings tabs and
-  places on the Mac, its own reload and a sync request. It never gets the microphone and never downloads. It drops
-  its page and key whenever the window does (the server stopped). It floats above other apps, so what it shows (the
-  meeting's agenda and live notes) can be seen by anyone who sees your screen, a shared screen included: hide it
-  (its close button, or Settings → Recording) before sharing your screen.
+  print what it shows through macOS's own panels, add reminders, or read the event happening now or the next one (its
+  title, times and the people invited), if the calendar is on.
 - **The calendar and Reminders** are reached with EventKit, on this Mac. The calendar is off until you turn it on in
   Settings → Calendar, and macOS asks for each (calendars when you turn it on, Reminders the first time the page
   adds one). A reminder to record only offers a Record button; nothing records without your press.

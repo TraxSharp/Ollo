@@ -39,13 +39,21 @@ public static class Moves
 
     public static ILocator Views(IPage page) => page.GetByRole(AriaRole.Navigation, new() { Name = "Views" });
 
-    /// <summary>Opens the meeting's panel from the timeline, opening the page first if need be.</summary>
+    /// <summary>A view in the sidebar (Home, Meetings, Action items…), by its name; a count may follow it.</summary>
+    public static ILocator View(IPage page, string name) =>
+        Views(page).GetByRole(AriaRole.Button, new() { NameRegex = new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(name) + @"(?:\s*\d+)?$", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1)) });
+
+    /// <summary>Goes to a view from the sidebar.</summary>
+    public static Task GoTo(IPage page, string name) => View(page, name).ClickAsync();
+
+    /// <summary>Opens the meeting from the Meetings view's timeline, opening the page first if need be.</summary>
     public static async Task OpenMeeting(PageWorld world, string title)
     {
         if (!world.HasPage)
             await Open(world).ConfigureAwait(false);
         var page = world.Page;
-        await Views(page).GetByRole(AriaRole.Button, new() { Name = "Timeline", Exact = true }).ClickAsync().ConfigureAwait(false);
+        await GoTo(page, "Meetings").ConfigureAwait(false);
+        await page.GetByRole(AriaRole.Tablist, new() { Name = "Show meetings as" }).GetByRole(AriaRole.Tab, new() { Name = "Timeline", Exact = true }).ClickAsync().ConfigureAwait(false);
         await Card(page, title).ClickAsync().ConfigureAwait(false);
         await Expect(Panel(page).Locator(".print-head h1")).ToHaveTextAsync(title).ConfigureAwait(false);
     }
@@ -53,11 +61,15 @@ public static class Moves
     public static ILocator Card(IPage page, string title) =>
         page.Locator("button.card").Filter(new() { Has = page.Locator(".card-title").GetByText(title, new() { Exact = true }) });
 
-    public static ILocator Panel(IPage page) => page.Locator("aside.panel");
+    /// <summary>The open meeting: its header, its tabs and their body, and its Details.</summary>
+    public static ILocator Panel(IPage page) => page.Locator("article.meeting");
+
+    /// <summary>The open meeting's Details, on its right.</summary>
+    public static ILocator Details(IPage page) => Panel(page).GetByRole(AriaRole.Complementary, new() { Name = "Details" });
 
     public static ILocator Summary(IPage page) => page.Locator("section.summary");
 
-    /// <summary>What the page says it did, in a status line (the panel's, the Action items view's).</summary>
+    /// <summary>What the page says it did, in a status line (the meeting's, the Action items view's).</summary>
     public static ILocator Said(IPage page, string text) => page.GetByRole(AriaRole.Status).Filter(new() { HasText = text });
 
     /// <summary>

@@ -2,8 +2,8 @@ namespace Ollo.Live.Agenda;
 
 /// <summary>
 /// The live agenda: the <c>agenda</c> of every live answer (<c>POST /live/{id}/audio</c>, <c>GET /live/{id}/lines</c>,
-/// <c>POST /live/{id}/agenda…</c>), beside <c>lines</c>, <c>flags</c> and <c>gist</c>. The server owns it; the page and
-/// the Mac app's floating panel only show it and send what you do. Its TypeScript twin is <c>web/src/recorder/agenda.ts</c>,
+/// <c>POST /live/{id}/agenda…</c>), beside <c>lines</c>, <c>flags</c> and <c>gist</c>. The server owns it; the page's live
+/// view only shows it and sends what you do. Its TypeScript twin is <c>web/src/recorder/agenda.ts</c>,
 /// and the two change together.
 /// </summary>
 /// <remarks>

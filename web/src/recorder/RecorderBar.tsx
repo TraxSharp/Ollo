@@ -24,8 +24,8 @@ import { inApp } from "../key";
 /** Fired (by the N shortcut) to open the note field while recording. */
 export const NOTE_EVENT = "ollo:note";
 
-/** The Record button, and while recording the clock, both sides' levels and Stop. */
-export function RecordButton({ recorder }: { recorder: Recorder }) {
+/** The Record button, and while recording the clock and Stop; the clock opens the live view. */
+export function RecordButton({ recorder, onOpenLive }: { recorder: Recorder; onOpenLive?: () => void }) {
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +53,7 @@ export function RecordButton({ recorder }: { recorder: Recorder }) {
     }
   };
 
-  if (recorder.live) return <LivePill recorder={recorder} live={recorder.live} />;
+  if (recorder.live) return <LivePill recorder={recorder} live={recorder.live} onOpen={onOpenLive} />;
 
   return (
     <div className="split rec">
@@ -86,6 +86,9 @@ export function RecordButton({ recorder }: { recorder: Recorder }) {
         }}
       >
         <span className="rec-dot" aria-hidden /> {busy ? "Starting…" : "Record"}
+        <kbd className="rec-key" aria-hidden>
+          R
+        </kbd>
       </button>
       <button
         className="split-more"
@@ -122,7 +125,7 @@ export function RecordButton({ recorder }: { recorder: Recorder }) {
  * While recording, in the sidebar: the time and Stop, in the same space the Record button takes, so starting and
  * stopping never moves anything there. The rest of the controls are at the top of the live transcript.
  */
-function LivePill({ recorder, live }: { recorder: Recorder; live: Snapshot }) {
+function LivePill({ recorder, live, onOpen }: { recorder: Recorder; live: Snapshot; onOpen?: () => void }) {
   const started = new Date(context(live).startedAt).getTime();
   const [now, setNow] = useState(Date.now());
   const [stopping, setStopping] = useState(false);
@@ -132,8 +135,12 @@ function LivePill({ recorder, live }: { recorder: Recorder; live: Snapshot }) {
   }, []);
   return (
     <div className={`split rec rec-pill${recorder.muted ? " muted" : ""}`} role="status">
-      <span className="rec-dot on" aria-hidden />
-      <span className="rec-clock">{clock(Math.max(0, Math.floor((now - started) / 1000)))}</span>
+      <button className="rec-open" title="Show the live agenda and transcript" onClick={onOpen}>
+        <span className="rec-dot on" aria-hidden />
+        <span className="rec-clock">
+          {recorder.muted ? "Muted" : "Recording"} {clock(Math.max(0, Math.floor((now - started) / 1000)))}
+        </span>
+      </button>
       <button
         className="rec-stop"
         title={`Stop and send the recording${keyHint("record")}`}
@@ -149,7 +156,7 @@ function LivePill({ recorder, live }: { recorder: Recorder; live: Snapshot }) {
   );
 }
 
-/** While recording, at the top of the live transcript: levels, mute, a note at this moment, and hints. */
+/** While recording, in the live view's header: levels, mute, a note at this moment, and hints. */
 export function RecordingControls({ recorder, live }: { recorder: Recorder; live: Snapshot }) {
   const started = new Date(context(live).startedAt).getTime();
   const [now, setNow] = useState(Date.now());

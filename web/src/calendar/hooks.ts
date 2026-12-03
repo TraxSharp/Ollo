@@ -6,7 +6,7 @@ import type { Meeting } from "../format";
 import { context } from "../recorder/machine";
 import type { Recorder } from "../recorder/useRecorder";
 import { inApp } from "../key";
-import { askCalendarNow, loadKept, onCalendarNow, onKeptChanged, updateKept } from "./app";
+import { askCalendarNext, askCalendarNow, loadKept, onCalendarNext, onCalendarNow, onKeptChanged, updateKept } from "./app";
 import { meetingTitle, type CalendarEvent, type Kept } from "./event";
 
 /** The event happening now, asked for when `active` turns true (the Brief is shown); null when there's none. */
@@ -14,9 +14,29 @@ export function useCalendarNow(active: boolean): CalendarEvent | null {
   const [event, setEvent] = useState<CalendarEvent | null>(null);
   useEffect(() => {
     if (!active || !inApp()) return;
-    const stop = onCalendarNow(setEvent);
+    // The answer to Record's own ask may have come just before this (the live view opens a moment after Record).
+    const stop = onCalendarNow(setEvent, true);
     askCalendarNow();
     return stop;
+  }, [active]);
+  return event;
+}
+
+/**
+ * The next event, for Home, in the Mac app with its calendar on: asked when Home shows and every minute after; null
+ * when there's none (or in a browser, or with the calendar off).
+ */
+export function useCalendarNext(active: boolean): CalendarEvent | null {
+  const [event, setEvent] = useState<CalendarEvent | null>(null);
+  useEffect(() => {
+    if (!active || !inApp()) return;
+    const stop = onCalendarNext(setEvent);
+    askCalendarNext();
+    const timer = window.setInterval(askCalendarNext, 60_000);
+    return () => {
+      stop();
+      window.clearInterval(timer);
+    };
   }, [active]);
   return event;
 }

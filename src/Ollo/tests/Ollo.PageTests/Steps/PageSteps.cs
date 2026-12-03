@@ -17,15 +17,30 @@ public sealed partial class PageSteps(PageWorld world)
     public Task OpenSettings() =>
         Moves.Views(world.Page).GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
 
-    [Then(@"^\w+ sees (?:her|his|their) timeline$")]
-    public async Task SeesTheTimeline()
+    [When(@"^\w+ opens the ""([^""]*)"" settings$")]
+    public async Task OpenSettingsSection(string section)
     {
-        await Expect(Moves.Views(world.Page).GetByRole(AriaRole.Button, new() { Name = "Timeline", Exact = true })).ToHaveClassAsync(On).ConfigureAwait(false);
-        await Expect(world.Page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToBeVisibleAsync().ConfigureAwait(false);
+        await OpenSettings().ConfigureAwait(false);
+        await world.Page.GetByRole(AriaRole.Navigation, new() { Name = "Settings sections" }).GetByRole(AriaRole.Button, new() { Name = section, Exact = true }).ClickAsync().ConfigureAwait(false);
+        await Expect(world.Page.Locator(".settings-body h1")).ToHaveTextAsync(section).ConfigureAwait(false);
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"\bon\b", System.Text.RegularExpressions.RegexOptions.None, matchTimeoutMilliseconds: 1000)]
-    private static partial System.Text.RegularExpressions.Regex On { get; }
+    [When(@"^\w+ goes to (Home|Meetings|Action items|Decisions|Ask)$")]
+    public Task GoTo(string view) => Moves.GoTo(world.Page, view);
+
+    [When(@"^\w+ goes back$")]
+    public Task GoBack() => Moves.Panel(world.Page).Locator("button.back").ClickAsync();
+
+    /// <summary>The page opens on Home: the view marked in the sidebar, a greeting as its heading.</summary>
+    [Then(@"^\w+ sees Home$")]
+    public async Task SeesHome()
+    {
+        await Expect(Moves.View(world.Page, "Home")).ToHaveAttributeAsync("aria-current", "page").ConfigureAwait(false);
+        await Expect(world.Page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveTextAsync(Greeting).ConfigureAwait(false);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^Good (?:morning|afternoon|evening)$", System.Text.RegularExpressions.RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial System.Text.RegularExpressions.Regex Greeting { get; }
 
     [Then(@"^\w+ is not asked for (?:her|his|their) key$")]
     public Task NotAskedForTheKey() => Expect(world.Page.GetByLabel("Ollo user key")).ToHaveCountAsync(0);
@@ -50,7 +65,7 @@ public sealed partial class PageSteps(PageWorld world)
     [Then(@"^the (list|open meeting) scrolls on its own$")]
     public async Task ColumnScrolls(string column)
     {
-        var selector = string.Equals(column, "list", StringComparison.Ordinal) ? ".main" : ".panel";
+        var selector = string.Equals(column, "list", StringComparison.Ordinal) ? ".view-body" : "article.meeting .meeting-body";
         var scrolls = await world.Page.Locator(selector).EvaluateAsync<bool>(
             "e => e.scrollHeight > e.clientHeight && ['auto', 'scroll'].includes(getComputedStyle(e).overflowY)").ConfigureAwait(false);
         Assert.That(scrolls, Is.True, $"the {column} doesn't scroll by itself");

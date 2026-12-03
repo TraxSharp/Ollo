@@ -15,7 +15,7 @@ Feature: The cloud model
     Given Ada uses Ollo in a browser
     And Ollo has checked its models
     When Ada opens Ollo
-    Then the sidebar says "Summaries: Claude (cloud)"
+    Then the sidebar says "Summaries: Claude", marked cloud
     And the sidebar says "Summaries (Keep local)"
 
   @cloud

@@ -43,6 +43,26 @@ enum CalendarChoice {
             }
     }
 
+    /// How long after its start an event still counts as the next one (the page's Home: "started 4 minutes ago").
+    static let nextStarted: TimeInterval = 10 * 60
+    /// How far ahead the next event is looked for.
+    static let nextAhead: TimeInterval = 12 * 3600
+
+    /// The next event, for the page's Home: never an all-day or declined one. One still going that started at most
+    /// ten minutes ago, or one starting within twelve hours; the earliest start wins, and at the same start the one
+    /// with other people.
+    static func next(_ events: [CalendarEvent], at now: Date) -> CalendarEvent? {
+        events
+            .filter {
+                !$0.allDay && !$0.declined && $0.end > now
+                    && $0.start >= now.addingTimeInterval(-nextStarted) && $0.start <= now.addingTimeInterval(nextAhead)
+            }
+            .min { a, b in
+                if a.start != b.start { return a.start < b.start }
+                return a.withOthers && !b.withOthers
+            }
+    }
+
     /// The events to remind about now: with other people, neither all-day nor declined, starting within a minute,
     /// and not reminded about already (`reminded` holds reminderKey).
     static func reminders(_ events: [CalendarEvent], at now: Date, reminded: Set<String>) -> [CalendarEvent] {
@@ -61,7 +81,7 @@ enum CalendarChoice {
     static let maxAttendees = 100
     static let maxText = 500
 
-    /// What the page gets (window.olloCalendarNow): the event, or null.
+    /// What the page gets (window.olloCalendarNow and olloCalendarNext): the event, or null.
     static func json(_ event: CalendarEvent?) -> String {
         guard let event else { return "null" }
         struct Page: Encodable {

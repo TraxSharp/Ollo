@@ -12,7 +12,7 @@ import Testing
     }
 
     @Test func otherCommandsNeverAsk() {
-        for command in [Command.open, .note, .search, .ask, .panel] {
+        for command in [Command.open, .note, .search, .ask] {
             #expect(!AppDelegate.linkNeedsConfirmation(command))
         }
     }

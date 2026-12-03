@@ -21,6 +21,26 @@ query Notes {
           }
           questions
           toReview
+          followUps {
+            fromSha256
+            fromTitle
+            fromDate
+            owner
+            task
+            status
+            closed
+          }
+          reversals {
+            decision
+            earlier
+            earlierSha256
+            earlierTitle
+            earlierDate
+          }
+          suggestedProject {
+            key
+            name
+          }
         }
       }
     }

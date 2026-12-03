@@ -1,5 +1,6 @@
 Feature: Live agenda
-  While Ada records, the server keeps a live agenda beside the transcript: questions raised and whether they were
+  While Ada records, the page shows the live view: the agenda first, the transcript in a rail beside it. The server
+  keeps the agenda: questions raised and whether they were
   answered, the Brief's open action items ticking off, what was said for the meeting type's sections, cards from earlier
   meetings, and a recap on request. What is said is put straight into the live session, as decoding would, and the
   stand-in decision model answers by what the lines say ("?" raises a question, "answer" answers it, "done" ticks a
@@ -58,14 +59,15 @@ Feature: Live agenda
     When Ada dismisses "Who owns the press release" with the keyboard
     Then the agenda no longer shows "Who owns the press release"
 
-  Scenario: The live panel follows the recording
+  Scenario: Recording shows the live view, the agenda first and the transcript beside it
     Given the decision model goes by what is said
-    When Ada opens the live panel
-    Then the live panel is waiting for a recording
     When Ada opens Ollo
     And Ada starts recording
     And the call says "Before we start. What is the budget for the launch? We need it this week."
-    Then the live panel shows the open question "What is the budget for the launch"
+    Then the agenda's open questions include "What is the budget for the launch"
+    And the live transcript shows "What is the budget for the launch"
+    And the live view shows the agenda first and the transcript beside it
+    And the window itself doesn't scroll
 
   Scenario: Catch me up shows a recap
     Given the decision model goes by what is said

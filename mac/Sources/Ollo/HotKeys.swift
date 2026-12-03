@@ -5,7 +5,7 @@ import Carbon.HIToolbox
 /// Raycast, Alfred or the system), an ollo:// link (for Raycast quicklinks, Shortcuts, scripts) and the menu bar.
 enum Command: String, CaseIterable, Codable {
     // New ones go last: a shortcut's id is its place in this list.
-    case open, record, note, mute, sync, search, ask, panel
+    case open, record, note, mute, sync, search, ask
 
     var title: String {
         switch self {
@@ -16,7 +16,6 @@ enum Command: String, CaseIterable, Codable {
         case .sync: "Sync notes now"
         case .search: "Search"
         case .ask: "Ask your meetings"
-        case .panel: "Show or hide the live panel"
         }
     }
 

@@ -10,18 +10,47 @@
    there comes back to the app.
 
 You can also drop audio or video files into `~/Ollo/inbox` (anything ffmpeg reads: `.m4a`, `.mp3`, `.wav`, `.mp4`,
-`.mov`…), use **Import a file**, or drop a file anywhere on the page.
+`.mov`…), use **Import a file** (at the top of Meetings), or drop a file anywhere on the page.
+
+## Finding your way
+
+The sidebar has **Record** at the top (`r`), then the views (`1`–`5`), your projects, and at its foot what Ollo is
+running on (the models, speech, notes sync; a *cloud* pill when a cloud model is on) and **Settings**.
+
+- **Home:** the next event on your calendar with **Record** (the Mac app, calendar on), **Needs you** (summaries to
+  review, meetings that look like one of your projects, decisions a later meeting changed), your recent meetings, and
+  your open action items.
+- **Meetings:** every meeting as a **Timeline** (a list, a week or a month), as **Notes** (a card per meeting), or by
+  **Tags**; filter by project, tag, or the archived ones. A project in the sidebar opens Meetings filtered to it, and
+  a meeting dragged onto a project is filed there. The search box searches everything, transcripts too.
+- **A meeting** opens in place of the list: its type, date, length and speakers, the title, **Draft email**,
+  **Export** and **⋯** (Review, Summarize again, Archive, Discard); the **Notes**, **Transcript** and **Audio** tabs;
+  and its **Details** on the right (project, type, when, tags, your notes, people, what wrote it). The back link (or
+  `Esc`) returns to where you opened it, and `j`/`k` go to the next and previous one.
+- **Action items:** every meeting's, in one list: **Mine**, **Everyone** or **Done**, for one project or all. Each
+  says who has it, which meeting it came from, and what a later meeting said about it (progressed, blocked, done).
+  Tick one off here, in its meeting or in Obsidian.
+- **Decisions:** every meeting's, newest first, with the later meeting that changed it, if one did.
+- **Ask:** a question about your meetings, answered from the ones that match best (below).
+- **Settings:** a section each for General, Recording, Models, Live agenda, Calendar, Meeting types, Notes and sync,
+  AI apps (MCP) and Keys. In the Mac app, what only the app can change (models, keys, the calendar, what's recorded)
+  opens the app's own Settings window from there.
 
 ## While recording
 
-- **Live transcript:** your words and the call's, a second or two behind.
+Recording opens the **live view** in the main window: the live agenda first, the transcript in a rail on its right.
+Its header has the clock, when the calendar event ends, the Brief's project, the title, **Catch me up** and **Wrap up**.
+The red **Recording** line in the sidebar brings it back from any other view.
+
+- **Live transcript:** your words and the call's, a second or two behind, in the rail. It follows the newest line
+  unless you scroll up to read.
 - **Brief:** pick the meeting's project and see its open action items and recent decisions. Pick its type here too
   (below).
 - **So far:** a three-line summary every few minutes.
 - **Flagged moments:** when something is decided, someone takes on a task, or a question is left open, the moment is
   noted on the recording. Less certain ones are offered to note.
-- **The live agenda,** beside the transcript, kept by the app as the meeting goes (Settings → This browser turns it
-  off; nothing leaves your machine, unless a [cloud model](#a-cloud-model-optional) is on and the recording's project
+- **The live agenda,** in two cards (what's happening now; what's left from last time), kept by the app as the
+  meeting goes (Settings → Live agenda turns it off; nothing leaves your machine, unless a [cloud model](#a-cloud-model-optional) is on and the recording's project
   isn't kept local):
   - **Open questions:** each question raised goes on a list, and moves down once it's answered or set aside, linked to
     the moment.
@@ -41,28 +70,20 @@ You can also drop audio or video files into `~/Ollo/inbox` (anything ffmpeg read
   - **Keep or dismiss** each item: with one focused (Tab to it; `j`/`k` move between them), `y` keeps it and `n`
     dismisses it. What you dismiss is recorded
     with the check that found it, to tune the checks.
-- **The live panel (the Mac app):** the agenda alone in a small window that floats over your call. It follows the
-  recording in progress, and waits for one otherwise.
 - **Note** (`n`) writes your own note at that second, such as a link. **Mute me** (`m`) leaves your voice out; your
   call app's own mute can't be seen from the browser, so mute here too.
-
-## Live panel (the Mac app)
-
-While you record, the Mac app opens a small **live panel** that floats above your call app, even in full screen and
-on every Space, with the meeting's live agenda. Clicking it doesn't take the keyboard from the call; only a field in
-it does. It closes a minute after you stop. Turn that off in **Settings → Recording → Show the live panel while
-recording**; the menu bar item's **Live Panel**, **Window → Live Panel** (⌥⌘L), a shortcut you set in **Settings →
-Shortcuts**, or `ollo://panel` show or hide it any time. Move and resize it: it stays where you leave it.
 
 ## Your calendar (the Mac app)
 
 Turn it on in **Settings → Calendar**. It's off until you do, and it reads only the calendars on your Mac.
 
+- **Home** shows the next event (one that started in the last 10 minutes, or the next within 12 hours), with
+  **Record**.
 - **When you record,** Ollo finds the meeting happening now or starting within 5 minutes. It skips all-day events
   and ones you declined, and prefers one with other people in it.
-- **The meeting's title** comes from the event when the meeting has none. If it has another, the panel suggests the
+- **The meeting's title** comes from the event when the meeting has none. If it has another, its Details suggest the
   event's: **Use** fills it in, and you save.
-- **The project:** the panel and the Brief suggest the project of your earlier meetings from the same series, or
+- **The project:** the meeting's Details and the Brief suggest the project of your earlier meetings from the same series, or
   with the same title.
 - **Name speakers** offers the people invited. Click a name to give it to the next speaker without one.
 - **Remind me to record:** a notification about a minute before a meeting with other people. **Record** in it starts
@@ -73,9 +94,9 @@ Turn it on in **Settings → Calendar**. It's off until you do, and it reads onl
 - **Meetings from your notes:** a note in your vault for a meeting this copy of Ollo doesn't have (recorded by
   another copy, or before a reinstall) brings the meeting back by itself: transcript, summary, decisions, action items
   and your notes, but not the audio. In the Mac app, **Settings → Notes & Sync → Import from Notes…** offers every note again.
-- **Review:** once a meeting is summarized, a banner over the timeline offers its open questions, decisions and action
-  items to **Keep** or **Dismiss** (`Y` / `N`, `U` to undo). Dismissed ones leave your notes, the Obsidian note, the
-  brief before the project's next meeting and the follow-ups; the summary keeps them, so **Review** on the meeting
+- **Review:** once a meeting is summarized, **Needs you** on Home offers its open questions, decisions and action
+  items to **Keep** or **Dismiss** (**Later** puts it off) (`Y` / `N`, `U` to undo). Dismissed ones leave your notes, the Obsidian note, the
+  brief before the project's next meeting and the follow-ups; the summary keeps them, so **Review** (the meeting's ⋯)
   brings them back.
 - **Checked notes:** each decision and action item links to where it was said. Ones the transcript doesn't clearly back
   up are listed apart as "maybe".
@@ -84,27 +105,29 @@ Turn it on in **Settings → Calendar**. It's off until you do, and it reads onl
 - **Changes earlier decisions:** decisions that reverse one from an earlier meeting of the project.
 - **Suggested filing:** a title, and the project the meeting probably belongs in. **Use** fills them in; you save.
 - **Name the speakers:** **Name speakers** turns "Speaker 1" into a name everywhere, including the next summary.
-- **Fix words:** select words in a transcript and **Fix a word**, or add rules in **Settings → Corrections**
+- **Fix words:** select words in a transcript and **Fix a word**, or add rules in **Settings → Recording → Word
+  corrections**
   ("K 8 S" → "Kubernetes"). Summaries also suggest corrections there, to add or dismiss. Rules apply everywhere you
   read, past meetings included; the original transcript is kept.
 - **Meeting types:** a type adds sections to the summary. A standup gets Yesterday, Today and Blockers, per person.
   The built-in types are General (the summary as it always was), 1:1, Standup, Interview, Customer call, Planning
-  and Retro. Make your own in **Settings → Meeting types** (in the Mac app, **Meeting types** in the sidebar): a name,
-  and a few sections, each with a line on what goes there. A project's **⋯** menu sets the type its meetings get. One
-  meeting can have its own, in its panel or in the brief while recording. Change the type of a meeting that's already
-  summarized, and the panel offers to **Summarize again**. The sections are the model's summary, like the summary's
+  and Retro. Make your own in **Settings → Meeting types**: a name, and a few sections, each with a line on what goes
+  there. A project's **⋯** menu sets the type its meetings get. One meeting can have its own, in its Details or in the
+  Brief while recording. Change the type of a meeting that's already summarized, and its notes offer to **Summarize
+  again**. The sections are the model's summary, like the summary's
   text: they aren't checked against the transcript the way decisions and action items are. In Obsidian they sit under
   a heading of the type's name, and the note's `type` property names it.
 - **Copy summary** and **Copy action items** put the notes on the clipboard twice over: as rich text, so a paste into
   Google Docs, Word, Notion, Apple Notes or Slack keeps the headings, lists and boxes, and as Markdown, for anything
   that takes plain text.
 - **Ask** answers questions across your meetings ("What did we decide about pricing?") and links the meetings it used.
-- **Action items** shows everything open across meetings, by owner; **Only mine** narrows it to yours.
-- **Settings** has notifications for when a transcript or summary is ready, every setting the app runs with, and the
-  setup checklist.
+- **Action items** shows every meeting's in one list: **Mine**, **Everyone** or **Done**.
+- **Settings → General** has notifications for when a transcript or summary is ready, the task app, the keyboard
+  shortcuts, every setting the app runs with, and the setup checklist.
 
-Press `?` for the keyboard cheatsheet: `/` search, `a` ask, `r` record or stop, `m` mute, `n` note, `j`/`k` next and
-previous meeting, `1`–`5` the views, `Esc` close.
+Press `?` (or **Shortcuts** at the foot of the sidebar) for the keyboard cheatsheet: `/` search, `a` ask, `r` record
+or stop, `m` mute, `n` note, `j`/`k` next and previous meeting, `1`–`5` Home, Meetings, Action items, Decisions and
+Ask, `Esc` back.
 
 <table>
   <tr>
@@ -113,7 +136,7 @@ previous meeting, `1`–`5` the views, `Esc` close.
   </tr>
   <tr>
     <td><b>Notes</b>: every meeting's summary, decisions and action items at a glance.</td>
-    <td><b>Action items</b>: everything still open, across meetings, grouped by owner.</td>
+    <td><b>Action items</b>: everything still open, across meetings, with who has it.</td>
   </tr>
 </table>
 
@@ -134,9 +157,8 @@ Nothing here sends anything by itself. Each button makes a file or a draft, and 
   opens in your mail app; if the notes are too long for a mail link, the body goes on the clipboard and you paste it
   in. In the Mac app it opens the share menu instead (Mail, Messages, Notes, AirDrop). Read it over, then send it
   yourself.
-- **Task apps:** pick one in **Settings → Task app** (in the Mac app, at the top of **Action items**). Each open action
-  item then gets a button that sends it there. **Send open items** on the meeting, and **Send all open** in Action
-  items, send them all at once. Each task's notes say who owns it, and link back to the meeting.
+- **Task apps:** pick one in **Settings → General → Task app**. Each open action item then gets a button that sends
+  it there. **Send open items** on the meeting, and **Send open** in Action items, send them all at once. Each task's notes say who owns it, and link back to the meeting.
   - **Apple Reminders**, in the Mac app only. It asks for access the first time.
   - **Things** and **OmniFocus** open with the tasks filled in.
   - **Todoist** opens its Quick Add with one task, so its items are sent one at a time.
@@ -180,9 +202,9 @@ Before anything is sent, Ollo shows this, once, and asks you to agree:
 
 While it's on:
 
-- **The sidebar says so**, on every view: *Summaries: Claude (cloud)*, and *Summaries (Keep local)* for your own model
-  beside it, if you have one.
-- **Each summary says what wrote it:** *Written by claude-opus-5-5 in the cloud (Claude)*, or *… on your own model
+- **The sidebar says so**, on every view: *Summaries: Claude* with a *cloud* pill, and *Summaries (Keep local)* for
+  your own model beside it, if you have one. **Settings → Models** shows which is chosen.
+- **Each summary says what wrote it,** in the meeting's Details: *Written by claude-opus-5-5 in the cloud (Claude)*, or *… on your own model
   server (local)*. So does each Ask answer.
 - **Keep local:** a project's **⋯** menu → *Keep local*. Its meetings never go to the cloud model: their summaries,
   checks, Ask within the project, and the live agenda while recording one use your own model server only. Without one,
@@ -300,4 +322,4 @@ Any app that speaks MCP over HTTP ("Streamable HTTP") and can send a header work
 }
 ```
 
-In a browser, the page shows its own address and a Claude Code command to copy in **Settings → AI apps**.
+In a browser, the page shows its own address and a Claude Code command to copy in **Settings → AI apps (MCP)**.

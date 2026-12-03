@@ -116,7 +116,8 @@ public sealed partial class ExportSteps(PageWorld world)
         var panel = Moves.Panel(world.Page);
         await Expect(panel.GetByRole(AriaRole.Button, new() { Name = "Export ▾" })).ToBeHiddenAsync().ConfigureAwait(false);
         await Expect(panel.GetByRole(AriaRole.Button, new() { Name = "Copy summary" })).ToBeHiddenAsync().ConfigureAwait(false);
-        await Expect(panel.Locator(".panel-form")).ToBeHiddenAsync().ConfigureAwait(false);
+        await Expect(panel.Locator(".meeting-form")).ToBeHiddenAsync().ConfigureAwait(false);
+        await Expect(Moves.Details(world.Page)).ToBeHiddenAsync().ConfigureAwait(false);
     }
 
     [Then(@"^the printed page hides the sidebar$")]

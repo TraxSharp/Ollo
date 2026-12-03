@@ -43,7 +43,7 @@ public sealed class TaskAppSteps(PageWorld world)
     public async Task EachCanBeSent(string app)
     {
         var summary = Moves.Summary(world.Page);
-        var list = summary.Locator("xpath=.//h3[normalize-space()='Action items']/following-sibling::ul[1]/li");
+        var list = summary.Locator("xpath=.//h3[normalize-space()='Action items']/following::ul[1]/li");
         await Expect(list.First).ToBeVisibleAsync().ConfigureAwait(false);
         var items = await list.CountAsync().ConfigureAwait(false);
         Assert.That(items, Is.GreaterThan(1));

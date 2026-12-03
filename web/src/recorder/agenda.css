@@ -1,57 +1,67 @@
-/* ---- the live agenda (AgendaView.tsx): beside the transcript, and alone at /?view=live-panel (AgendaPanel.tsx) ---- */
-.live-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-@media (min-width: 1000px) {
-  .live-body:has(.live-agenda) {
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
-  }
-  .live-agenda {
-    border-left: 1px solid var(--line);
-  }
-}
-.live-agenda {
-  max-height: 420px;
-  overflow-y: auto;
-  padding: 8px 12px 12px;
-}
+/* ---- the live agenda (AgendaView.tsx), first in the live view: what's happening now, and what's left from before ---- */
 .agenda {
   display: grid;
-  gap: 8px;
-  font-size: 0.88rem;
+  gap: 12px;
+  container-type: inline-size;
+}
+.agenda-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+@container (max-width: 620px) {
+  .agenda-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.agenda-card {
+  padding: 14px 16px;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.agenda-card.earlier {
+  background: var(--surface-2);
+  border-color: transparent;
+}
+.agenda-empty {
+  margin: 0;
 }
 .agenda-tools {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
-.agenda-tools button.on {
+.agenda-tools > button.on {
   border-color: var(--accent);
   background: var(--accent-soft);
+  color: var(--accent);
 }
-.agenda-talk {
-  flex: 1;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+.agenda-tools .split-main {
+  font-weight: 600;
+}
+.agenda-tools .split-more {
+  width: auto;
 }
 .agenda-note,
 .agenda-off {
   margin: 0;
 }
 .agenda-recap {
-  padding: 6px 8px;
-  border-radius: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
   background: var(--accent-soft);
   white-space: pre-line;
 }
 .agenda-group h3 {
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   color: var(--muted);
-  margin: 4px 0 2px;
+  margin: 0 0 6px;
+  font-weight: 650;
 }
 .agenda-group ul {
   list-style: none;
@@ -62,10 +72,38 @@
 }
 .agenda-item {
   display: flex;
-  gap: 6px;
-  align-items: baseline;
-  padding: 3px 6px;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 5px 6px;
+  margin: 0 -6px;
   border-radius: 6px;
+}
+.agenda-icon {
+  flex: none;
+  color: var(--muted);
+  padding-top: 2px;
+  display: inline-flex;
+}
+.agenda-item.question.open .agenda-icon {
+  color: var(--accent);
+}
+.agenda-item.action .agenda-icon,
+.agenda-item.done .agenda-icon {
+  color: var(--ok);
+}
+.agenda-item.blocked .agenda-icon {
+  color: var(--bad);
+}
+.agenda-item.progressed .agenda-icon {
+  color: var(--busy);
+}
+.agenda-check {
+  /* The Brief's tick, for screen readers' sake kept in the text; the icon shows it. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
 }
 .agenda-item:focus {
   outline: 2px solid var(--accent);
@@ -79,9 +117,27 @@
   flex: 1;
   min-width: 0;
 }
+.agenda-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
 .agenda-judge {
   visibility: hidden;
-  white-space: nowrap;
+  display: inline-flex;
+  gap: 2px;
+}
+.agenda-judge .mini {
+  border: none;
+  background: none;
+  padding: 2px 4px;
+  color: var(--muted);
+  display: inline-flex;
+}
+.agenda-judge .mini:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 .agenda-item:hover .agenda-judge,
 .agenda-item:focus .agenda-judge,
@@ -100,40 +156,63 @@
 .agenda-item.done .agenda-text {
   text-decoration: line-through;
 }
-.agenda-status {
-  font-size: 0.78rem;
-  color: var(--ok);
-}
-.agenda-item.blocked .agenda-status {
-  color: var(--bad);
-}
 .agenda-group.recalls .agenda-item {
   border: 1px solid var(--line);
+  background: var(--surface);
+  margin: 0 0 4px;
+  padding: 8px 10px;
 }
 .agenda-group.recalls .agenda-item.reversal {
   border-color: var(--busy);
   background: var(--busy-soft);
 }
+.recall-from {
+  display: block;
+}
+.recall-text {
+  display: block;
+}
 .agenda.wrap-up .agenda-group.not-discussed {
   border: 1px solid var(--busy);
   background: var(--busy-soft);
   border-radius: 8px;
-  padding: 4px 6px;
+  padding: 8px 10px;
 }
 .agenda.wrap-up .agenda-group.not-discussed h3 {
   color: var(--busy);
 }
-.agenda-panel {
-  max-width: 420px;
-  min-width: 0;
-  padding: 8px 10px 16px;
+
+/* Talk time: you and the call, as two shares of one bar. */
+.talk {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
 }
-.agenda-panel-head {
+.talk-line {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
+  justify-content: space-between;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
-.agenda-waiting {
-  margin: 24px 0;
+.talk-line .you {
+  color: var(--accent);
+  font-weight: 650;
+}
+.talk-line .call {
+  color: var(--busy);
+  font-weight: 650;
+}
+.talk-bar {
+  display: flex;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--line);
+}
+.talk-bar .you {
+  background: var(--accent);
+}
+.talk-bar .call {
+  background: var(--busy);
 }

@@ -50,11 +50,19 @@ public sealed class CalendarSteps(PageWorld world)
 
     /// <summary>Once the recording is uploaded and transcribed, the meeting takes the event's title by itself.</summary>
     [Then(@"^the meeting ""([^""]*)"" is on \w+'s timeline$")]
-    public Task OnTheTimeline(string title) => Expect(Moves.Card(world.Page, title)).ToBeVisibleAsync(new() { Timeout = Moves.Slow });
+    public async Task OnTheTimeline(string title)
+    {
+        await Moves.GoTo(world.Page, "Meetings").ConfigureAwait(false);
+        await Expect(Moves.Card(world.Page, title)).ToBeVisibleAsync(new() { Timeout = Moves.Slow }).ConfigureAwait(false);
+    }
 
+    /// <summary>From the meeting's Details: the transcript shows, with a name to give each speaker.</summary>
     [When(@"^\w+ starts naming the speakers$")]
-    public Task NameSpeakers() =>
-        world.Page.Locator("section.transcript").GetByRole(AriaRole.Button, new() { Name = "Name speakers", Exact = true }).ClickAsync(new() { Timeout = Moves.Slow });
+    public async Task NameSpeakers()
+    {
+        await Moves.Details(world.Page).GetByRole(AriaRole.Button, new() { Name = "Name speakers", Exact = true }).ClickAsync(new() { Timeout = Moves.Slow }).ConfigureAwait(false);
+        await Expect(world.Page.Locator("section.transcript .speaker-names")).ToBeVisibleAsync(new() { Timeout = Moves.Slow }).ConfigureAwait(false);
+    }
 
     [Then(@"^the names offered from the calendar are ""([^""]*)""$")]
     public Task NamesOffered(string names) => Expect(world.Page.Locator(".speaker-choices button")).ToHaveTextAsync(names.Split(", "));

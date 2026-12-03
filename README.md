@@ -15,17 +15,20 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/timeline.png" width="900" alt="The Ollo page: a week of meetings on a timeline, coloured by project, with one meeting open beside it showing its date, project, notes and summary.">
+  <img src="docs/images/timeline.png" width="900" alt="Ollo's Home: the sidebar with Record, the views and projects; the next meeting on the calendar with a Record button, what needs you (a summary to review), recent meetings with their gists, and your open action items on the right.">
 </p>
 
 ## What it does
 
 - **Records a call**, your microphone and the other side kept apart, with a live transcript while you talk.
-- **A live agenda beside it:** open questions that settle themselves, last meeting's action items ticking off, what's
-  not discussed yet, earlier decisions brought back. On a Mac it floats over the call.
+- **A live agenda first while you record:** open questions that settle themselves, last meeting's action items
+  ticking off, what's not discussed yet, earlier decisions brought back, with the transcript beside it.
+- **Home shows what needs you:** the next meeting on your calendar, summaries to review, meetings to file, decisions
+  that changed, and your open action items.
 - **A note for every meeting:** who said what, a summary, decisions and action items, each linked to where it was said
   and checked against the transcript.
-- **Follows up across meetings** in a project: what got done, what changed, what's still open.
+- **Follows up across meetings** in a project: what got done, what changed, what's still open, with every action
+  item and every decision in one list each.
 - **Plain Markdown in your [Obsidian](https://obsidian.md) vault**, and what you change there comes back.
 - **Ask your meetings**, from the page or from Claude and other AI apps (MCP).
 

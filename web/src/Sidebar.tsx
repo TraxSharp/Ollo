@@ -1,18 +1,44 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { archiveProject, createProject, renameProject, setKeepLocal, setProjectType, type TimelineResult } from "./trax/index.g";
-import { cloudOn, modelKey, modelRowLabel } from "./cloud";
+import { modelKey, modelStatusLabel } from "./cloud";
 import { TypeSelect, useMeetingTypes } from "./MeetingTypes";
 import { typeName } from "./meetingTypes";
 import { dropTarget } from "./drag";
 import { Logo } from "./Logo";
 import { askApp, inApp } from "./key";
-import { hue, problemText, type Meeting, type Project, modelLabel, speechToolsHelp, speechToolsLine } from "./format";
+import { hue, problemText, type Meeting, type Project, modelLabel, speechToolsHelp } from "./format";
+import { ActionsIcon, AskIcon, DecisionsIcon, HomeIcon, MeetingsIcon, SettingsIcon } from "./icons";
+import { keyHint } from "./shortcuts";
+
+/** The views the sidebar goes to; the live view while recording, and Settings at its foot. */
+export type View = "home" | "meetings" | "actions" | "decisions" | "ask" | "settings" | "live";
+
+/** The views in the sidebar's order, which the keys 1 to 5 follow. */
+export const VIEWS: [View, string][] = [
+  ["home", "Home"],
+  ["meetings", "Meetings"],
+  ["actions", "Action items"],
+  ["decisions", "Decisions"],
+  ["ask", "Ask"],
+];
+
+const ICONS: Record<string, () => ReactNode> = {
+  home: () => <HomeIcon />,
+  meetings: () => <MeetingsIcon />,
+  actions: () => <ActionsIcon />,
+  decisions: () => <DecisionsIcon />,
+  ask: () => <AskIcon />,
+};
 
 export type Filter = { project: "all" | "unfiled" | string; tag: string | null; archived: boolean };
 
 type Props = {
-  /** Record and Sync, at the top, where they stay put whatever the page shows. */
-  toolbar?: ReactNode;
+  view: View;
+  onView: (v: View) => void;
+  /** Record (or, while recording, the clock and Stop) and Import, at the top, where they stay put. */
+  record: ReactNode;
+  /** The notes' sync line, beside the models' status. */
+  sync?: ReactNode;
   /** A meeting dropped on a project (or on Not in a project: null). */
   onFile: (sha256: string, projectKey: string | null) => void;
   /** The model link's state, for the summaries line. */
@@ -24,15 +50,16 @@ type Props = {
   meetings: Meeting[];
   projects: Project[];
   filter: Filter;
-  onFilter: (f: Filter) => void;
+  /** A project picked: the Meetings view, filtered to it. */
+  onProject: (project: Filter["project"]) => void;
+  /** Open action items, for the count beside Action items. */
+  openActions: number;
   onChanged: () => Promise<void>;
   onSignOut: () => void;
-  onCorrections: () => void;
-  onTypes: () => void;
   onShortcuts: () => void;
 };
 
-export function Sidebar({ meetings, projects, filter, model, models, speechToolsReady, toolbar, onFile, onFilter, onChanged, onSignOut, onCorrections, onTypes, onShortcuts }: Props) {
+export function Sidebar({ view, onView, record, sync, meetings, projects, filter, model, models, speechToolsReady, openActions, onFile, onProject, onChanged, onSignOut, onShortcuts }: Props) {
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   /** The project whose meeting type is being chosen. */
@@ -40,19 +67,8 @@ export function Sidebar({ meetings, projects, filter, model, models, speechTools
   const types = useMeetingTypes();
   const [problem, setProblem] = useState<string | null>(null);
 
-  const live = meetings.filter((m) => m.archived === filter.archived);
+  const live = meetings.filter((m) => !m.archived);
   const count = (pred: (m: Meeting) => boolean) => live.filter(pred).length;
-  const tags = useMemo(() => {
-    const seen = new Map<string, { tag: string; n: number }>();
-    for (const m of live)
-      for (const t of m.tags) {
-        const k = t.toLowerCase();
-        const e = seen.get(k);
-        if (e) e.n++;
-        else seen.set(k, { tag: t, n: 1 });
-      }
-    return [...seen.values()].sort((a, b) => b.n - a.n || a.tag.localeCompare(b.tag));
-  }, [live]);
 
   const act = async (run: () => Promise<{ output: { problem: string | null } | null } | null>) => {
     setProblem(null);
@@ -67,34 +83,29 @@ export function Sidebar({ meetings, projects, filter, model, models, speechTools
     }
   };
 
-  const pick = (project: Filter["project"]) => onFilter({ ...filter, project });
   const active = projects.filter((p) => !p.archived);
   const archived = projects.filter((p) => p.archived);
+  const unfiled = count((m) => !m.projectKey);
+  const inMeetings = view === "meetings";
 
   return (
-    <nav className="sidebar" aria-label="Filters">
+    <nav className="sidebar" aria-label="Views">
       <div className="brand">
         <Logo />
       </div>
-      {toolbar && <div className="toolbar">{toolbar}</div>}
-      {inApp() ? (
-        <button className="models-button" title="AI models: set up or change them" onClick={() => askApp("settings.models")}>
-          <ModelsStatus link={model} models={models} />
-        </button>
-      ) : (
-        <ModelsStatus link={model} models={models} />
-      )}
-      <SpeechToolsStatus ready={speechToolsReady} />
+      <div className="toolbar">{record}</div>
 
-      <ul className="nav-list">
-        <NavItem label="All meetings" n={live.length} on={filter.project === "all"} onClick={() => pick("all")} />
-        <NavItem
-          label="Not in a project"
-          n={count((m) => !m.projectKey)}
-          on={filter.project === "unfiled"}
-          onClick={() => pick("unfiled")}
-          onDropMeeting={(sha) => onFile(sha, null)}
-        />
+      <ul className="nav-list views">
+        {VIEWS.map(([key, label], i) => (
+          <li key={key} className={`nav-item${view === key ? " on" : ""}`}>
+            <button className="nav-main" onClick={() => onView(key)} aria-current={view === key ? "page" : undefined} title={`${label} (${i + 1})`}>
+              {ICONS[key]()}
+              <span className="nav-label">{label}</span>
+              {key === "meetings" && <span className="n">{live.length}</span>}
+              {key === "actions" && openActions > 0 && <span className="n">{openActions}</span>}
+            </button>
+          </li>
+        ))}
       </ul>
 
       <div className="nav-head">
@@ -103,7 +114,7 @@ export function Sidebar({ meetings, projects, filter, model, models, speechTools
           +
         </button>
       </div>
-      <ul className="nav-list">
+      <ul className="nav-list projects">
         {active.map((p) =>
           renaming === p.key ? (
             <li key={p.key}>
@@ -140,8 +151,8 @@ export function Sidebar({ meetings, projects, filter, model, models, speechTools
               badge={p.keepLocal ? "local" : undefined}
               dot={hue(p.key)}
               n={count((m) => m.projectKey === p.key)}
-              on={filter.project === p.key}
-              onClick={() => pick(p.key)}
+              on={inMeetings && filter.project === p.key}
+              onClick={() => onProject(p.key)}
               onDropMeeting={(sha) => onFile(sha, p.key)}
               menu={[
                 ["Rename", () => setRenaming(p.key)],
@@ -168,6 +179,16 @@ export function Sidebar({ meetings, projects, filter, model, models, speechTools
           </li>
         )}
         {active.length === 0 && !adding && <li className="nav-hint">No projects yet</li>}
+        {(unfiled > 0 || active.length > 0) && (
+          <NavItem
+            label="Not in a project"
+            n={unfiled}
+            quiet
+            on={inMeetings && filter.project === "unfiled"}
+            onClick={() => onProject("unfiled")}
+            onDropMeeting={(sha) => onFile(sha, null)}
+          />
+        )}
       </ul>
       {archived.length > 0 && (
         <details className="archived-projects">
@@ -178,9 +199,9 @@ export function Sidebar({ meetings, projects, filter, model, models, speechTools
                 key={p.key}
                 label={p.name}
                 dot={hue(p.key)}
-                n={count((m) => m.projectKey === p.key)}
-                on={filter.project === p.key}
-                onClick={() => pick(p.key)}
+                n={meetings.filter((m) => m.projectKey === p.key).length}
+                on={inMeetings && filter.project === p.key}
+                onClick={() => onProject(p.key)}
                 menu={[["Restore", () => void act(() => archiveProject({ key: p.key, archived: false }))]]}
               />
             ))}
@@ -188,59 +209,37 @@ export function Sidebar({ meetings, projects, filter, model, models, speechTools
         </details>
       )}
 
-      {tags.length > 0 && (
-        <>
-          <div className="nav-head">
-            <span>Tags</span>
-          </div>
-          <div className="tag-cloud">
-            {tags.map(({ tag, n }) => {
-              const on = filter.tag?.toLowerCase() === tag.toLowerCase();
-              return (
-                <button
-                  key={tag}
-                  className={`tag${on ? " on" : ""}`}
-                  onClick={() => onFilter({ ...filter, tag: on ? null : tag })}
-                  aria-pressed={on}
-                >
-                  #{tag} <span className="n">{n}</span>
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
-
       {problem && <p className="problem">{problem}</p>}
 
       <div className="sidebar-foot">
-        <label className="toggle">
-          <input type="checkbox" checked={filter.archived} onChange={(e) => onFilter({ ...filter, archived: e.target.checked })} />
-          Show archived meetings
-        </label>
-        {inApp() && (
-          <button className="link foot-button" onClick={onCorrections}>
-            Word corrections
+        <div className="status" aria-label="Status">
+          <ModelsStatus link={model} models={models} onOpen={() => onView("settings")} />
+          <SpeechToolsStatus ready={speechToolsReady} />
+          {sync}
+        </div>
+        <ul className="nav-list">
+          <li className={`nav-item${view === "settings" ? " on" : ""}`}>
+            <button className="nav-main" onClick={() => onView("settings")} aria-current={view === "settings" ? "page" : undefined}>
+              <SettingsIcon />
+              <span className="nav-label">Settings</span>
+            </button>
+          </li>
+        </ul>
+        <div className="foot-links">
+          <button className="link small" onClick={onShortcuts} title={`Keyboard shortcuts${keyHint("help")}`}>
+            Shortcuts <kbd>?</kbd>
           </button>
-        )}
-        {inApp() && (
-          <button className="link foot-button" onClick={onTypes}>
-            Meeting types
-          </button>
-        )}
-        <button className="link foot-button" onClick={onShortcuts}>
-          Keyboard cheatsheet <kbd>?</kbd>
-        </button>
-        {!inApp() && (
-          <button
-            className="link"
-            onClick={() => {
-              if (window.confirm("Sign out of Ollo in this browser? You'll need your Ollo user key to sign in again.")) onSignOut();
-            }}
-          >
-            Sign out
-          </button>
-        )}
+          {!inApp() && (
+            <button
+              className="link small"
+              onClick={() => {
+                if (window.confirm("Sign out of Ollo in this browser? You'll need your Ollo user key to sign in again.")) onSignOut();
+              }}
+            >
+              Sign out
+            </button>
+          )}
+        </div>
       </div>
     </nav>
   );
@@ -253,6 +252,7 @@ function NavItem({
   n,
   on,
   dot,
+  quiet,
   onClick,
   menu,
   onDropMeeting,
@@ -264,6 +264,7 @@ function NavItem({
   n: number;
   on: boolean;
   dot?: number;
+  quiet?: boolean;
   onClick: () => void;
   menu?: [string, () => void][];
   onDropMeeting?: (sha256: string) => void;
@@ -272,11 +273,11 @@ function NavItem({
   const [over, setOver] = useState(false);
   return (
     <li
-      className={`nav-item${on ? " on" : ""}${onDropMeeting ? " droppable" : ""}${over ? " drop-over" : ""}`}
+      className={`nav-item${on ? " on" : ""}${quiet ? " quiet" : ""}${onDropMeeting ? " droppable" : ""}${over ? " drop-over" : ""}`}
       {...(onDropMeeting ? dropTarget(onDropMeeting, setOver) : {})}
     >
       <button className="nav-main" onClick={onClick} title={title} aria-current={on ? "true" : undefined}>
-        {dot !== undefined && <span className="dot" style={{ background: `hsl(${dot} 65% 52%)` }} />}
+        {dot !== undefined ? <span className="dot" style={{ background: `hsl(${dot} 65% 52%)` }} /> : <span className="dot hollow" />}
         <span className="nav-label">{label}</span>
         {badge && <span className="nav-badge">{badge}</span>}
         <span className="n">{n}</span>
@@ -336,16 +337,26 @@ function projectTitle(p: Project, type: string): string | undefined {
 
 /**
  * Whether the app can reach each model it uses, as the health check saw it (every 30 s): connected means the model
- * server answered and lists it, so a request for it will be served (loading it first if it is not loaded).
+ * server answered and lists it, so a request for it will be served (loading it first if it is not loaded). A cloud
+ * model has a "cloud" pill. Clicking opens Settings → Models.
  */
-function ModelsStatus({ link, models }: { link: string; models: TimelineResult["models"] }) {
+function ModelsStatus({ link, models, onOpen }: { link: string; models: TimelineResult["models"]; onOpen: () => void }) {
   const checked = models.find((m) => m.checkedAt)?.checkedAt;
   if (models.length === 0) {
     const l = modelLabel(link);
-    return <div className="models">{<span className={`chip ${l.tone}`}>{l.text}</span>}</div>;
+    return (
+      <ul className="models">
+        <li className="model-row">
+          <button className="status-line" onClick={onOpen} title="AI models">
+            <span className={`status-dot ${l.tone === "done" ? "ok" : l.tone}`} aria-hidden />
+            <span className="status-text">{l.text}</span>
+          </button>
+        </li>
+      </ul>
+    );
   }
   return (
-    <ul className={cloudOn(models) ? "models cloud-on" : "models"} title={checked ? `Checked ${new Date(checked).toLocaleTimeString()}` : "Not checked yet"}>
+    <ul className="models" title={checked ? `Checked ${new Date(checked).toLocaleTimeString()}` : "Not checked yet"}>
       {models.map((m) => {
         const state = !checked
           ? "checking…"
@@ -353,17 +364,22 @@ function ModelsStatus({ link, models }: { link: string; models: TimelineResult["
             ? "off"
             : m.role === "summaries" && !m.cloud && link === "Busy"
               ? "working"
-              : m.status === "loaded"
-                ? "ready"
-                : m.status === "sleeping"
-                  ? "ready (asleep)"
-                  : "ready";
+              : m.status === "sleeping"
+                ? "asleep"
+                : "ready";
         const tone = !checked ? "quiet" : m.connected ? "ok" : "bad";
         return (
-          <li key={modelKey(m)} title={m.cloud ? `${m.name}: your meetings outside Keep-local projects go to ${m.provider ?? "the cloud model"}` : m.name}>
-            <span className={`model-dot ${tone}`} aria-hidden />
-            <span className="model-role">{modelRowLabel(m, models)}</span>
-            <span className={`model-state ${tone}`}>{state}</span>
+          <li key={modelKey(m)} className="model-row">
+            <button
+              className="status-line"
+              onClick={onOpen}
+              title={m.cloud ? `${m.name}: your meetings outside Keep-local projects go to ${m.provider ?? "the cloud model"}` : m.name}
+            >
+              <span className={`status-dot ${tone}`} aria-hidden />
+              <span className="status-text">{modelStatusLabel(m, models)}</span>
+              {m.cloud && <span className="pill cloud">cloud</span>}
+              <span className={`model-state ${tone}`}>{state}</span>
+            </button>
           </li>
         );
       })}
@@ -371,18 +387,26 @@ function ModelsStatus({ link, models }: { link: string; models: TimelineResult["
   );
 }
 
-/** The transcription line, beside the models, only while the speech tools are missing, with the way to get them. */
+/** The speech line: ready, or (while the speech tools are missing) the way to get them. */
 function SpeechToolsStatus({ ready }: { ready: boolean }) {
-  const line = speechToolsLine(ready);
-  if (!line) return null;
   const app = inApp();
-  return (
-    <div className="models speech-tools" role="status">
-      <div className="speech-tools-line">
-        <span className="model-dot bad" aria-hidden />
-        <span className="model-role">{line.role}</span>
-        <span className="model-state bad">{line.state}</span>
+  if (ready)
+    return (
+      <div className="model-row speech-tools">
+        <span className="status-line static">
+          <span className="status-dot ok" aria-hidden />
+          <span className="status-text">Speech</span>
+          <span className="model-state ok">ready</span>
+        </span>
       </div>
+    );
+  return (
+    <div className="model-row speech-tools" role="status">
+      <span className="status-line static">
+        <span className="status-dot bad" aria-hidden />
+        <span className="status-text">Speech</span>
+        <span className="model-state bad">not downloaded</span>
+      </span>
       {app ? (
         <button className="link small" onClick={() => askApp("settings.models")}>
           {speechToolsHelp(true)}

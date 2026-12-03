@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -17,10 +16,7 @@ namespace Ollo.PageTests.Steps;
 [Binding]
 public sealed partial class AgendaSteps(PageWorld world)
 {
-    private IPage? _panel;
     private double _clock = 5;
-
-    private IPage Panel => _panel ?? throw new InvalidOperationException("Ada hasn't opened the live panel.");
 
     private static ILocator Agenda(IPage page) => page.Locator("[aria-label='Live agenda']");
 
@@ -116,35 +112,24 @@ public sealed partial class AgendaSteps(PageWorld world)
     [Then(@"^the agenda no longer shows ""([^""]*)""$")]
     public Task Gone(string text) => Expect(Agenda(world.Page).Locator("li[data-item]").Filter(new() { HasText = text })).ToHaveCountAsync(0);
 
-    [When(@"^\w+ opens the live panel$")]
-    public async Task OpenPanel()
+    [Then(@"^the live view shows the agenda first and the transcript beside it$")]
+    public async Task AgendaFirst()
     {
-        _panel = await world.Context.NewPageAsync().ConfigureAwait(false);
-        _panel.PageError += (_, e) => world.Console.Add(e);
-        // Signed in as the main window is: the key from the Mac app, or a one-time code in a browser.
-        var path = "/?view=live-panel";
-        if (!world.InApp)
-        {
-            using var client = world.Host.Client();
-            using var minted = await client.PostAsync(new Uri("key-handoff", UriKind.Relative), content: null).ConfigureAwait(false);
-            path += "#handoff=" + (await minted.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false)).GetProperty("code").GetString();
-        }
-        await _panel.GotoAsync(path).ConfigureAwait(false);
+        var live = world.Page.Locator("section.live");
+        var agenda = live.Locator(".live-main").Locator("[aria-label='Live agenda']");
+        var rail = live.GetByRole(AriaRole.Complementary, new() { Name = "Live transcript" });
+        await Expect(agenda).ToBeVisibleAsync().ConfigureAwait(false);
+        await Expect(rail).ToBeVisibleAsync().ConfigureAwait(false);
+        var a = await agenda.BoundingBoxAsync().ConfigureAwait(false) ?? throw new AssertionException("The agenda isn't laid out.");
+        var r = await rail.BoundingBoxAsync().ConfigureAwait(false) ?? throw new AssertionException("The transcript rail isn't laid out.");
+        Assert.That(r.X, Is.GreaterThanOrEqualTo(a.X + a.Width), "the transcript rail is to the right of the agenda");
+        var scrolls = await rail.Locator(".live-lines").EvaluateAsync<bool>("e => ['auto', 'scroll'].includes(getComputedStyle(e).overflowY)").ConfigureAwait(false);
+        Assert.That(scrolls, Is.True, "the transcript scrolls by itself");
     }
 
-    [Then(@"^the live panel is waiting for a recording$")]
-    public async Task PanelWaits()
-    {
-        await Expect(Panel.Locator(".agenda-panel-head")).ToContainTextAsync("Waiting for a recording").ConfigureAwait(false);
-        await Expect(Panel.GetByRole(AriaRole.Navigation, new() { Name = "Views" })).ToHaveCountAsync(0).ConfigureAwait(false);
-    }
-
-    [Then(@"^the live panel shows the open question ""([^""]*)""$")]
-    public async Task PanelShows(string text)
-    {
-        await Expect(Item(Panel, "Questions", text)).ToBeVisibleAsync(new() { Timeout = Moves.Slow }).ConfigureAwait(false);
-        await Expect(Panel.Locator(".agenda-panel-head")).ToContainTextAsync("Live").ConfigureAwait(false);
-    }
+    [Then(@"^the live transcript shows ""([^""]*)""$")]
+    public Task TranscriptShows(string text) =>
+        Expect(world.Page.Locator("section.live .live-lines")).ToContainTextAsync(text, new() { Timeout = Moves.Slow });
 
     [When(@"^\w+ asks to be caught up$")]
     public async Task CatchUp()

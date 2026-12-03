@@ -3,7 +3,7 @@ using static Microsoft.Playwright.Assertions;
 
 namespace Ollo.PageTests.Steps;
 
-/// <summary>Meeting types: a project's (its ⋯ menu), a meeting's (its panel), Ada's own (Settings), and the summary's sections.</summary>
+/// <summary>Meeting types: a project's (its ⋯ menu), a meeting's (its Details), Ada's own (Settings), and the summary's sections.</summary>
 [Binding]
 public sealed class TypeSteps(PageWorld world)
 {
@@ -20,14 +20,14 @@ public sealed class TypeSteps(PageWorld world)
     [When(@"^\w+ gives the meeting the type ""([^""]*)""$")]
     public async Task MeetingType(string type)
     {
-        var form = Moves.Panel(world.Page).Locator(".panel-form");
+        var form = Moves.Details(world.Page).Locator(".meeting-form");
         await form.GetByLabel("Meeting type").SelectOptionAsync(new SelectOptionValue { Label = type }).ConfigureAwait(false);
         await Expect(form.Locator(".status")).ToHaveTextAsync("Type saved").ConfigureAwait(false);
     }
 
     [Then(@"^the meeting's types include ""([^""]*)""$")]
     public Task TypesInclude(string type) =>
-        Expect(Moves.Panel(world.Page).Locator(".panel-form").GetByLabel("Meeting type").Locator("option").GetByText(type, new() { Exact = true })).ToHaveCountAsync(1);
+        Expect(Moves.Details(world.Page).Locator(".meeting-form").GetByLabel("Meeting type").Locator("option").GetByText(type, new() { Exact = true })).ToHaveCountAsync(1);
 
     [When(@"^\w+ makes the type ""([^""]*)"" with the section ""([^""]*)"" for ""([^""]*)""$")]
     public async Task MakeType(string name, string section, string instruction)
@@ -60,6 +60,6 @@ public sealed class TypeSteps(PageWorld world)
     /// <summary>A heading of the summary, and a point in the list under it. A new summary can take a while.</summary>
     [Then(@"^the summary has the section ""([^""]*)"" with ""([^""]*)""$")]
     public Task Section(string name, string point) =>
-        Expect(Moves.Summary(world.Page).Locator($"xpath=.//h3[normalize-space()='{name}']/following-sibling::ul[1]/li").GetByText(point, new() { Exact = true }))
+        Expect(Moves.Summary(world.Page).Locator($"xpath=.//h3[normalize-space()='{name}']/following::ul[1]/li").GetByText(point, new() { Exact = true }))
             .ToBeVisibleAsync(new() { Timeout = Moves.Slow });
 }

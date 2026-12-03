@@ -16,6 +16,12 @@ enum Bridge {
         Set(body.keys).isSubset(of: allowed)
     }
 
+    /// A JSON `true`: a boolean, not the number 1 (NSNumber bridges both).
+    static func isTrue(_ value: Any?) -> Bool {
+        guard let yes = value as? NSNumber, CFGetTypeID(yes) == CFBooleanGetTypeID() else { return false }
+        return yes.boolValue
+    }
+
     /// A string of at most `max` characters, or nil. An NSNumber or anything else isn't one.
     static func text(_ value: Any?, max: Int) -> String? {
         guard let s = value as? String, s.count <= max else { return nil }

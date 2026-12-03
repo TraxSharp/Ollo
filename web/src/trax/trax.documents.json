@@ -59,7 +59,7 @@
     {
       "name": "Notes",
       "source": "web/src/graphql/notes.graphql",
-      "text": "query Notes {\n  discover {\n    meetings {\n      notes {\n        meetings {\n          sha256\n          gist\n          summary\n          decisions\n          decisionNotes {\n            text\n            at\n            maybe\n          }\n          actionItems {\n            owner\n            task\n            done\n            at\n            maybe\n          }\n          questions\n          toReview\n        }\n      }\n    }\n  }\n}\n"
+      "text": "query Notes {\n  discover {\n    meetings {\n      notes {\n        meetings {\n          sha256\n          gist\n          summary\n          decisions\n          decisionNotes {\n            text\n            at\n            maybe\n          }\n          actionItems {\n            owner\n            task\n            done\n            at\n            maybe\n          }\n          questions\n          toReview\n          followUps {\n            fromSha256\n            fromTitle\n            fromDate\n            owner\n            task\n            status\n            closed\n          }\n          reversals {\n            decision\n            earlier\n            earlierSha256\n            earlierTitle\n            earlierDate\n          }\n          suggestedProject {\n            key\n            name\n          }\n        }\n      }\n    }\n  }\n}\n"
     },
     {
       "name": "RecordingUploaded",

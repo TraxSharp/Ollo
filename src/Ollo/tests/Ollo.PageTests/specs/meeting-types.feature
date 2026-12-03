@@ -29,7 +29,7 @@ Feature: Meeting types
   Scenario: A type made in Settings is one of the choices
     Given Ada has a meeting "Board meeting"
     When Ada opens Ollo
-    And Ada opens Settings
+    And Ada opens the "Meeting types" settings
     And Ada makes the type "Board review" with the section "Votes" for "how each member voted"
     And Ada opens the meeting "Board meeting"
     Then the meeting's types include "Board review"

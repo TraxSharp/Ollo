@@ -50,6 +50,39 @@ import Testing
         #expect(CalendarChoice.now([focus], at: now)?.id == "focus")
     }
 
+    // MARK: The next event (the page's Home)
+
+    @Test func nextSkipsAllDayAndDeclined() {
+        let events = [event("declined", from: 600, declined: true), event("holiday", from: -3600, minutes: 1440, allDay: true)]
+        #expect(CalendarChoice.next(events, at: now) == nil)
+        #expect(CalendarChoice.next(events + [event("real", from: 3600)], at: now)?.id == "real")
+    }
+
+    @Test func nextIsTheEarliest() {
+        let later = event("later", from: 7200)
+        let sooner = event("sooner", from: 240)
+        #expect(CalendarChoice.next([later, sooner], at: now)?.id == "sooner")
+    }
+
+    @Test func nextCountsOneStartedUpToTenMinutesAgo() {
+        #expect(CalendarChoice.next([event("started", from: -300)], at: now)?.id == "started")
+        #expect(CalendarChoice.next([event("long", from: -1200, minutes: 60)], at: now) == nil)
+        // The one started five minutes ago comes before the one in an hour.
+        #expect(CalendarChoice.next([event("hour", from: 3600), event("started", from: -300)], at: now)?.id == "started")
+    }
+
+    @Test func nextLooksTwelveHoursAhead() {
+        #expect(CalendarChoice.next([event("evening", from: 11 * 3600)], at: now)?.id == "evening")
+        #expect(CalendarChoice.next([event("tomorrow", from: 13 * 3600)], at: now) == nil)
+    }
+
+    @Test func nextAtTheSameStartPrefersOneWithOthers() {
+        let alone = event("alone", from: 900, others: false)
+        let call = event("call", from: 900, others: true)
+        #expect(CalendarChoice.next([alone, call], at: now)?.id == "call")
+        #expect(CalendarChoice.next([call, alone], at: now)?.id == "call")
+    }
+
     @Test func remindsAMinuteBeforeAMeetingWithOthersOnce() {
         let call = event("call", from: 50)
         let alone = event("alone", from: 50, others: false)

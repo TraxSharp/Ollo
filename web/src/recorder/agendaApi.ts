@@ -32,21 +32,3 @@ export async function catchUp(id: string, from?: number): Promise<LiveAnswer | n
   const query = from === undefined ? "" : `&from=${Math.max(0, Math.floor(from))}`;
   return answer(await fetch(`/live/${id}/catch-up?after=${NO_LINES}${query}`, { method: "POST", headers: headers() }));
 }
-
-/** The recording being made now, or null. */
-export async function current(): Promise<string | null> {
-  const response = await fetch("/live/current", { headers: headers() });
-  if (!response.ok) return null;
-  const { id } = ((await response.json().catch(() => ({}))) as { id?: unknown }) ?? {};
-  return typeof id === "string" && /^[0-9a-f]{32}$/.test(id) ? id : null;
-}
-
-/**
- * The live answer from line `after` on, as a second window follows it; "gone" when the server no longer has the
- * session (dropped after two quiet minutes, or a restart).
- */
-export async function readLive(id: string, after: number): Promise<LiveAnswer | "gone" | null> {
-  const response = await fetch(`/live/${id}/lines?after=${Math.max(0, after)}`, { headers: headers() });
-  if (response.status === 404) return "gone";
-  return answer(response);
-}

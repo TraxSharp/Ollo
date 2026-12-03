@@ -21,6 +21,23 @@ import Testing
         #expect(info.state == "Synced" && info.autoSync && info.syncedAt != nil)
     }
 
+    @Test func theNextCalendarEvent() {
+        #expect(PageMessage(["calendarNext": true]) == .calendarNext)
+        #expect(PageMessage(["calendarNext": false]) == nil)
+        #expect(PageMessage(["calendarNext": 1]) == nil)
+        #expect(PageMessage(["calendarNext": "yes"]) == nil)
+        #expect(PageMessage(["calendarNext": true, "calendarNow": true]) == nil)
+        #expect(PageMessage(["calendarNext": true, "recording": true]) == nil)
+    }
+
+    @Test func settingsTabsThePageOpens() {
+        #expect(PageMessage(["action": "settings.calendar"]) == .action(.settingsCalendar))
+        #expect(PageMessage(["action": "settings.shortcuts"]) == .action(.settingsShortcuts))
+        #expect(PageAction.settingsCalendar.rawValue == "settings.calendar")
+        #expect(PageAction.settingsShortcuts.rawValue == "settings.shortcuts")
+        #expect(PageMessage(["action": "settings.nowhere"]) == nil)
+    }
+
     @Test func anythingElseIsIgnored() {
         #expect(PageMessage(["action": "rm -rf"]) == nil)
         #expect(PageMessage([:]) == nil)
