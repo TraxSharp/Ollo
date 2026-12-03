@@ -262,7 +262,7 @@ export function LiveView({ link, recording, onDismiss, recorder, projects, meeti
           </ul>
         )}
         {agendaOn ? (
-          <AgendaView id={link.id} agenda={link.agenda} onAnswer={(a) => link.takeAgenda(a)} earlier={recent} />
+          <AgendaView id={link.id} agenda={link.agenda} onAnswer={(a) => link.takeAgenda(a)} earlier={recent} meeting={event?.title || null} />
         ) : (
           <div className="agenda-cards">
             <div className="card agenda-card">

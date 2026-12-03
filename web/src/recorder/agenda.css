@@ -182,6 +182,55 @@
   color: var(--busy);
 }
 
+/* Waiting on you: what the context sources say waits on you, folded under its count. */
+.agenda-group.waiting summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.agenda-group.waiting summary::-webkit-details-marker {
+  display: none;
+}
+.agenda-group.waiting summary h3 {
+  display: inline;
+  margin: 0;
+}
+.agenda-group.waiting summary h3::before {
+  content: "▸ ";
+}
+.agenda-group.waiting[open] summary h3::before {
+  content: "▾ ";
+}
+.agenda-group.waiting[open] summary {
+  margin-bottom: 6px;
+}
+.waiting-kind + .waiting-kind {
+  margin-top: 6px;
+}
+.waiting-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+}
+.waiting-text {
+  flex: 1;
+  min-width: 0;
+}
+.waiting-row.discussed .waiting-text {
+  opacity: 0.7;
+}
+.waiting-row .pill {
+  flex: none;
+}
+.waiting-row button.pill {
+  cursor: pointer;
+  border: none;
+  font: inherit;
+}
+
 /* Talk time: you and the call, as two shares of one bar. */
 .talk {
   display: grid;
@@ -216,3 +265,156 @@
 .talk-bar .call {
   background: var(--busy);
 }
+
+/* Issues and pull requests named in the meeting (ContextCards.tsx): one compact card each, its sources side by side. */
+.ctx-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 6px;
+}
+.ctx-top h3 {
+  margin: 0;
+}
+.ctx-add {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.ctx-add input {
+  width: 15rem;
+  max-width: 100%;
+}
+.agenda-group.ctx ul {
+  gap: 6px;
+}
+.agenda-item.ctx-card {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  margin: 0;
+  padding: 8px 10px;
+}
+.agenda-item.ctx-card.missing {
+  background: none;
+}
+.ctx-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.ctx-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.ctx-ref {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.ctx-title {
+  min-width: 0;
+  flex: 1 1 12rem;
+}
+.ctx-head .agenda-end {
+  margin-left: auto;
+}
+.ctx-looking,
+.ctx-missing,
+.ctx-facet p {
+  margin: 0;
+}
+.ctx-looking {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ctx-facet {
+  display: grid;
+  gap: 3px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+}
+.ctx-source {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ctx-source .lab {
+  margin: 0;
+}
+.agenda-group.ctx ul.ctx-notes {
+  gap: 1px;
+}
+.ctx-notes li {
+  overflow-wrap: anywhere;
+}
+.ctx-more,
+.ctx-refresh {
+  justify-self: start;
+}
+.ctx-question {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+.ctx-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ctx-recommended {
+  font-weight: 400;
+  opacity: 0.85;
+}
+.ctx-own {
+  display: flex;
+  gap: 6px;
+}
+.ctx-own input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ctx-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 4px 0 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+}
+
+.ctx-suggestion p {
+  margin: 0;
+}
+
+.ctx-part {
+  border: 0;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.ctx-part legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.ctx-part input {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.ctx-parts > button[type="submit"] {
+  margin-top: 8px;
+}
+

@@ -9,11 +9,12 @@ import { CorrectionsEditor } from "./Corrections";
 import { copyText } from "./copy";
 import { TaskAppPicker } from "./Export";
 import { MeetingTypesEditor } from "./MeetingTypes";
-import { AGENDA_KEY, readAgendaPrefs, TALK_NOTES_KEY, writeAgendaPref } from "./recorder/agenda";
+import { AGENDA_KEY, isWebLink, readAgendaPrefs, TALK_NOTES_KEY, writeAgendaPref } from "./recorder/agenda";
 import { askApp, inApp, type AppAction } from "./key";
 import { SyncControl } from "./VaultPanel";
 import { FlagIcon } from "./icons";
 import { liveChecksModel } from "./cloud";
+import { contextSignIn, contextSources, type ContextSourceState } from "./recorder/contextApi";
 
 function localStore(): Storage | null {
   try {
@@ -23,7 +24,7 @@ function localStore(): Storage | null {
   }
 }
 
-export type SettingsSection = "general" | "recording" | "models" | "agenda" | "calendar" | "types" | "notes" | "mcp" | "keys";
+export type SettingsSection = "general" | "recording" | "models" | "agenda" | "calendar" | "types" | "notes" | "connections" | "mcp" | "keys";
 
 export const SECTIONS: [SettingsSection, string][] = [
   ["general", "General"],
@@ -33,6 +34,7 @@ export const SECTIONS: [SettingsSection, string][] = [
   ["calendar", "Calendar"],
   ["types", "Meeting types"],
   ["notes", "Notes and sync"],
+  ["connections", "Connections"],
   ["mcp", "AI apps (MCP)"],
   ["keys", "Keys"],
 ];
@@ -94,6 +96,7 @@ export function SettingsView({
             </section>
           )}
           {section === "notes" && <NotesSync data={data} onChanged={onChanged} />}
+          {section === "connections" && <Connections />}
           {section === "mcp" && <Mcp />}
           {section === "keys" && <Keys />}
         </div>
@@ -379,6 +382,124 @@ function NotesSync({ data, onChanged }: { data: Data | null; onChanged: () => Pr
       <p className="muted small">Every meeting is also a Markdown note in an Obsidian vault, synced with a git repo of yours when you connect one.</p>
       {data && <SyncControl vault={data.vault} onChanged={onChanged} />}
       <InApp action="settings.notes">Open Notes & Sync in the Mac app's Settings…</InApp>
+    </section>
+  );
+}
+
+const signInProblems: Record<string, string> = {
+  NOT_SET_UP: "Set its address first.",
+  NO_SOURCE: "This source has no sign-in.",
+  UNREACHABLE: "Ollo didn't answer.",
+};
+
+/**
+ * The context sources: where an issue or pull request named in a meeting is looked up (GitHub and the context servers).
+ * Their addresses, the GitHub token and the repository aliases are set where Ollo runs; a context server signs in from
+ * here, with its device sign-in (open the link, check the code, allow it).
+ */
+function Connections() {
+  const [sources, setSources] = useState<ContextSourceState[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ key: string; text: string } | null>(null);
+  const load = () =>
+    contextSources().then((s) => {
+      setFailed(s === null);
+      if (s) setSources(s);
+    });
+  useEffect(() => {
+    void load();
+  }, []);
+  // While a sign-in waits in the browser, ask every 2 seconds until it is signed in or the code runs out.
+  const waiting = sources?.some((s) => s.signingIn && !s.signedInAs && new Date(s.signingIn.expiresAt).getTime() > Date.now()) ?? false;
+  useEffect(() => {
+    if (!waiting) return;
+    const t = window.setInterval(() => void load(), 2000);
+    return () => window.clearInterval(t);
+  }, [waiting]);
+
+  const sign = (source: ContextSourceState, on: boolean) => {
+    setBusy(source.key);
+    setProblem(null);
+    void contextSignIn(source.key, on)
+      .then((r) => {
+        if ("state" in r) {
+          setSources((all) => all?.map((s) => (s.key === source.key ? r.state : s)) ?? [r.state]);
+          if (on && r.state.signingIn && isWebLink(r.state.signingIn.link)) window.open(r.state.signingIn.link, "_blank", "noopener");
+        } else setProblem({ key: source.key, text: signInProblems[r.problem] ?? `${source.name} didn't answer${r.message ? `: ${r.message}` : "."}` });
+      })
+      .finally(() => setBusy(null));
+  };
+
+  return (
+    <section>
+      <p className="muted small">
+        When someone names an issue or pull request in a meeting ("PR 238 in WidgetShop"), the live agenda shows what these know of it. Only the reference
+        (owner/repo#238) is sent to them, never what was said, and nothing from a project kept local.
+      </p>
+      <p className="muted small">
+        GitHub's token, the owners, the repository aliases and the context servers' addresses are set{" "}
+        {inApp() ? "in the Mac app's Settings → Connections" : (
+          <>
+            where Ollo runs (its <code>Ollo:Context:*</code> settings)
+          </>
+        )}
+        .
+      </p>
+      {failed && !sources && <p className="problem">Ollo didn't answer. Try again in a moment.</p>}
+      {!sources && !failed && <WorkingLine>Loading…</WorkingLine>}
+      {sources?.length === 0 && <p className="muted">No sources are set up.</p>}
+      {sources?.map((s) => {
+        const signIn = s.signingIn && !s.signedInAs && new Date(s.signingIn.expiresAt).getTime() > Date.now() ? s.signingIn : null;
+        return (
+          <div key={s.key} className="card connection">
+            <div className="connection-head">
+              <strong>{s.name}</strong>
+              <span className={`pill ${s.problem ? "bad" : s.configured ? "ok" : ""}`}>{s.problem ? "not working" : s.configured ? "set up" : "not set up"}</span>
+            </div>
+            <p className="muted small">
+              {[
+                s.where,
+                s.signedInAs ? `signed in as ${s.signedInAs}` : null,
+                s.repositories != null ? `${s.repositories} ${s.repositories === 1 ? "repository" : "repositories"}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ") || (s.configured ? "Not asked yet." : "Not set up.")}
+            </p>
+            {s.problem && <p className="problem small">{s.problem}</p>}
+            {s.signsIn && (
+              <p>
+                {s.signedInAs ? (
+                  <button disabled={busy === s.key} onClick={() => sign(s, false)}>
+                    Sign out
+                  </button>
+                ) : (
+                  <button className={signIn ? undefined : "primary"} disabled={busy === s.key} onClick={() => sign(s, true)}>
+                    {signIn ? "Start again" : "Sign in…"}
+                  </button>
+                )}
+              </p>
+            )}
+            {signIn && (
+              <div className="connection-sign-in" role="status">
+                <p className="small">
+                  Check that the page shows this code, then allow it:{" "}
+                  <code className="connection-code">{signIn.code}</code>
+                </p>
+                <p className="small">
+                  <a href={isWebLink(signIn.link) ? signIn.link : undefined} target="_blank" rel="noreferrer noopener">
+                    Open the sign-in page
+                  </a>{" "}
+                  <span className="muted">
+                    · the code works until {new Date(signIn.expiresAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+                  </span>
+                </p>
+              </div>
+            )}
+            {problem?.key === s.key && <p className="problem small">{problem.text}</p>}
+          </div>
+        );
+      })}
     </section>
   );
 }

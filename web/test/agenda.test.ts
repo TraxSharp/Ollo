@@ -42,6 +42,7 @@ const empty: LiveAgendaView = {
   decisions: [],
   sections: [],
   recalls: [],
+  context: [],
   notDiscussed: [],
 };
 

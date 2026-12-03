@@ -3128,6 +3128,37 @@ button.small,
   flex: 1;
   min-width: 0;
 }
+.waiting-group + .waiting-group {
+  margin-top: 10px;
+}
+.waiting-group h3 {
+  margin: 0 0 4px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.waiting-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+.waiting-item {
+  display: grid;
+  gap: 1px;
+  padding: 7px 12px;
+  min-width: 0;
+}
+.waiting-item + .waiting-item {
+  border-top: 1px solid var(--line);
+}
+.waiting-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .need-actions {
   display: inline-flex;
   align-items: center;
@@ -4014,4 +4045,90 @@ button.link.cite:hover {
     padding: 0 !important;
     border: none !important;
   }
+}
+
+/* Settings → Connections: each context source, with a context server's sign-in code while it waits. */
+.card.connection {
+  padding: 12px 16px;
+  margin: 0 0 10px;
+  display: grid;
+  gap: 4px;
+}
+.card.connection p {
+  margin: 0;
+}
+.connection-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.connection-sign-in {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+.connection-code {
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+}
+
+/* ---- filing an action item or decision out (FilePicker.tsx) ---- */
+.file-work {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.file-open {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.row:hover .file-open,
+.row:focus-within .file-open,
+.agenda-item:hover .file-open,
+.agenda-item:focus-within .file-open,
+.file-open:focus-visible {
+  opacity: 1;
+}
+.file-filed {
+  text-decoration: none;
+  white-space: nowrap;
+}
+.dialog.file-picker {
+  width: min(600px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  overflow: auto;
+}
+.file-item {
+  overflow-wrap: anywhere;
+}
+.file-picks {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 220px;
+  overflow: auto;
+}
+.dialog .file-pick {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-weight: 400;
+}
+.file-preview pre {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.82rem;
+  max-height: 240px;
+  overflow: auto;
 }

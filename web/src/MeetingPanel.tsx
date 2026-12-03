@@ -24,6 +24,9 @@ import { keyHint } from "./shortcuts";
 import { askApp, inApp } from "./key";
 import { actionsHtml, actionsMarkdown, copyRich, meetingWhen, summaryHtml, summaryMarkdown } from "./copy";
 import { ExportMenu, FollowUpButton, SendTasks, taskOf } from "./Export";
+import { FileWork } from "./FilePicker";
+import { filedFor, filingProblem, type FiledItem, type WorkKind } from "./filing";
+import { fileFromMeeting, meetingFiled, meetingFilingOptions } from "./filingApi";
 import { useKeptMeetings, useMeetingEvent } from "./calendar/hooks";
 import { forgetMeetingEvent } from "./calendar/app";
 import { attendeeNames, meetingTitle, suggestProject, type Kept } from "./calendar/event";
@@ -1009,6 +1012,29 @@ function Summary({
     window.setTimeout(() => setCopied(null), 2500);
   };
   const done = new Set(meeting.done.map((d) => d.toLowerCase()));
+  // Where its action items and decisions were filed (an issue, a comment…), each filed only when you press Send.
+  const [filed, setFiled] = useState<FiledItem[]>([]);
+  useEffect(() => {
+    let live = true;
+    setFiled([]);
+    if (ready) void meetingFiled(meeting.sha256).then((f) => live && setFiled(f));
+    return () => {
+      live = false;
+    };
+  }, [meeting.sha256, ready]);
+  const file = (kind: WorkKind, text: string) => (
+    <FileWork
+      filed={filedFor(filed, kind, text)}
+      load={() => meetingFilingOptions(meeting.sha256, kind, text)}
+      send={(pick) =>
+        fileFromMeeting(meeting.sha256, kind, text, pick).then((a) => {
+          if (!("ok" in a)) return filingProblem(a.problem, a.message);
+          setFiled(a.ok.all);
+          return null;
+        })
+      }
+    />
+  );
   const tick = async (task: string, on: boolean) => {
     try {
       const p = (await setActionDone({ sha256: meeting.sha256, task, done: on }))?.output?.problem;
@@ -1067,11 +1093,12 @@ function Summary({
               <Markdown text={data.summary} />
             </div>
           )}
-          <Decisions items={decisionsOf(data).filter((d) => !d.maybe)} onCite={onCite} />
+          <Decisions items={decisionsOf(data).filter((d) => !d.maybe)} onCite={onCite} file={file} />
           <Actions
             meeting={meeting}
             items={data.actionItems.filter((a) => !a.maybe)}
             done={done}
+            file={file}
             onTick={tick}
             onCite={onCite}
             onStatus={onStatus}
@@ -1198,7 +1225,18 @@ function ListHead({ title, note, children }: { title: string; note?: string; chi
   );
 }
 
-function Decisions({ items, onCite, title = "Decisions" }: { items: Decision[]; onCite: (t: number) => void; title?: string }) {
+function Decisions({
+  items,
+  onCite,
+  title = "Decisions",
+  file,
+}: {
+  items: Decision[];
+  onCite: (t: number) => void;
+  title?: string;
+  /** With it, each can be filed out (a comment, a decision on an issue). */
+  file?: (kind: WorkKind, text: string) => ReactNode;
+}) {
   if (items.length === 0) return null;
   return (
     <div className="notes-list">
@@ -1211,6 +1249,7 @@ function Decisions({ items, onCite, title = "Decisions" }: { items: Decision[]; 
             </span>
             <span className="row-text">{d.text}</span>
             <span className="row-end">
+              {file?.("decision", d.text)}
               <Cite at={d.at} onCite={onCite} />
             </span>
           </li>
@@ -1231,9 +1270,12 @@ function Actions({
   onStatus,
   head,
   title = "Action items",
+  file,
 }: {
   meeting: Meeting;
   items: readonly Action[];
+  /** With it, each can be filed out (a new issue, a comment…). */
+  file?: (kind: WorkKind, text: string) => ReactNode;
   done?: ReadonlySet<string>;
   /** Ticks an item done (here and in Obsidian). */
   onTick?: (task: string, done: boolean) => Promise<void>;
@@ -1270,6 +1312,7 @@ function Actions({
               <span className="row-end">
                 {a.maybe && <MaybeTag />}
                 {onStatus && !isDone && <SendTasks tasks={() => [taskOf(meeting, a.owner, a.task)]} onStatus={onStatus} className="link small send-task" />}
+                {file?.("action", a.task)}
                 <Cite at={a.at} onCite={onCite} />
               </span>
             </li>

@@ -1,11 +1,14 @@
-// Home: the next calendar event (in the Mac app), what needs you, the latest meetings and your open action items.
-import { useMemo, useState } from "react";
+// Home: the next calendar event (in the Mac app) and what waits on you in GitHub and the context servers before it, what needs
+// you, the latest meetings and your open action items.
+import { useEffect, useMemo, useState } from "react";
 import { duration, hue, title, when, type Meeting, type Project } from "./format";
 import { actionRows, filterActions, needKey, needs, newestFirst, startsIn, type Need } from "./overview";
 import { useTick, type Notes } from "./Views";
 import { useCalendarNext } from "./calendar/hooks";
-import { attendeeNames } from "./calendar/event";
-import { inApp } from "./key";
+import { attendeeNames, type CalendarEvent } from "./calendar/event";
+import { contextBrief } from "./recorder/contextApi";
+import { briefGroups, briefProblemText, briefRefText, type ContextBrief } from "./recorder/brief";
+import { isWebLink } from "./recorder/agenda";
 import { BoxDoneIcon, BoxHalfIcon, BoxIcon, BlockedIcon } from "./icons";
 
 const LATER = "ollo.home.later";
@@ -68,11 +71,13 @@ export function HomeView({
   const mine = useMemo(() => filterActions(actionRows(live, notes), "mine"), [live, notes]);
   const { tick, problem } = useTick(onChanged);
   const byKey = new Map(projects.map((p) => [p.key, p]));
+  const next = useCalendarNext(true);
 
   return (
     <div className="home">
       <div className="home-main">
-        {inApp() && <NextEvent recording={recording} onRecord={onRecord} />}
+        {next && <NextEvent event={next} recording={recording} onRecord={onRecord} />}
+        <WaitingOnYou beforeMeeting={!!next} />
         <section className="home-section needs" aria-label="Needs you">
           <div className="section-title">
             <h2 className="h2">Needs you</h2>
@@ -220,10 +225,8 @@ export function HomeView({
   );
 }
 
-/** The next event on the Mac's calendars, with Record; nothing without one (or with the calendar off). */
-function NextEvent({ recording, onRecord }: { recording: boolean; onRecord: () => void }) {
-  const event = useCalendarNext(true);
-  if (!event) return null;
+/** The next event on the Mac's calendars, with Record (shown only with one: in the Mac app, with the calendar on). */
+function NextEvent({ event, recording, onRecord }: { event: CalendarEvent; recording: boolean; onRecord: () => void }) {
   const start = new Date(event.start);
   const end = new Date(event.end);
   const now = new Date();
@@ -244,6 +247,77 @@ function NextEvent({ recording, onRecord }: { recording: boolean; onRecord: () =
           Record
         </button>
       )}
+    </section>
+  );
+}
+
+/** How often Home asks again what waits on you (the server keeps it two minutes). */
+const BRIEF_EVERY = 5 * 60_000;
+
+/** The most of one kind shown before "and N more". */
+const BRIEF_SHOWN = 4;
+
+/**
+ * What waits on you in GitHub and the context servers (GET /context/brief): reviews asked of you, your pull requests sent back
+ * or failing, your issues, questions waiting on your answer; grouped by kind, each a link. Before your next meeting
+ * when one is on the calendar. Nothing when no source is set up.
+ */
+function WaitingOnYou({ beforeMeeting }: { beforeMeeting: boolean }) {
+  const [brief, setBrief] = useState<ContextBrief | null>(null);
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    let live = true;
+    const read = () => void contextBrief().then((b) => live && b && setBrief(b));
+    read();
+    const timer = window.setInterval(read, BRIEF_EVERY);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+  if (!brief || brief.sources.length === 0) return null;
+  const problem = briefProblemText(brief.problems);
+  const several = new Set(brief.items.map((i) => i.source)).size > 1;
+  return (
+    <section className="home-section waiting" aria-label="Waiting on you">
+      <div className="section-title">
+        <h2 className="h2">{beforeMeeting ? "Before your next meeting" : "Waiting on you"}</h2>
+        {brief.items.length > 0 && <span className="muted small">{brief.items.length}</span>}
+      </div>
+      {brief.items.length === 0 && !problem && <p className="muted small">Nothing waiting on you in the connected sources.</p>}
+      {problem && <p className="muted small">{problem}</p>}
+      {briefGroups(brief.items).map((g) => {
+        const all = open.has(g.kind);
+        const shown = all ? g.items : g.items.slice(0, BRIEF_SHOWN);
+        return (
+          <div key={g.kind} className="waiting-group">
+            <h3 className="small">{g.label}</h3>
+            <ul className="waiting-list">
+              {shown.map((i, n) => (
+                <li key={`${i.source}-${i.ref ? `${i.ref.owner}/${i.ref.repo}#${i.ref.number}` : n}`} className="waiting-item">
+                  {isWebLink(i.url) ? (
+                    <a href={i.url} target="_blank" rel="noreferrer noopener" className="waiting-title">
+                      {i.title}
+                    </a>
+                  ) : (
+                    <span className="waiting-title">{i.title}</span>
+                  )}
+                  <span className="muted small">
+                    {briefRefText(i.ref) && <>{briefRefText(i.ref)} · </>}
+                    {i.why}
+                    {several && <> · {i.sourceName}</>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {g.items.length > shown.length && (
+              <button className="link small" onClick={() => setOpen(new Set(open).add(g.kind))}>
+                and {g.items.length - shown.length} more
+              </button>
+            )}
+          </div>
+        );
+      })}
     </section>
   );
 }
