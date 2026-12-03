@@ -13,6 +13,7 @@ import { AGENDA_KEY, readAgendaPrefs, TALK_NOTES_KEY, writeAgendaPref } from "./
 import { askApp, inApp, type AppAction } from "./key";
 import { SyncControl } from "./VaultPanel";
 import { FlagIcon } from "./icons";
+import { liveChecksModel } from "./cloud";
 
 function localStore(): Storage | null {
   try {
@@ -254,8 +255,7 @@ function Models({ data, settings }: { data: Data | null; settings: SettingsResul
   const models = data?.models ?? [];
   const local = (role: string) => models.find((m) => m.role === role && !m.cloud);
   const remote = (role: string) => models.find((m) => m.role === role && m.cloud);
-  // "Live checks": the decision model's chat model when Ollo has one set apart, else the decision model.
-  const liveChecks = value("DecisionChatModel") ?? local("decisions")?.name ?? value("DecisionModel");
+  const liveChecks = liveChecksModel(models, value);
   const keptLocal = (data?.projects ?? []).filter((p) => p.keepLocal && !p.archived);
   const row = (name: string, model: string | null | undefined, connected: boolean | undefined) => (
     <div className="model-pick">
@@ -276,7 +276,7 @@ function Models({ data, settings }: { data: Data | null; settings: SettingsResul
           <span className="muted small">LM Studio or Ollama. Nothing leaves your machines.</span>
           <div className="model-grid">
             {row("Summaries", local("summaries")?.name ?? value("Model"), local("summaries")?.connected)}
-            {row("Live checks", liveChecks, local("decisions")?.connected)}
+            {row("Live checks", liveChecks?.name, liveChecks?.connected)}
             {row("Search by meaning", local("search")?.name ?? value("EmbeddingModel"), local("search")?.connected)}
           </div>
         </div>

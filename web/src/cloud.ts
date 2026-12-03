@@ -12,6 +12,22 @@ export type ModelRow = {
 
 const roleLabel: Record<string, string> = { summaries: "Summaries", decisions: "Double-checks", search: "Search by meaning" };
 
+/**
+ * The model that answers the live checks on this Mac or network, for Settings → Models: one set apart for them (a
+ * decision chat model, or a decision model, as the health check lists it), else the summaries model, which answers them
+ * when none is (Decisions/Deciders.cs). Null only when no model is set at all.
+ */
+export function liveChecksModel(
+  models: readonly ModelRow[],
+  value: (name: string) => string | null,
+): { name: string; connected: boolean | undefined } | null {
+  const local = (role: string) => models.find((m) => m.role === role && !m.cloud);
+  const own = value("DecisionChatModel") ?? local("decisions")?.name ?? value("DecisionModel");
+  if (own) return { name: own, connected: local("decisions")?.connected };
+  const summaries = local("summaries")?.name ?? value("Model");
+  return summaries ? { name: `${summaries} (the summaries model)`, connected: local("summaries")?.connected } : null;
+}
+
 /** Whether any model in use is the cloud one. */
 export function cloudOn(models: readonly ModelRow[]): boolean {
   return models.some((m) => m.cloud);

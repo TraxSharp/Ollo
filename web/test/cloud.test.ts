@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { askNote, cloudOn, leftOutNote, LOCAL_ONLY_WAITING, modelKey, modelRowLabel, modelStatusLabel, waitsForLocal, writtenBy, writtenWhere, type ModelRow } from "../src/cloud.ts";
+import { askNote, cloudOn, leftOutNote, liveChecksModel, LOCAL_ONLY_WAITING, modelKey, modelRowLabel, modelStatusLabel, waitsForLocal, writtenBy, writtenWhere, type ModelRow } from "../src/cloud.ts";
 
 const local = (role: string, connected = true): ModelRow => ({ role, name: `local-${role}`, connected, cloud: false, provider: null });
 const cloud = (role: string, provider = "Claude"): ModelRow => ({ role, name: `cloud-${role}`, connected: true, cloud: true, provider });
@@ -62,3 +62,17 @@ test("the sidebar's status names the cloud provider (its pill says cloud), and t
 });
 
 const roleOf = (m: ModelRow, models: readonly ModelRow[]) => modelRowLabel(m, models);
+
+test("the live checks name the summaries model when none is set apart for them, never 'not set'", () => {
+  const none = () => null;
+  assert.deepEqual(liveChecksModel([local("summaries")], none), { name: "local-summaries (the summaries model)", connected: true });
+  assert.deepEqual(liveChecksModel([local("summaries", false)], none), { name: "local-summaries (the summaries model)", connected: false });
+  assert.deepEqual(liveChecksModel([], (n) => (n === "Model" ? "qwen" : null)), { name: "qwen (the summaries model)", connected: undefined });
+  assert.equal(liveChecksModel([], none), null);
+});
+
+test("a model set apart for the live checks is named itself, and a cloud one isn't taken for it", () => {
+  assert.deepEqual(liveChecksModel([local("summaries"), local("decisions", false)], () => null), { name: "local-decisions", connected: false });
+  assert.deepEqual(liveChecksModel([local("summaries")], (n) => (n === "DecisionChatModel" ? "qwen3.5-4b" : null)), { name: "qwen3.5-4b", connected: undefined });
+  assert.deepEqual(liveChecksModel([cloud("decisions"), local("summaries")], () => null), { name: "local-summaries (the summaries model)", connected: true });
+});
