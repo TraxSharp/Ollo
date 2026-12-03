@@ -38,6 +38,9 @@ public sealed class Review
 
     public IList<CorrectionSuggestion> Suggestions { get; } = [];
 
+    /// <summary>The issues and pull requests the meeting named (<see cref="Ollo.Context.MeetingReferences"/>).</summary>
+    public IReadOnlyList<MeetingReference> References { get; set; } = [];
+
     /// <summary>The project the meeting probably belongs in, when it is in none.</summary>
     public ProjectSuggestion? SuggestedProject { get; set; }
 

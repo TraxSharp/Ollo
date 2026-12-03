@@ -6,7 +6,7 @@ public sealed record AgendaItem
     /// <summary>Unique within the recording, stable while it lasts: what <c>POST /live/{id}/agenda/{item}</c> names.</summary>
     public required string Id { get; init; }
 
-    /// <summary><c>question</c>, <c>brief</c>, <c>action</c>, <c>decision</c>, <c>section</c>, <c>recall</c> or <c>reversal</c>.</summary>
+    /// <summary><c>question</c>, <c>brief</c>, <c>action</c>, <c>decision</c>, <c>section</c>, <c>recall</c>, <c>reversal</c> or <c>context</c>.</summary>
     public required string Kind { get; init; }
 
     /// <summary>
@@ -21,7 +21,8 @@ public sealed record AgendaItem
     /// <summary>
     /// question: <c>Open</c>, <c>Answered</c> or <c>Dropped</c>. brief: <c>Open</c>, <c>Done</c>, <c>Progressed</c> or
     /// <c>Blocked</c>. action: <c>Pending</c> (not asked yet), <c>You</c>, <c>SomeoneElse</c> or <c>Unclear</c>.
-    /// decision, section, recall: <c>Found</c>. reversal: <c>Reverses</c>.
+    /// decision, section, recall: <c>Found</c>. reversal: <c>Reverses</c>. context: <c>Looking</c>, <c>Found</c> or
+    /// <c>Missing</c> (no source knows it).
     /// </summary>
     public required string Status { get; init; }
 
@@ -45,4 +46,16 @@ public sealed record AgendaItem
 
     /// <summary>You kept it (<c>y</c>). Dismissed ones (<c>n</c>) are not sent at all.</summary>
     public required bool Kept { get; init; }
+
+    /// <summary>context: each source's view of the issue or pull request, side by side; null while they're asked.</summary>
+    public Ollo.Context.ContextCard? Card { get; init; }
+
+    /// <summary>
+    /// context: the answer the meeting seems to have settled for a source's waiting question (the option agreed on, or
+    /// the words that answer it), for you to send or not; null when there's none, or the question has changed since.
+    /// </summary>
+    public Ollo.Context.ContextSuggestion? Suggestion { get; init; }
+
+    /// <summary>action, decision: where you filed it (an issue, a comment, an idea…), each with its link; empty until you do.</summary>
+    public IReadOnlyList<Ollo.Context.FiledWork> Filed { get; init; } = [];
 }

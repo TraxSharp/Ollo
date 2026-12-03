@@ -48,6 +48,10 @@ public sealed record EntryContext
     [MaxLength(EntryLimits.Reviewed)]
     public ReviewedItem[]? Reviewed { get; init; }
 
+    /// <summary>The action items and decisions you filed out of the meeting, and where each went. Absent on older entries.</summary>
+    [MaxLength(EntryLimits.Filed)]
+    public FiledItem[]? Filed { get; init; }
+
     /// <summary>The meeting type you chose for this meeting (its key); null follows the project's. Absent on older entries.</summary>
     [MaxLength(MeetingTypesMachine.LongestKey)]
     public string? MeetingType { get; init; }

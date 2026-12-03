@@ -2,7 +2,8 @@ namespace Ollo.Auth;
 
 /// <summary>
 /// The keys the Mac app hands its child host over stdin (Ollo:KeysFromStdin): one <c>Sync=&lt;key&gt;</c> or
-/// <c>User=&lt;key&gt;</c> per line, and <c>Cloud=&lt;key&gt;</c> for the opt-in cloud model's API key, ended by a blank
+/// <c>User=&lt;key&gt;</c> per line, <c>Cloud=&lt;key&gt;</c> for the opt-in cloud model's API key and
+/// <c>GitHub=&lt;token&gt;</c> for the GitHub context source (Context/ContextOptions.cs), ended by a blank
 /// line or the end of input. Other names are ignored, so nothing but those keys can be set this way.
 /// </summary>
 public static class KeysFromStdin
@@ -12,6 +13,7 @@ public static class KeysFromStdin
         ["Sync"] = "Ollo:Keys:Sync",
         ["User"] = "Ollo:Keys:User",
         ["Cloud"] = "Ollo:Cloud:ApiKey",
+        ["GitHub"] = "Ollo:Context:GitHub:Token",
     };
 
     /// <summary>Reads the host's own stdin. Opened as a file (macOS and Linux), since only input is read here.</summary>

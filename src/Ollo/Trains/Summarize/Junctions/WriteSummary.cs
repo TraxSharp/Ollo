@@ -26,6 +26,7 @@ public class WriteSummary(MeetingPaths paths, ModelClient model, TimeProvider cl
             Reversals = [.. input.Reversals],
             Suggestions = [.. input.Suggestions],
             SuggestedProject = input.SuggestedProject,
+            References = [.. input.References],
             Skipped = input.Skipped.Count == 0 ? null : [.. input.Skipped],
         };
         await AtomicFile.WriteAllTextAsync(paths.Summary(input.Sha256), JsonSerializer.Serialize(summary, Json), CancellationToken).ConfigureAwait(false);

@@ -11,6 +11,9 @@ public static class AgendaKinds
     public const string Recall = "recall";
     public const string Reversal = "reversal";
 
+    /// <summary>An issue or pull request named in the meeting, with what the context sources know of it (Context/).</summary>
+    public const string Context = "context";
+
     public const string Open = "Open";
     public const string Pending = "Pending";
     public const string Found = "Found";
@@ -18,4 +21,10 @@ public static class AgendaKinds
     public const string Done = "Done";
     public const string Answered = "Answered";
     public const string Dropped = "Dropped";
+
+    /// <summary>context: the sources are being asked.</summary>
+    public const string Looking = "Looking";
+
+    /// <summary>context: no source knows it.</summary>
+    public const string Missing = "Missing";
 }

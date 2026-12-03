@@ -12,6 +12,9 @@ public enum AskKind
     /// <summary>FollowQuestion: answered, still open or dropped? (per open question)</summary>
     Question,
 
+    /// <summary>Settle: which of its answers did the room agree on, if any? (per question a source waits on, on a context card)</summary>
+    Settle,
+
     /// <summary>FollowUpItem: done, progressed, blocked or not mentioned? (per Brief item)</summary>
     Brief,
 

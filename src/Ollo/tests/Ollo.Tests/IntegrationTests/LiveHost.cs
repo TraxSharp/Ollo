@@ -30,7 +30,8 @@ public sealed class LiveHost : IAsyncDisposable
 
     /// <param name="decisionModel">The fake System One decision model answers; false: the chat model does.</param>
     /// <param name="decisionChatModel">Without <paramref name="decisionModel"/>: the decision chat model's name, if any.</param>
-    public LiveHost(bool decisionModel = true, string? decisionChatModel = null)
+    /// <param name="source">One more context source, beside GitHub (not set up here).</param>
+    public LiveHost(bool decisionModel = true, string? decisionChatModel = null, Ollo.Context.IContextSource? source = null)
     {
         _root = Path.Combine(Path.GetTempPath(), "ollo-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_root);
@@ -48,6 +49,8 @@ public sealed class LiveHost : IAsyncDisposable
                 .ConfigureServices(services =>
                 {
                     services.Replace(ServiceDescriptor.Singleton<IToolRunner>(tools));
+                    if (source is not null)
+                        services.AddSingleton(source);
                     services.AddHttpClient<ModelClient>().ConfigurePrimaryHttpMessageHandler(() => model).SetHandlerLifetime(Timeout.InfiniteTimeSpan);
                     services.AddHttpClient(Ollo.Decisions.Deciders.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => model).SetHandlerLifetime(Timeout.InfiniteTimeSpan);
                 })
@@ -77,9 +80,7 @@ public sealed class LiveHost : IAsyncDisposable
     /// <summary>A project with one summarized meeting: the fake model's notes (decision "Ship it", action "You: Send the notes").</summary>
     public async Task<string> ProjectWithAMeeting(string name)
     {
-        using var created = await Post($"mutation {{ dispatch {{ createProject(input: {{ name: \"{name}\" }}) {{ output {{ key problem }} }} }} }}").ConfigureAwait(false);
-        var project = created.RootElement.GetProperty("data").GetProperty("dispatch").GetProperty("createProject").GetProperty("output").GetProperty("key").GetString()
-            ?? throw new AssertionException("no project key");
+        var project = await CreateProject(name).ConfigureAwait(false);
         var sha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(name)));
         await Do("announceMeeting", $"{{ fileName: \"{name}.m4a\", sizeBytes: {name.Length}, sha256: \"{sha}\" }}", SyncKey).ConfigureAwait(false);
         Directory.CreateDirectory(Path.Combine(_root, "intake"));
@@ -91,6 +92,14 @@ public sealed class LiveHost : IAsyncDisposable
         await WaitFor(sha, "Summarized").ConfigureAwait(false);
         await Health().ConfigureAwait(false); // the summary has let go of the model
         return project;
+    }
+
+    /// <summary>A new project, by its name; answers its key.</summary>
+    public async Task<string> CreateProject(string name)
+    {
+        using var created = await Post($"mutation {{ dispatch {{ createProject(input: {{ name: \"{name}\" }}) {{ output {{ key problem }} }} }} }}").ConfigureAwait(false);
+        return created.RootElement.GetProperty("data").GetProperty("dispatch").GetProperty("createProject").GetProperty("output").GetProperty("key").GetString()
+            ?? throw new AssertionException("no project key");
     }
 
     /// <summary>

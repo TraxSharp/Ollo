@@ -48,6 +48,19 @@ public class EntryDeltasTests
     }
 
     [Test]
+    public void WhatWasFiled_IsKeptPerSource_AndFilingAgainThereReplacesIt()
+    {
+        static FiledItem Filed(string source, string url) =>
+            new() { Kind = "action", Text = "Send the notes", Source = source, How = "issue", Target = "acme/web", Url = url, Title = "Send the notes", At = "2026-12-03T15:00:00Z" };
+        var first = EntryDeltas.RecordFiled(Entry(), Input(new RecordFiledInput { Filed = Filed("github", "u1") }));
+        var both = EntryDeltas.RecordFiled(first, Input(new RecordFiledInput { Filed = Filed("server:tracker.example.org", "u2") }));
+        var again = EntryDeltas.RecordFiled(both, Input(new RecordFiledInput { Filed = Filed("github", "u3") with { Text = " send the notes " } }));
+
+        Assert.That((Read(again).Filed ?? []).Select(f => (f.Source, f.Url)), Is.EquivalentTo(new[] { ("server:tracker.example.org", "u2"), ("github", "u3") }));
+        Assert.That(Read(EntryDeltas.Forget(again, input: null)).Filed, Is.Null, "a discarded meeting forgets what was filed");
+    }
+
+    [Test]
     public void NotesAdded_AreMergedInTimeOrder_WithoutDuplicates()
     {
         var first = EntryDeltas.AddMarks(Entry(), Input(new AddMarksInput { Marks = [new Mark { At = 5, Text = "later" }] }));

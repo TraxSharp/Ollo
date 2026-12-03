@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ollo.Catalog;
+using Ollo.Context;
 using Ollo.Decisions;
 using Ollo.Index;
 using Ollo.Summaries;
@@ -10,6 +11,7 @@ using Ollo.Trains.Live.Questions;
 using Ollo.Trains.Live.Recall;
 using Ollo.Trains.Live.Sections;
 using Ollo.Trains.Live.Tag;
+using Trax.Core.Decisions;
 using Trax.Effect.Services.ServiceTrain;
 
 namespace Ollo.Live.Agenda;
@@ -67,7 +69,8 @@ public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, 
                 ? []
                 : agenda.Following(AgendaKinds.Brief, e => !string.Equals(e.Status, AgendaKinds.Done, StringComparison.Ordinal) && string.Equals(e.Project, routedFor, StringComparison.Ordinal))
                     .OrderByDescending(e => Likeness.Share(Words.Of(e.Text), words)).ThenBy(e => e.Asked).Select(e => e.Id).ToList(),
-            agenda.Sections.Select(s => s.Name).ToList()
+            agenda.Sections.Select(s => s.Name).ToList(),
+            agenda.Following(AgendaKinds.Context, e => Waiting(e) is not null).OrderByDescending(e => e.At ?? double.MaxValue).Select(e => e.Id).ToList()
         );
         await Batch(plan.Select(a => First(tick, a, memory, ct)).ToList()).ConfigureAwait(false);
         if (on)
@@ -109,6 +112,7 @@ public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, 
             AskKind.Recall => () => Recall(tick, memory, ct),
             AskKind.Question => () => Question(tick, (ask.Target ?? ""), ct),
             AskKind.Brief => () => Brief(tick, (ask.Target ?? ""), ct),
+            AskKind.Settle => () => Settle(tick.Session.Agenda, tick.Window, tick.At, (ask.Target ?? ""), ct),
             _ => () => Section(tick, (ask.Target ?? ""), ct),
         };
 
@@ -200,6 +204,67 @@ public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, 
             }
         });
     }
+
+    /// <summary>
+    /// Whether the newest lines settle the question a source waits on (a design review's): which of its options the
+    /// room agreed on, or, for one that takes words, whether they answer it. The options are the question's own, so the
+    /// choice is put together here rather than declared; above <see cref="SuggestAt"/> it shows on the card as a
+    /// suggestion, which nothing sends until you press it.
+    /// </summary>
+    internal async Task Settle(LiveAgenda agenda, LiveWindow lines, double at, string id, CancellationToken ct)
+    {
+        if (agenda.Following(AgendaKinds.Context, e => string.Equals(e.Id, id, StringComparison.Ordinal)).FirstOrDefault() is not { } entry
+            || Waiting(entry) is not { } waiting)
+            return;
+        var (source, question) = waiting;
+        var words = question.Options.Count == 0;
+        List<Criterion> options = words
+            ? [new Criterion("Answered", "These lines give an answer to the question."), new Criterion(NotYet, "These lines don't answer it.")]
+            : [
+                .. question.Options.Select((o, i) => new Criterion(
+                    string.Create(CultureInfo.InvariantCulture, $"Option{i + 1}"), o.Description is { Length: > 0 } d ? $"{o.Label}: {d}" : o.Label)),
+                new Criterion(NotYet, "The lines don't settle on any of these options (yet)."),
+            ];
+        var asks = new ChoiceQuestion(
+            "settled",
+            words
+                ? "A meeting has this open question from a design session in front of it. Do the newest lines give an answer to it?"
+                : "A meeting has this open question from a design session in front of it. Did the people in the newest lines agree on one of these answers? Choose the one they agreed on, or NotYet when they didn't settle it.",
+            options);
+        var window = new SettleWindow { Question = question.Text, Before = lines.Before, LastLines = lines.LastLines };
+        var scope = scopes.CreateAsyncScope();
+        DecisionResult result;
+        await using (scope.ConfigureAwait(false))
+            result = await scope.ServiceProvider.GetRequiredService<IDecider>().Decide(new DecisionRequest("SettleQuestion", window, [asks]), ct).ConfigureAwait(false);
+        if (!result.Answers.TryGetValue("settled", out var answer) || answer is not ChoiceAnswer { Choice: var choice, Confidence: var confidence }
+            || string.Equals(choice, NotYet, StringComparison.Ordinal) || confidence < SuggestAt)
+            return;
+        var option = words ? null : question.Options.ElementAtOrDefault(int.Parse(choice.AsSpan("Option".Length), CultureInfo.InvariantCulture) - 1)?.Label;
+        if (!words && option is null)
+            return;
+        agenda.Change(id, e => e.Suggestion = new ContextSuggestion
+        {
+            Source = source, Question = question.Id, Option = option, Words = words ? Said(lines.LastLines) : null,
+            Confidence = Math.Round(confidence, 3, MidpointRounding.AwayFromZero), At = at,
+        });
+    }
+
+    /// <summary>The choice that means the lines settle nothing.</summary>
+    private const string NotYet = "NotYet";
+
+    /// <summary>From this sure on, what a meeting seems to have settled shows on its card.</summary>
+    public const double SuggestAt = 0.7;
+
+    /// <summary>
+    /// The question a context card's source waits on that the meeting can settle: one that asks one thing (with options,
+    /// or words). One of several parts is answered on the card by hand.
+    /// </summary>
+    internal static (string Source, ContextQuestion Question)? Waiting(AgendaEntry entry) =>
+        entry.Card?.Facets.FirstOrDefault(f => f.Question is { Parts.Count: 0 }) is { Question: { } question } facet ? (facet.Source, question) : null;
+
+    /// <summary>The lines without their <c>[m:ss] Speaker:</c> marks, as words to send.</summary>
+    internal static string Said(string lines) =>
+        string.Join(' ', lines.Split('\n').Select(l => l.IndexOf(']', StringComparison.Ordinal) is var close and >= 0 && l.IndexOf(": ", close, StringComparison.Ordinal) is var colon and >= 0 ? l[(colon + 2)..] : l)).Trim();
 
     private async Task Section(LiveTick tick, string name, CancellationToken ct)
     {

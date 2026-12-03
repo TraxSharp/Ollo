@@ -30,6 +30,12 @@ public sealed record MeetingSummary
     /// <summary>The project the decision model thinks the meeting belongs in, when it had none. Null: no suggestion.</summary>
     public ProjectSuggestion? SuggestedProject { get; init; }
 
+    /// <summary>
+    /// The issues and pull requests the meeting named, with the turns that named them (no model). Kept for every meeting,
+    /// Keep-local ones too: it stays here. Null before references were looked for.
+    /// </summary>
+    public IReadOnlyList<MeetingReference>? References { get; init; }
+
     /// <summary>What the decision model could not check, when it was not available (the notes are kept anyway).</summary>
     public IReadOnlyList<string>? Skipped { get; init; }
 }

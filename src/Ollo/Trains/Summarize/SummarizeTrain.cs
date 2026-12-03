@@ -6,7 +6,7 @@ namespace Ollo.Trains.Summarize;
 
 /// <summary>
 /// Turns a transcript into notes (gist, summary, decisions, action items, open questions) with the chat model, then
-/// checks them: each decision and action item against the turns it cites, the words the model thinks were misheard,
+/// notes the issues and pull requests it named (no model), then checks them: each decision and action item against the turns it cites, the words the model thinks were misheard,
 /// the project's open action items from earlier meetings, and its earlier decisions. A transcript too long for one call
 /// is summarized in parts, then the parts' notes are merged.
 /// </summary>
@@ -23,6 +23,7 @@ public class SummarizeTrain : ServiceTrain<SummarizeInput, SummarizeOutput>, ISu
         Chain<LoadTranscript>()
             .Chain<AskModel>()
             .Chain<StartReview>()
+            .Chain<SpotReferences>()
             .Chain<IndexMeeting>()
             .Chain<CheckNotes>()
             .Chain<CheckSuggestions>()

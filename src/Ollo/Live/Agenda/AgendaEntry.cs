@@ -47,10 +47,24 @@ internal sealed class AgendaEntry
 
     public string? Before { get; init; }
 
+    /// <summary>context: the reference's key (<see cref="Ollo.Context.ContextRef.Key"/>), so it is looked up once a meeting.</summary>
+    public string? Ref { get; init; }
+
+    /// <summary>context: what the sources know, once they answered.</summary>
+    public Ollo.Context.ContextCard? Card { get; set; }
+
+    /// <summary>context: what the meeting seems to have settled for a source's waiting question, once a check thinks so.</summary>
+    public Ollo.Context.ContextSuggestion? Suggestion { get; set; }
+
+    /// <summary>action, decision: where you filed it out of the meeting (changed under the agenda's lock).</summary>
+    public List<Ollo.Context.FiledWork> Filed { get; } = [];
+
     public AgendaItem View(Func<string, string> fix) =>
         new()
         {
             Id = Id, Kind = Kind, Text = fix(Text), At = At, Status = Status, StatusAt = StatusAt, Owner = Owner is null ? null : fix(Owner),
             Section = Section, From = From, Now = Now is null ? null : fix(Now), Probability = Math.Round(Probability, 3, MidpointRounding.AwayFromZero), Kept = Kept,
+            Card = Card, Suggestion = Card?.Facets.Any(f => f.Question?.Id is { } q && string.Equals(q, Suggestion?.Question, StringComparison.Ordinal)) == true ? Suggestion : null,
+            Filed = [.. Filed],
         };
 }

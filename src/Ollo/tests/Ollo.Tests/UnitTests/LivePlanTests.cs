@@ -95,4 +95,13 @@ public class LivePlanTests
         Assert.That(LivePlan.Fit(asks, budget: 3).Select(a => a.Kind), Is.EqualTo(new[] { AskKind.Tag }));
         Assert.That(LivePlan.Fit(asks, budget: 2), Is.Empty);
     }
+
+    [Test]
+    public void TheQuestionsSourcesWaitOn_ComeAfterTheMeetingsOwn_AtMostTwo()
+    {
+        var plan = LivePlan.First(agenda: true, recall: false, Many("q", 1), Many("b", 1), [], settle: Many("c", 3));
+
+        Assert.That(plan.Select(a => a.Kind), Is.EqualTo(new[] { AskKind.Tag, AskKind.Question, AskKind.Settle, AskKind.Settle, AskKind.Brief }));
+        Assert.That(plan.Where(a => a.Kind == AskKind.Settle).Select(a => a.Target), Is.EqualTo(Many("c", LivePlan.MostSettle)));
+    }
 }

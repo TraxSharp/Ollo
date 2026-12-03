@@ -48,8 +48,18 @@ public sealed record LiveAgendaView
     /// <summary>Cards from earlier meetings (kinds <c>recall</c> and <c>reversal</c>), latest first.</summary>
     public required IReadOnlyList<AgendaItem> Recalls { get; init; }
 
+    /// <summary>Issues and pull requests named in the meeting (kind <c>context</c>), latest first, with what the context sources know.</summary>
+    public required IReadOnlyList<AgendaItem> Context { get; init; }
+
     /// <summary>Brief items never mentioned and questions still open: the same items as in their lists, shown at the bottom.</summary>
     public required IReadOnlyList<AgendaItem> NotDiscussed { get; init; }
+
+    /// <summary>
+    /// What waits on you in the context sources (reviews, your failing pull requests, assigned issues, questions), read
+    /// at the start, before anyone speaks; each marked discussed once its reference is named. Empty in a project that keeps
+    /// its meetings local.
+    /// </summary>
+    public required IReadOnlyList<AgendaWaiting> Waiting { get; init; }
 
     /// <summary>You and the call side so far; null with the agenda off.</summary>
     public LiveTalk? Talk { get; init; }

@@ -68,7 +68,7 @@ Feature: The views
     Given Ada uses Ollo in a browser
     When Ada opens Ollo
     And Ada opens Settings
-    Then the settings sections are "General, Recording, Models, Live agenda, Calendar, Meeting types, Notes and sync, AI apps (MCP), Keys"
+    Then the settings sections are "General, Recording, Models, Live agenda, Calendar, Meeting types, Notes and sync, Connections, AI apps (MCP), Keys"
     When Ada opens the "Models" settings
     Then the models offered are "On this Mac or my network, Anthropic, OpenAI, Another provider"
     And "On this Mac or my network" is the models chosen

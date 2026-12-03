@@ -16,6 +16,7 @@ public static class EntryDeltas
     public const string AddMarksName = "entry:add-marks";
     public const string AutoTagName = "entry:auto-tag";
     public const string ForgetName = "entry:forget";
+    public const string RecordFiledName = "entry:record-filed";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -47,6 +48,17 @@ public static class EntryDeltas
         return With(context, "reviewed", reviewed);
     }
 
+    /// <summary>Adds one filed item to the ones there; the same item filed again to the same source replaces its record.</summary>
+    public static JsonObject RecordFiled(JsonObject context, JsonNode? input)
+    {
+        var item = Read<RecordFiledInput>(input).Filed;
+        var filed = (Read<EntryContext>(context).Filed ?? [])
+            .Where(f => !(string.Equals(f.Kind, item.Kind, StringComparison.Ordinal) && Reviewing.Same(f.Text, item.Text) && string.Equals(f.Source, item.Source, StringComparison.Ordinal)))
+            .ToList();
+        filed.Add(item);
+        return With(context, "filed", filed);
+    }
+
     /// <summary>Adds notes at moments to the ones there (one already there is not added twice), in time order.</summary>
     public static JsonObject AddMarks(JsonObject context, JsonNode? input)
     {
@@ -74,7 +86,7 @@ public static class EntryDeltas
         return next;
     }
 
-    /// <summary>Keeps only the entry's key: title, notes, tags, marks, speaker names, ticks and reviews all go.</summary>
+    /// <summary>Keeps only the entry's key: title, notes, tags, marks, speaker names, ticks, reviews and what was filed all go.</summary>
     public static JsonObject Forget(JsonObject context, JsonNode? input) =>
         new() { ["sha256"] = context["sha256"]?.DeepClone(), ["tags"] = new JsonArray() };
 

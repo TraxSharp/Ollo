@@ -38,4 +38,7 @@ public enum EntryTrigger
 
     /// <summary>The meeting was discarded: everything you wrote about it goes.</summary>
     Forget,
+
+    /// <summary>Records one action item or decision filed out of the meeting (an issue, an idea…), and where it went.</summary>
+    RecordFiled,
 }

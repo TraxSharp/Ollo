@@ -17,6 +17,8 @@
 //   Ollo:EmbeddingModel     optional: an embedding model on that server (/embeddings), such as qwen3-embedding-0.6b
 //   Ollo:Cloud:*            optional, off by default: a cloud model (anthropic, openai or custom) for meetings outside
 //                           Keep-local projects; needs :Consent and the secret :ApiKey (Cloud/CloudOptions.cs)
+//   Ollo:Context:*          optional, off by default: context sources a live meeting looks issues and pull requests up
+//                           in (GitHub with the secret :GitHub:Token, context servers at :Servers:N:Url) (Context/)
 //   Ollo:TimeZone          the time zone for the Obsidian notes' dates and file names
 //   Ollo:AllowedHosts       the Host names it answers to, ;-separated (default localhost;127.0.0.1;[::1]; * for any)
 //   ConnectionStrings:Trax      optional; defaults to SQLite at <DataRoot>/meetings.db
@@ -189,6 +191,8 @@ builder.Services.AddHostedService(services => services.GetRequiredService<LiveEn
 builder.Services.AddSingleton<Ollo.Live.Agenda.LiveChecks>();
 builder.Services.AddScoped<Ollo.Live.Agenda.ProjectMemories>();
 builder.Services.AddSingleton<LiveTagger>();
+// Context sources (Context/): GitHub and context servers; each off until set up. Only references go out, never the transcript.
+Ollo.Context.ContextSetup.AddContextSources(builder.Services);
 builder.Services.AddHostedService(services => services.GetRequiredService<LiveTagger>());
 
 // The page's documents (web/src/graphql, registered from the client.documents.json trax client writes) run by id.
@@ -232,6 +236,8 @@ app.MapRecordingUpload();
 app.MapRecordingAudio();
 app.MapLiveAudio();
 Ollo.Live.Agenda.LiveAgendaRoutes.MapLiveAgenda(app);
+Ollo.Context.ContextRoutes.MapContext(app);
+Ollo.Context.FilingRoutes.MapFiling(app);
 app.MapNoteFiles();
 // "Open in Browser" from the Mac app hands the page the user key through a one-time code (Intake/KeyHandoff.cs).
 app.MapKeyHandoff();

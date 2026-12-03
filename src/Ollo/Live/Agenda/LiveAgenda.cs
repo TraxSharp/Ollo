@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ollo.Context;
 using Ollo.Machines;
 
 namespace Ollo.Live.Agenda;
@@ -26,6 +27,9 @@ public sealed class LiveAgenda
     private IReadOnlyList<TypeSection> _sections = [];
     private string? _sectionsFor = "";
     private LiveCatchUp? _catchUp;
+    private ContextBrief? _waiting;
+    private bool _waitingDue = true;
+    private readonly HashSet<string> _filing = new(StringComparer.Ordinal);
 
     /// <summary>The project the recording is filed under (the Brief's), or null: whether it keeps its meetings local decides where the live checks go.</summary>
     public string? ProjectKey
@@ -60,6 +64,9 @@ public sealed class LiveAgenda
                 _project = settings.ProjectKey;
                 _memory = ProjectMemory.None;
                 _entries.RemoveAll(e => string.Equals(e.Kind, AgendaKinds.Brief, StringComparison.Ordinal));
+                // What waits on you is read again for the new project: never for one that keeps its meetings local.
+                _waiting = null;
+                _waitingDue = true;
             }
             if (settings.SetsType)
                 _type = settings.MeetingType;
@@ -105,6 +112,29 @@ public sealed class LiveAgenda
         }
     }
 
+    /// <summary>Whether what waits on you is still to be read, and for which project (whether it keeps local decides if it may be).</summary>
+    internal (bool Due, string? Project) WaitingToRead()
+    {
+        lock (_gate)
+            return (_waitingDue, _project);
+    }
+
+    /// <summary>
+    /// What waits on you, read for <paramref name="project"/>; null for a project that keeps local (nothing is asked, and
+    /// nothing shown). Ignored when the recording was filed elsewhere meanwhile. A brief with a source that failed is
+    /// read again (<see cref="ContextSources.BriefFor"/> later, when the sources' copy runs out).
+    /// </summary>
+    internal void SetWaiting(string? project, ContextBrief? brief)
+    {
+        lock (_gate)
+        {
+            if (!string.Equals(project, _project, StringComparison.Ordinal))
+                return;
+            _waiting = brief;
+            _waitingDue = brief is { Problems.Count: > 0 };
+        }
+    }
+
     /// <summary>The meeting type whose sections are still to be found, or null when they are (General has none).</summary>
     internal (bool Due, string? Type) SectionsToRead()
     {
@@ -138,6 +168,7 @@ public sealed class LiveAgenda
             {
                 Id = NewId(entry.Kind), Kind = entry.Kind, Text = entry.Text, At = entry.At, Status = entry.Status, Owner = entry.Owner, Section = entry.Section,
                 From = entry.From, Now = entry.Now, Probability = entry.Probability, Run = entry.Run, Lines = entry.Lines, Before = entry.Before,
+                Ref = entry.Ref, Card = entry.Card,
             };
             _entries.Add(added);
             return added.Id;
@@ -149,6 +180,66 @@ public sealed class LiveAgenda
     {
         lock (_gate)
             return _entries.Exists(e => string.Equals(e.Kind, kind, StringComparison.Ordinal) && e.From == from && string.Equals(e.Text, text, StringComparison.Ordinal));
+    }
+
+    /// <summary>Whether this issue or pull request is already on the agenda (or was dismissed): each is looked up once a meeting.</summary>
+    internal bool ShowsRef(string key)
+    {
+        lock (_gate)
+            return _entries.Exists(e => string.Equals(e.Kind, AgendaKinds.Context, StringComparison.Ordinal) && string.Equals(e.Ref, key, StringComparison.Ordinal));
+    }
+
+    /// <summary>A context item's reference (<c>owner/repo#n</c>, as first named) and card, by item id; null when there is no such item or it has no card yet.</summary>
+    internal (string Ref, Ollo.Context.ContextCard? Card)? ContextItem(string id)
+    {
+        lock (_gate)
+            return _entries.Find(e => string.Equals(e.Id, id, StringComparison.Ordinal) && string.Equals(e.Kind, AgendaKinds.Context, StringComparison.Ordinal)) is { } entry
+                ? (entry.Text, entry.Card)
+                : null;
+    }
+
+    /// <summary>The issues and pull requests named in the meeting and not dismissed (<c>owner/repo#n</c>), latest first.</summary>
+    internal IReadOnlyList<string> ContextRefs()
+    {
+        lock (_gate)
+            return _entries.Where(e => e.Kind is AgendaKinds.Context && !e.Dismissed).Reverse().Select(e => e.Text).ToList();
+    }
+
+    /// <summary>
+    /// An action or decision as it would be filed: its kind, text (as heard: corrections are applied by the caller),
+    /// status, the lines it was raised in and where it was filed already; null for no such item, or one of another kind.
+    /// </summary>
+    internal (string Kind, string Text, string Status, string? Lines, IReadOnlyList<Ollo.Context.FiledWork> Filed)? WorkItem(string id)
+    {
+        lock (_gate)
+            return _entries.Find(e => string.Equals(e.Id, id, StringComparison.Ordinal) && e.Kind is AgendaKinds.Action or AgendaKinds.Decision) is { } entry
+                ? (entry.Kind, entry.Text, entry.Status, entry.Lines, entry.Filed.ToList())
+                : null;
+    }
+
+    /// <summary>
+    /// Starts filing an item to one source: false when it was filed there already, or is being filed there now (a
+    /// second click), so the same item never goes to the same source twice. <see cref="EndFiling"/> ends it.
+    /// </summary>
+    internal bool StartFiling(string id, string source)
+    {
+        lock (_gate)
+        {
+            if (_entries.Find(e => string.Equals(e.Id, id, StringComparison.Ordinal)) is not { } entry || entry.Filed.Exists(f => string.Equals(f.Source, source, StringComparison.Ordinal)))
+                return false;
+            return _filing.Add(id + "\n" + source);
+        }
+    }
+
+    /// <summary>Ends filing an item to a source: with what it became, or null when it failed (it may be tried again).</summary>
+    internal void EndFiling(string id, string source, Ollo.Context.FiledWork? filed)
+    {
+        lock (_gate)
+        {
+            _filing.Remove(id + "\n" + source);
+            if (filed is not null)
+                _entries.Find(e => string.Equals(e.Id, id, StringComparison.Ordinal))?.Filed.Add(filed);
+        }
     }
 
     /// <summary>The items of one kind the checks still follow, as copies to read outside the lock.</summary>
@@ -221,7 +312,7 @@ public sealed class LiveAgenda
             var view = new LiveAgendaView
             {
                 On = _on, TalkNotes = _talkNotes, ProjectKey = _project, MeetingType = _type, EndsAt = _endsAt, WrapUp = wrapUp,
-                Questions = [], Brief = [], Actions = [], Decisions = [], Sections = [], Recalls = [], NotDiscussed = [], CatchUp = _catchUp,
+                Questions = [], Brief = [], Actions = [], Decisions = [], Sections = [], Recalls = [], Context = [], NotDiscussed = [], Waiting = [], CatchUp = _catchUp,
             };
             return _on ? Filled(view, fix, lines) : view;
         }
@@ -242,10 +333,24 @@ public sealed class LiveAgenda
             Decisions = Of(AgendaKinds.Decision, d => d),
             Sections = _sections.Select(s => new AgendaSection(s.Name, Of(AgendaKinds.Section, x => x.Where(e => string.Equals(e.Section, s.Name, StringComparison.Ordinal))))).ToList(),
             Recalls = shown.Where(e => e.Kind is AgendaKinds.Recall or AgendaKinds.Reversal).Reverse().Select(e => e.View(fix)).ToList(),
+            Context = shown.Where(e => e.Kind is AgendaKinds.Context).Reverse().Select(e => e.View(fix)).ToList(),
             NotDiscussed = shown.Where(e => (e.Kind is AgendaKinds.Brief or AgendaKinds.Question) && IsOpen(e)).OrderBy(e => e.Kind is AgendaKinds.Question).Select(e => e.View(fix)).ToList(),
+            Waiting = Waiting(),
             Talk = TalkTime.Of(lines, _talkNotes),
         };
     }
+
+    /// <summary>What waits on you, each marked discussed once its issue or pull request has a card on the agenda.</summary>
+    private List<AgendaWaiting> Waiting() =>
+        (_waiting?.Items ?? [])
+            .Select(i =>
+            {
+                var card = i.Ref is { } target
+                    ? _entries.Find(e => string.Equals(e.Kind, AgendaKinds.Context, StringComparison.Ordinal) && string.Equals(e.Ref, target.Key, StringComparison.Ordinal))
+                    : null;
+                return AgendaWaiting.Of(i, discussed: card is not null, card is { Dismissed: false } ? card.Id : null);
+            })
+            .ToList();
 
     private string NewId(string kind) => string.Create(CultureInfo.InvariantCulture, $"{kind[0]}{++_next}");
 }

@@ -90,6 +90,11 @@ public sealed class LiveSession : IDisposable
     /// <summary>The live agenda: what the live checks found, and what the page set for it.</summary>
     public LiveAgenda Agenda { get; } = new();
 
+    /// <summary>How many lines have been read for issues and pull requests (<see cref="LiveContext"/>), and the repository last named.</summary>
+    internal int ContextRead { get; set; }
+
+    internal Ollo.Context.KnownRepository? ContextFocus { get; set; }
+
     /// <summary>How many lines the tagger has read (<see cref="LiveTagger"/>).</summary>
     internal int Tagged { get; set; }
 

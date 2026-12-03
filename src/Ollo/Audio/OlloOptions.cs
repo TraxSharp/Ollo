@@ -116,4 +116,10 @@ public sealed class OlloOptions
 
     /// <summary>The opt-in cloud model (<c>Ollo:Cloud:*</c>, Cloud/CloudOptions.cs): off unless set and agreed to.</summary>
     public Cloud.CloudOptions Cloud { get; set; } = new();
+
+    /// <summary>Context sources (<c>Ollo:Context:*</c>, Context/ContextOptions.cs): GitHub and context servers; each off until set up.</summary>
+    public Context.ContextOptions Context { get; set; } = new();
+
+    /// <summary>How often a live meeting's newest lines are read for issues and pull requests (no model: as soon as they're heard).</summary>
+    public TimeSpan LiveContextEvery { get; set; } = TimeSpan.FromSeconds(3);
 }

@@ -13,6 +13,7 @@ public static class McpToolList
     public const string Actions = "list_action_items";
     public const string Projects = "list_projects";
     public const string Recent = "recent_meetings";
+    public const string About = "meetings_about";
 
     public static JsonArray Tools() =>
     [
@@ -25,6 +26,17 @@ public static class McpToolList
                 ("limit", Prop("integer", "How many meetings, 1 to 25. Default 10.")),
                 ("offset", Prop("integer", "Skip this many, for the next page. Default 0."))),
             "query"),
+        Tool(About, "Meetings about an issue or pull request",
+            "The meetings that named a GitHub issue or pull request (or any in a repository), newest first: date, title, project, "
+            + "gist, the lines around each mention with who said them and when, and the decisions and action items that came "
+            + "from those moments. Use it before asking people what a meeting already settled about the issue. get_meeting with "
+            + "an id has the whole notes.",
+            Properties(
+                ("ref", Prop("string", "owner/repo#number, owner/repo (anything in it), repo#number, or a GitHub link to an issue or pull request.")),
+                ("project", Prop("string", "Only meetings in this project (its name or key, from list_projects).")),
+                ("limit", Prop("integer", "How many meetings, 1 to 25. Default 10.")),
+                ("offset", Prop("integer", "Skip this many, for the next page. Default 0."))),
+            "ref"),
         Tool(Get, "Read one meeting's notes",
             "A meeting's summary, decisions, action items (owner, done or not), open questions and the user's own notes. "
             + "With include_transcript, also its transcript with speaker names, a page at a time.",

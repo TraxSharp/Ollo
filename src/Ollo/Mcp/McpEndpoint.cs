@@ -32,6 +32,7 @@ public static class McpEndpoint
     {
         services.AddScoped<McpLibrary>();
         services.AddScoped<McpSearch>();
+        services.AddScoped<McpMeetingsAbout>();
         services.AddScoped<McpMeetingTool>();
         services.AddScoped<McpLists>();
         services.AddScoped<McpProtocol>();

@@ -47,6 +47,8 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
 
     private static readonly Reduction AddToMarks = new Reduction.Custom(EntryDeltas.AddMarksName);
 
+    private static readonly Reduction KeepFiled = new Reduction.Custom(EntryDeltas.RecordFiledName);
+
     private static readonly Reduction ForgetAll = new Reduction.Custom(EntryDeltas.ForgetName);
 
     public static MachineKey KeyFor(string sha256) => MachineKey.Of(sha256);
@@ -69,6 +71,7 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
             .CustomReducer(EntryDeltas.ReviewName, EntryDeltas.Review)
             .CustomReducer(EntryDeltas.AddMarksName, EntryDeltas.AddMarks)
             .CustomReducer(EntryDeltas.AutoTagName, EntryDeltas.AutoTag)
+            .CustomReducer(EntryDeltas.RecordFiledName, EntryDeltas.RecordFiled)
             .CustomReducer(EntryDeltas.ForgetName, EntryDeltas.Forget);
         Filed(m);
         Archived(m);
@@ -118,6 +121,10 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
             .WithInput<SetTypeInput>()
             .Reduce(KeepType)
             .To(EntryState.Filed)
+            .On(EntryTrigger.RecordFiled)
+            .WithInput<RecordFiledInput>()
+            .Reduce(KeepFiled)
+            .To(EntryState.Filed)
             .On(EntryTrigger.Archive)
             .To(EntryState.Archived);
     }
@@ -164,6 +171,10 @@ public sealed class EntryMachine : Machine<EntryState, EntryTrigger>
             .On(EntryTrigger.SetType)
             .WithInput<SetTypeInput>()
             .Reduce(KeepType)
+            .To(EntryState.Archived)
+            .On(EntryTrigger.RecordFiled)
+            .WithInput<RecordFiledInput>()
+            .Reduce(KeepFiled)
             .To(EntryState.Archived)
             .On(EntryTrigger.Restore)
             .To(EntryState.Filed);

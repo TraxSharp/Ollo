@@ -8,7 +8,7 @@ namespace Ollo.Mcp;
 /// <c>tools/list</c> and <c>tools/call</c>. Stateless: no session, nothing sent unasked, so every request stands alone.
 /// A notification, or a response from the client, gets no answer.
 /// </summary>
-public sealed class McpProtocol(McpSearch search, McpMeetingTool meeting, McpLists lists, ILogger<McpProtocol> log)
+public sealed class McpProtocol(McpSearch search, McpMeetingsAbout about, McpMeetingTool meeting, McpLists lists, ILogger<McpProtocol> log)
 {
     /// <summary>The protocol versions this server speaks, newest first. A client asking for another gets the newest.</summary>
     public static readonly string[] Versions = ["2025-11-25", "2025-06-18", "2025-03-26"];
@@ -21,7 +21,8 @@ public sealed class McpProtocol(McpSearch search, McpMeetingTool meeting, McpLis
     private const string Instructions =
         "Read-only access to the user's meetings in Ollo: summaries, decisions, action items, open questions, their own notes "
         + "and transcripts. Start with search_meetings or recent_meetings, then get_meeting with an id. Ask for a transcript "
-        + "only when the notes don't answer: it is long, and comes a page at a time.";
+        + "only when the notes don't answer: it is long, and comes a page at a time. For a GitHub issue or pull request "
+        + "(owner/repo#number), meetings_about gives the meetings that named it and what they said and decided there.";
 
     /// <summary>The answer to one message, or null when it needs none.</summary>
     public async Task<JsonObject?> Answer(JsonElement message, CancellationToken ct)
@@ -72,6 +73,7 @@ public sealed class McpProtocol(McpSearch search, McpMeetingTool meeting, McpLis
             var answer = n.GetString() switch
             {
                 McpToolList.Search => await search.Run(args, ct).ConfigureAwait(false),
+                McpToolList.About => await about.Run(args, ct).ConfigureAwait(false),
                 McpToolList.Get => await meeting.Run(args, ct).ConfigureAwait(false),
                 McpToolList.Actions => await lists.ActionItems(args, ct).ConfigureAwait(false),
                 McpToolList.Projects => await lists.Projects(ct).ConfigureAwait(false),

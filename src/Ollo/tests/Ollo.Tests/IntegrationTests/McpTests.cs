@@ -26,6 +26,7 @@ public class McpTests
 
     private string _root = "";
     private FakeModel _model = new();
+    private FakeTools _tools = new();
     private WebApplicationFactory<Program>? _app;
 
     [SetUp]
@@ -35,7 +36,7 @@ public class McpTests
         Directory.CreateDirectory(_root);
         _model = new FakeModel();
         var model = _model;
-        var tools = new FakeTools();
+        var tools = _tools = new FakeTools();
         _app = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
             host.UseEnvironment("Production")
                 .UseSetting("Ollo:DataRoot", _root)
@@ -93,7 +94,7 @@ public class McpTests
 
         var tools = (await Call(Message("tools/list")).ConfigureAwait(false)).GetProperty("result").GetProperty("tools").EnumerateArray().ToList();
         Assert.That(tools.Select(t => t.GetProperty("name").GetString()),
-            Is.EquivalentTo(new[] { "search_meetings", "get_meeting", "list_action_items", "list_projects", "recent_meetings" }));
+            Is.EquivalentTo(new[] { "search_meetings", "meetings_about", "get_meeting", "list_action_items", "list_projects", "recent_meetings" }));
         Assert.That(tools.TrueForAll(t => t.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()), Is.True);
 
         var unknown = await Call(Message("resources/list")).ConfigureAwait(false);
@@ -167,6 +168,38 @@ public class McpTests
         var discarded = await Call(Message("tools/call", new { name = "get_meeting", arguments = new { id = gone } })).ConfigureAwait(false);
         Assert.That(discarded.GetProperty("result").GetProperty("isError").GetBoolean(), Is.True);
         Assert.That(discarded.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString(), Does.Contain("No meeting"));
+    }
+
+    [Test]
+    public async Task MeetingsAbout_AnIssue_GivesTheMeetingsThatNamedIt_WithWhatWasSaidAndDecidedThere()
+    {
+        _tools.Words = "let's look at TraxSharp/Ollo#42 first";
+        var named = await Summarized("named").ConfigureAwait(false);
+        _tools.Words = "nothing to do with it";
+        await Summarized("unrelated").ConfigureAwait(false);
+
+        var about = await Tool("meetings_about", new { @ref = "traxsharp/ollo#42" }).ConfigureAwait(false);
+        Assert.That(about.GetProperty("total").GetInt32(), Is.EqualTo(1));
+        var meeting = about.GetProperty("meetings")[0];
+        Assert.That(meeting.GetProperty("id").GetString(), Is.EqualTo(named));
+        Assert.That(meeting.GetProperty("refs")[0].GetString(), Is.EqualTo("TraxSharp/Ollo#42"));
+        var mention = meeting.GetProperty("mentions")[0];
+        Assert.That(mention.GetProperty("at").GetString(), Is.EqualTo("0:00"));
+        Assert.That(mention.GetProperty("lines").EnumerateArray().Select(l => l.GetString()), Has.Some.Contains("TraxSharp/Ollo#42 first"));
+        Assert.That(meeting.GetProperty("decisions")[0].GetProperty("text").GetString(), Is.EqualTo("Ship it"), "it cites the turn that named it");
+        Assert.That(meeting.GetProperty("action_items")[0].GetProperty("owner").GetString(), Is.EqualTo("You"));
+
+        var repository = await Tool("meetings_about", new { @ref = "https://github.com/TraxSharp/Ollo" }).ConfigureAwait(false);
+        Assert.That(repository.GetProperty("total").GetInt32(), Is.EqualTo(1), "a repository: anything in it");
+        var other = await Tool("meetings_about", new { @ref = "TraxSharp/Ollo#4" }).ConfigureAwait(false);
+        Assert.That(other.GetProperty("total").GetInt32(), Is.Zero);
+        Assert.That(other.GetProperty("note").GetString(), Does.Contain("summarized"));
+        var bad = await Call(Message("tools/call", new { name = "meetings_about", arguments = new { @ref = "the pricing one" } })).ConfigureAwait(false);
+        Assert.That(bad.GetProperty("result").GetProperty("isError").GetBoolean(), Is.True);
+
+        var search = await Tool("search_meetings", new { query = "Ollo#42" }).ConfigureAwait(false);
+        Assert.That(search.GetProperty("meetings")[0].GetProperty("id").GetString(), Is.EqualTo(named), "the meeting that named it first");
+        Assert.That(search.GetProperty("meetings")[0].GetProperty("excerpts")[0].GetProperty("where").GetString(), Is.EqualTo("issue or pull request named"));
     }
 
     [Test]

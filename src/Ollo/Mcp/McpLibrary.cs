@@ -29,7 +29,7 @@ public sealed class McpLibrary(MeetingCatalog catalog, MeetingPaths paths, Meeti
     public async Task<McpMeeting> Read(McpShelf shelf, TimelineMeeting m, CancellationToken ct)
     {
         if (await Stored.Read(paths.Summary(m.Sha256), ct).ConfigureAwait(false) is not { } raw)
-            return new McpMeeting(m, Notes: null, []);
+            return new McpMeeting(m, Notes: null, [], []);
         var done = new HashSet<string>(m.Done, StringComparer.OrdinalIgnoreCase);
         // Ticked by the text as shown, which is the corrected text, or the original if ticked before the rule (as ReadNotes).
         var rawTasks = raw.Notes.ActionItems.Select(a => a.Task.Trim()).ToList();
@@ -50,7 +50,10 @@ public sealed class McpLibrary(MeetingCatalog catalog, MeetingPaths paths, Meeti
                 );
             })
             .ToList();
-        return new McpMeeting(m, notes, actions);
+        var references = (raw.References ?? [])
+            .Select(r => r with { Mentions = r.Mentions.Select(x => x with { Lines = x.Lines.Select(l => shelf.Corrector.Fix(l)).ToList() }).ToList() })
+            .ToList();
+        return new McpMeeting(m, notes, actions, references);
     }
 
     /// <summary>The transcript, corrected; empty before it is written.</summary>
