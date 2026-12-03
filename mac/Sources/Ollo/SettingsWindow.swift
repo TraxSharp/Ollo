@@ -2,12 +2,13 @@ import AVFoundation
 import AppKit
 import ServiceManagement
 
-/// Settings (⌘,), in seven tabs: General (where Ollo runs, opening at login), Recording (the inputs Record uses, with a
-/// Test), Calendar (the meeting a recording is of, and reminders to record), Notes & Sync (the vault, its git repo, syncing), AI Models (finding and fixing the AI
-/// app that writes summaries), Shortcuts, and Storage (what Ollo keeps on this Mac, deleting it, Uninstall).
+/// Settings (⌘,), in eight tabs: General (where Ollo runs, opening at login), Recording (the inputs Record uses, with a
+/// Test), Calendar (the meeting a recording is of, and reminders to record), AI Models (finding and fixing the AI
+/// app that writes summaries), Connections (the context sources: GitHub and context servers), Notes & Sync (the vault, its
+/// git repo, syncing), Shortcuts, and Storage (what Ollo keeps on this Mac, deleting it, Uninstall).
 @MainActor
 final class SettingsWindow: NSObject, NSWindowDelegate {
-    enum Tab: Int { case general, recording, calendar, models, notes, shortcuts, storage }
+    enum Tab: Int { case general, recording, calendar, models, connections, notes, shortcuts, storage }
 
     /// The app applies a change of where Ollo runs, restarts its server (after a model change), or stops it (before
     /// deleting what it uses).
@@ -57,6 +58,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private let recording = RecordingPane()
     private let calendar = CalendarPane()
     private let models = ModelsPane()
+    private let connections = ConnectionsPane()
     private let notes = NotesPane()
     private let shortcuts = ShortcutsPane()
     private let storage = StoragePane()
@@ -79,6 +81,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         notes.onImportNotes = { [weak self] in self?.onImportNotes?() }
         models.onApply = { [weak self] in self?.onRestartServer?() }
         models.onDownloadSpeech = { [weak self] in self?.onDownloadSpeech?() }
+        connections.onApply = { [weak self] in self?.onRestartServer?() }
         storage.stopServer = { [weak self] in await self?.stopServer?() }
         storage.onRestartServer = { [weak self] in self?.onRestartServer?() }
 
@@ -87,6 +90,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         controller.onSelect = { [weak self] in self?.fit() }
         for (pane, title, symbol) in [(general as NSViewController, "General", "gearshape"), (recording, "Recording", "mic"),
                                       (calendar, "Calendar", "calendar"), (models, "AI Models", "sparkles"),
+                                      (connections, "Connections", "link"),
                                       (notes, "Notes & Sync", "arrow.triangle.2.circlepath"),
                                       (shortcuts, "Shortcuts", "keyboard"), (storage, "Storage", "internaldrive")] {
             let page = ScrollingPage(pane)
@@ -117,6 +121,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         recording.refresh()
         calendar.refresh()
         models.refresh()
+        connections.refresh()
         notes.refresh()
         shortcuts.refresh()
         storage.refresh()
@@ -175,7 +180,9 @@ private final class SettingsTabs: NSTabViewController {
 private final class ScrollingPage: NSViewController {
     let pane: NSViewController
     var onResize: (() -> Void)?
-    private var observer: NSObjectProtocol?
+    // Set once in loadView, read only in deinit; nonisolated so a plain deinit can remove it (isolated deinit needs
+    // Swift 6.2, newer than CI's macos-15). removeObserver is safe from any thread.
+    nonisolated(unsafe) private var observer: NSObjectProtocol?
     private var lastHeight: CGFloat = 0
 
     init(_ pane: NSViewController) {
@@ -218,7 +225,7 @@ private final class ScrollingPage: NSViewController {
         view = scroll
     }
 
-    isolated deinit {
+    deinit {
         if let observer { NotificationCenter.default.removeObserver(observer) }
     }
 }
@@ -1076,6 +1083,220 @@ private final class CloudSection: NSObject {
         CloudSettings.turnOff()
         CloudKey.forget()
         refresh(remote: false)
+        onApply?()
+    }
+}
+
+// MARK: - Connections
+
+/// The context sources: a live meeting looks up the issues and pull requests named in it, in GitHub and the context
+/// servers set here, and shows a card. The GitHub token has its own source (none, the Keychain, or a command, `gh auth token` unless
+/// changed); a Test runs the command and says only whether it printed a token. Use These Settings keeps them and
+/// starts the server again with them.
+@MainActor
+private final class ConnectionsPane: NSViewController {
+    var onApply: (() -> Void)?
+
+    private let remoteNote = UI.wrapping("", width: UI.width)
+    private let sourcePopup = NSPopUpButton()
+    private let command = NSTextField()
+    private let commandRow = NSStackView()
+    private let commandResult = UI.note("", width: UI.width - 140)
+    private let token = NSSecureTextField()
+    private let tokenRow = NSStackView()
+    private let sourceNote = UI.note("", width: UI.width - 140)
+    private let owners = NSTextField()
+    private let aliases = NSTextView()
+    private let aliasesScroll = NSScrollView()
+    private let servers = NSTextView()
+    private let serversScroll = NSScrollView()
+    private let serversResult = UI.note("", width: UI.width - 140)
+    private let apply = NSButton()
+
+    private var chosenSource: KeySource {
+        (sourcePopup.selectedItem?.representedObject as? String).flatMap(KeySource.init(rawValue:)) ?? .command
+    }
+
+    override func loadView() {
+        for source in KeySource.allCases {
+            sourcePopup.addItem(withTitle: ContextSettings.name(source))
+            sourcePopup.lastItem?.representedObject = source.rawValue
+        }
+        sourcePopup.target = self
+        sourcePopup.action = #selector(sourceChanged)
+        command.placeholderString = ContextSettings.defaultKeyCommand
+        command.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        token.placeholderString = "A token that can read your repositories"
+        owners.placeholderString = "acme; me"
+        for field in [command, token, owners] { field.widthAnchor.constraint(equalToConstant: 330).isActive = true }
+
+        aliases.isRichText = false
+        aliases.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        aliases.isAutomaticQuoteSubstitutionEnabled = false
+        aliases.isAutomaticDashSubstitutionEnabled = false
+        aliases.isAutomaticTextReplacementEnabled = false
+        aliases.isAutomaticSpellingCorrectionEnabled = false
+        aliases.isVerticallyResizable = true
+        aliases.autoresizingMask = [.width]
+        aliases.textContainer?.widthTracksTextView = true
+        aliasesScroll.documentView = aliases
+        aliasesScroll.hasVerticalScroller = true
+        aliasesScroll.borderType = .bezelBorder
+        aliasesScroll.widthAnchor.constraint(equalToConstant: 330).isActive = true
+        aliasesScroll.heightAnchor.constraint(equalToConstant: 72).isActive = true
+
+        servers.isRichText = false
+        servers.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        servers.isAutomaticQuoteSubstitutionEnabled = false
+        servers.isAutomaticDashSubstitutionEnabled = false
+        servers.isAutomaticTextReplacementEnabled = false
+        servers.isAutomaticSpellingCorrectionEnabled = false
+        servers.isAutomaticLinkDetectionEnabled = false
+        servers.isVerticallyResizable = true
+        servers.autoresizingMask = [.width]
+        servers.textContainer?.widthTracksTextView = true
+        serversScroll.documentView = servers
+        serversScroll.hasVerticalScroller = true
+        serversScroll.borderType = .bezelBorder
+        serversScroll.widthAnchor.constraint(equalToConstant: 330).isActive = true
+        serversScroll.heightAnchor.constraint(equalToConstant: 56).isActive = true
+
+        apply.title = "Use These Settings"
+        apply.bezelStyle = .rounded
+        apply.target = self
+        apply.action = #selector(applyChanges)
+
+        commandRow.addArrangedSubview(UI.labeled("Token command", UI.row([command, ClosureButton(title: "Test") { [weak self] in self?.test() }])))
+        tokenRow.addArrangedSubview(UI.labeled("Token", token))
+        let aliasesLabel = NSTextField(labelWithString: "Spoken names")
+        aliasesLabel.alignment = .right
+        aliasesLabel.widthAnchor.constraint(equalToConstant: 130).isActive = true
+        let aliasesLine = NSStackView(views: [aliasesLabel, aliasesScroll])
+        aliasesLine.orientation = .horizontal
+        aliasesLine.alignment = .top
+        aliasesLine.spacing = 8
+        let serversLabel = NSTextField(labelWithString: "Addresses")
+        serversLabel.alignment = .right
+        serversLabel.widthAnchor.constraint(equalToConstant: 130).isActive = true
+        let serversLine = NSStackView(views: [serversLabel, serversScroll])
+        serversLine.orientation = .horizontal
+        serversLine.alignment = .top
+        serversLine.spacing = 8
+
+        view = UI.page([
+            UI.note("When someone in a live meeting names an issue or a pull request (“PR 238 in WidgetShop”), Ollo looks it up here and shows a card. Only the reference goes out, never the transcript."),
+            remoteNote,
+            UI.heading("GitHub"),
+            UI.labeled("Token from", sourcePopup),
+            commandRow,
+            UI.labeled("", commandResult),
+            tokenRow,
+            UI.labeled("", sourceNote),
+            UI.labeled("Owners", owners),
+            UI.labeled("", UI.note("Accounts and organizations whose repositories may be named, separated by ; (empty: every repository the token can read).", width: UI.width - 140)),
+            aliasesLine,
+            UI.labeled("", UI.note("One per line, for names speech recognition gets wrong or people shorten: shopfront=acme/WidgetShop", width: UI.width - 140)),
+            UI.separator(),
+            UI.heading("Context servers"),
+            serversLine,
+            UI.labeled("", serversResult),
+            UI.labeled("", UI.note("One address per line, for trackers that speak Ollo's context server protocol, such as https://tracker.example.org. Sign in to each in the Ollo window's Settings. Empty: none.", width: UI.width - 140)),
+            UI.separator(),
+            UI.row([apply]),
+            UI.note("Ollo's server starts again with these settings, which takes a few seconds."),
+        ])
+    }
+
+    func refresh() {
+        _ = view
+        let remote = Config.mode == .remote
+        remoteNote.isHidden = !remote
+        apply.isEnabled = !remote
+        remoteNote.stringValue = "Ollo runs on \(Config.serverURL?.host ?? "a server"), which has its own context sources: set them there (docs/server.md). These are for Ollo on this Mac."
+        let source = ContextSettings.githubKeySource
+        if let item = sourcePopup.itemArray.first(where: { ($0.representedObject as? String) == source.rawValue }) { sourcePopup.select(item) }
+        command.stringValue = ContextSettings.githubKeyCommand ?? ""
+        commandResult.stringValue = ""
+        token.stringValue = ""
+        owners.stringValue = (ContextSettings.githubOwners ?? "").replacingOccurrences(of: ";", with: "; ")
+        aliases.string = ContextSettings.aliasLines(ContextSettings.aliases)
+        servers.string = ContextSettings.servers.joined(separator: "\n")
+        serversResult.stringValue = ""
+        sourceChanged()
+    }
+
+    @objc private func sourceChanged() {
+        let source = chosenSource
+        commandRow.isHidden = source != .command
+        commandResult.superview?.isHidden = source != .command
+        tokenRow.isHidden = source != .keychain
+        sourceNote.stringValue = switch source {
+        case .command: "Ollo runs this command for the token each time it starts and uses the first line it prints. With the GitHub CLI signed in, gh auth token is all it takes."
+        case .keychain: "Paste a token to keep it in this Mac's Keychain (“Ollo GitHub token”); leave it empty to keep the one there. \(KeySource.keychainNote)"
+        case .nothing: "No token: meetings show no GitHub cards."
+        }
+    }
+
+    private func trimmed(_ text: String) -> String? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : t
+    }
+
+    /// Runs the command and says only whether it printed something that looks like a token: never the token.
+    private func test() {
+        guard let text = trimmed(command.stringValue) else {
+            commandResult.stringValue = "Type a command first."
+            return
+        }
+        commandResult.stringValue = "Running it…"
+        Task {
+            do {
+                _ = try await GitHubToken.run(text)
+                commandResult.stringValue = "OK, it printed a GitHub token."
+            } catch let failure as KeyCommand.Failure {
+                commandResult.stringValue = failure.said.isEmpty ? failure.message : "\(failure.message)\n\(failure.said)"
+            } catch {
+                commandResult.stringValue = error.localizedDescription
+            }
+            view.needsLayout = true
+        }
+    }
+
+    /// The addresses as typed, and why the first that can't be used can't (nil when all can).
+    private func checkServers() -> (addresses: [String], refusal: String?) {
+        let addresses = ContextSettings.servers(lines: servers.string)
+        let refusal = addresses.lazy.compactMap(ContextSettings.serverRefusal).first
+        serversResult.stringValue = refusal ?? ""
+        return (addresses, refusal)
+    }
+
+    @objc private func applyChanges() {
+        let (addresses, refusal) = checkServers()
+        if let refusal {
+            return UI.tell("That context server's address can't be used", refusal)
+        }
+        let aliasText = ContextSettings.aliases(lines: aliases.string)
+        let bad = ContextSettings.badAliases(aliasText)
+        guard bad.isEmpty else {
+            return UI.tell("Some spoken names can't be used", "Each line is spoken words, =, then owner/repository, such as shopfront=acme/WidgetShop. Not: \(bad.joined(separator: ", ")).")
+        }
+        let source = chosenSource
+        let commandText = trimmed(command.stringValue)
+        if source == .command, commandText == nil {
+            return UI.tell("No token command", "Type the command that prints the token, such as gh auth token.")
+        }
+        if source == .keychain, let typed = trimmed(token.stringValue) {
+            guard ContextSettings.looksLikeToken(typed) else {
+                return UI.tell("That isn't a GitHub token", "A token is 20 or more letters, digits and underscores, such as one that starts with ghp_ or github_pat_.")
+            }
+            do { try Keychain.saveGitHub(typed) } catch { return UI.tell("The token wasn't kept", error.localizedDescription) }
+        }
+        if source == .command { ContextSettings.githubKeyCommand = commandText }
+        ContextSettings.githubKeySource = source
+        ContextSettings.githubOwners = owners.stringValue
+        ContextSettings.aliases = aliasText
+        ContextSettings.servers = addresses
+        refresh()
         onApply?()
     }
 }

@@ -20,6 +20,10 @@ final class LocalServer {
     /// with the AI app on this Mac only, whatever CloudSettings says.
     var cloudKey: String?
 
+    /// The GitHub token for the context sources (GitHubToken.forServer), handed over on stdin with the keys; nil: no
+    /// GitHub cards.
+    var githubToken: String?
+
     private var process: Process?
     private var stopping = false
     /// The running server's pid, for stopping one an earlier copy of the app left behind.
@@ -101,6 +105,11 @@ final class LocalServer {
         if let decide = Config.decisionModel { args.append("--Ollo:DecisionModel=\(decide)") }
         if let chars = summaryPartChars { args.append("--Ollo:SummaryPartChars=\(chars)") }
         if cloudKey != nil { args += CloudSettings.arguments }
+        for url in ContextSettings.servers {
+            // Set with `defaults write`, which doesn't check it: the server starts without that one.
+            if let refusal = ContextSettings.serverRefusal(url) { Paths.note(refusal + " Ollo starts without that context server (Settings → Connections).") }
+        }
+        args += ContextSettings.arguments
         p.arguments = args
         // ffmpeg and ffprobe are found on PATH (ConvertToWav, DecodeWords).
         p.environment = [
@@ -128,13 +137,15 @@ final class LocalServer {
         try p.run()
         process = p
         try? "\(p.processIdentifier)".write(to: pidFile, atomically: true, encoding: .utf8)
-        let handover = Self.handover(userKey: userKey, syncKey: syncKey, cloudKey: CloudSettings.isOn ? cloudKey : nil)
+        let handover = Self.handover(userKey: userKey, syncKey: syncKey, cloudKey: CloudSettings.isOn ? cloudKey : nil,
+                                     githubToken: githubToken)
         ChildInput.send(handover, to: input)
     }
 
     /// What the server reads on its stdin: its keys, one per line, then a blank line (Auth/KeysFromStdin.cs).
-    nonisolated static func handover(userKey: String, syncKey: String, cloudKey: String?) -> String {
-        "Sync=\(syncKey)\nUser=\(userKey)\n" + (cloudKey.map { "Cloud=\($0)\n" } ?? "") + "\n"
+    nonisolated static func handover(userKey: String, syncKey: String, cloudKey: String?, githubToken: String? = nil) -> String {
+        "Sync=\(syncKey)\nUser=\(userKey)\n" + (cloudKey.map { "Cloud=\($0)\n" } ?? "")
+            + (githubToken.map { "GitHub=\($0)\n" } ?? "") + "\n"
     }
 
     private func waitUntilHealthy() async throws {

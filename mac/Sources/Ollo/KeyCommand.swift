@@ -16,9 +16,12 @@ enum KeyCommand {
     /// A password manager may show an unlock prompt first, so it gets a minute.
     static let defaultTimeout: TimeInterval = 60
 
-    /// Runs `command` and returns the key it printed, checked with Keys.looksRight.
+    /// Runs `command` and returns the key it printed, checked with `accepts` (Keys.looksRight unless another kind of
+    /// secret is read, such as a GitHub token); `expected` names what it should have printed.
     static func run(_ command: String, timeout: TimeInterval = defaultTimeout,
-                    environment: [String: String] = ProcessInfo.processInfo.environment) async throws -> String {
+                    environment: [String: String] = ProcessInfo.processInfo.environment,
+                    accepts: (String) -> Bool = Keys.looksRight,
+                    expected: String = "a Ollo key (32 or more letters and digits)") async throws -> String {
         var env = environment
         env["PATH"] = path(environment["PATH"])
         let result = try await KeyCommandRun(command: command, environment: env).finish(timeout: timeout)
@@ -32,8 +35,8 @@ enum KeyCommand {
         guard let key = firstLine(result.out) else {
             throw Failure(message: "The command printed nothing.", said: said)
         }
-        guard Keys.looksRight(key) else {
-            throw Failure(message: "The first line the command printed isn't a Ollo key (32 or more letters and digits).", said: said)
+        guard accepts(key) else {
+            throw Failure(message: "The first line the command printed isn't \(expected).", said: said)
         }
         return key
     }

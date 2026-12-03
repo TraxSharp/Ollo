@@ -94,11 +94,12 @@ enum Storage {
 
     /// Everything the app put on this Mac apart from the person's own files, and its settings; then the app goes to
     /// the Trash. The sync job is turned back on if the app turned it off. `meetings` also removes the meetings.
-    /// Its keys in the Keychain go, and so does the notes repo's token if the app saved it (VaultGit).
+    /// Its keys in the Keychain go (the GitHub token too), and so does the notes repo's token if the app saved it (VaultGit).
     @MainActor
     static func uninstall(deletingMeetings meetings: Bool) async {
         try? await SMAppService.mainApp.unregister()
         Keychain.delete()
+        Keychain.deleteGitHub()
         if let remote = await VaultGit.notes.remote() { await VaultGit.notes.forgetToken(remote) }
         HotKeys.shared.suspend()
         if UserDefaults.standard.bool(forKey: "TurnedOffSyncAgent") { SyncJob.enableAgent() }
