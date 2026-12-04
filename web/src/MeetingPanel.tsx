@@ -30,7 +30,7 @@ import { fileFromMeeting, meetingFiled, meetingFilingOptions } from "./filingApi
 import { useKeptMeetings, useMeetingEvent } from "./calendar/hooks";
 import { forgetMeetingEvent } from "./calendar/app";
 import { attendeeNames, meetingTitle, suggestProject, type Kept } from "./calendar/event";
-import { suggestSpeakerNames } from "./speakers";
+import { pickSpeakerNames, speakerVotes } from "./speakers";
 import { TypeSelect, useMeetingTypes } from "./MeetingTypes";
 import { effectiveType, GENERAL, typeChanged, typeName, type TypeOption } from "./meetingTypes";
 import {
@@ -899,7 +899,8 @@ function SpeakerNames({ meeting, labels, attendees, paragraphs, onDone }: { meet
     Object.fromEntries(labels.map((l) => [l, meeting.speakerNames.find((n) => n.label === l)?.name ?? ""])),
   );
   // From what was said, never from anyone's voice: a suggestion, used only if you press it.
-  const suggested = useMemo(() => suggestSpeakerNames(paragraphs, attendees, names), [paragraphs, attendees, names]);
+  const votes = useMemo(() => speakerVotes(paragraphs, attendees), [paragraphs, attendees]);
+  const suggested = useMemo(() => pickSpeakerNames(votes, names), [votes, names]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const save = async () => {

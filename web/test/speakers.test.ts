@@ -25,3 +25,20 @@ test("one name goes to one speaker", () => {
   const said = [p("Speaker 1", "I'm Kim."), p("Speaker 2", "I'm Kim too, the other one.")];
   assert.equal(Object.keys(suggestSpeakerNames(said, ["Kim"], {})).length, 1);
 });
+
+test("a speaker already named isn't named again, even by a free attendee", () => {
+  const said = [p("Speaker 1", "I'm Lee.")];
+  assert.deepEqual(suggestSpeakerNames(said, ["Lee"], { "Speaker 1": "Kim" }), {});
+  assert.equal(suggestSpeakerNames(said, ["Lee"], {})["Speaker 1"]?.name, "Lee");
+});
+
+test("talking about someone isn't introducing yourself", () => {
+  for (const text of ["This is Kim's call, really.", "Well it's Kim who knows.", "I'm with Kim on this.", "So I think this is Kim and Sam's area."])
+    assert.deepEqual(suggestSpeakerNames([p("Speaker 1", text)], ["Kim"], {}), {}, text);
+  assert.equal(suggestSpeakerNames([p("Speaker 1", "Hi all. This is Kim, from widgets.")], ["Kim"], {})["Speaker 1"]?.name, "Kim");
+});
+
+test("thanking someone isn't handing them the floor", () => {
+  const said = [p("You", "Thanks, Sam."), p("Speaker 2", "Next up."), p("You", "Thank you Sam."), p("Speaker 2", "Moving on.")];
+  assert.deepEqual(suggestSpeakerNames(said, ["Sam"], {}), {});
+});
