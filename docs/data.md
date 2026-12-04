@@ -165,6 +165,11 @@ and day, and the lines it was said in (four at most, each cut at 500 characters,
 that takes no quotes), never the rest of the transcript. Nothing is sent from a project kept local. What you file then
 lives on GitHub or that server, under their own rules.
 
+A context server's live sessions on an item are listed with its card. When you press **Join**, Ollo sends the
+meeting's title and day; each **Send** sends what you wrote (or the option you picked) and which thread, section or
+question it is for; **Leave**, or the recording ending, says so. Nothing else of the meeting goes to it, and nothing
+from a project kept local.
+
 Signed in to a context server, Ollo keeps its refresh token in `<DataRoot>/connections/servers/<host>.json`, readable by
 your user only, until you sign out (Ollo then asks the server to revoke it, and deletes the file). The short-lived
 access tokens stay in memory. Neither is ever logged.

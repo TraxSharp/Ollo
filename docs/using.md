@@ -83,6 +83,10 @@ it's waiting on. Ollo spots the reference itself, without a model.
 - **Named without a number:** when what's said matches the title of something waiting on you ("the zip code lookup
   bug", "Kim's sign-up PR"), a card asks *Did you mean this?*; **Yes, look it up** looks it up like any other, and
   dismissing it drops it. The matching runs on this Mac by the title's words: nothing is sent until you press Yes.
+- **Live sessions:** a context server may run working sessions on an item (an interview, a review, a spec being
+  written). Its card lists them; **Join** takes the meeting in as a participant (only the meeting's title and date
+  go to it), and each open thread, section or question gets a **Send** for what the room settled, in your words.
+  Nothing is sent until you press Send; **Leave**, or stopping the recording, leaves. Never for a Keep-local project.
 - **Answers in the moment:** when someone asks about a card ("did that fix pass CI?", "who's reviewing it?"), Ollo
   reads it again from its sources and shows what they say under it: *Asked 3:20: “did that fix pass CI?” GitHub:
   Checks: 2 failing*. The model only picks which card and what about it; only the reference is looked up, never the

@@ -56,6 +56,9 @@ public sealed record AgendaItem
     /// </summary>
     public Ollo.Context.ContextSuggestion? Suggestion { get; init; }
 
+    /// <summary>context: the live working sessions on it a meeting may join; empty when none.</summary>
+    public IReadOnlyList<Ollo.Context.CardSession> Sessions { get; init; } = [];
+
     /// <summary>context: the last question asked about it in the meeting ("did that fix pass CI?"), answered from its sources then.</summary>
     public Ollo.Context.ContextReply? Reply { get; init; }
 

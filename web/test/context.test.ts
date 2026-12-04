@@ -14,6 +14,8 @@ import {
   contextNotesShown,
   contextStateTone,
   facetProblemText,
+  contributionKinds,
+  sessionProblem,
   type AgendaItem,
   type ContextFacet,
   type LiveAgendaView,
@@ -128,4 +130,18 @@ test("an earlier meeting's past reads as one line: its decisions, then who took 
 
 test("a Keep-local card is never offered a refresh", () => {
   assert.equal(contextNeedsRefresh({ status: "Local", card: null }), false);
+});
+
+test("a session's question takes an answer; a thread, a section or the whole session never does", () => {
+  const target = (type: "thread" | "section" | "question") => ({ type, id: "t", title: "x", text: "", state: "open", options: [] });
+  assert.deepEqual(contributionKinds(target("question")), ["answer", "decision", "comment"]);
+  assert.ok(!contributionKinds(target("thread")).includes("answer"));
+  assert.ok(!contributionKinds(target("section")).includes("answer"));
+  assert.ok(!contributionKinds(null).includes("answer"));
+});
+
+test("a live session's refusal says what happened", () => {
+  assert.match(sessionProblem("NO_TARGET", "Tracker"), /closed or changed meanwhile/);
+  assert.equal(sessionProblem("FAILED", "Tracker", "gone"), "Tracker didn't take it: gone");
+  assert.equal(sessionProblem("NOT_JOINED", "Tracker"), "Join the session first.");
 });

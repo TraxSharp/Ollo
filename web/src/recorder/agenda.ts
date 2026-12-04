@@ -17,6 +17,58 @@ export interface EarlierMeetingRef {
   date: string;
 }
 
+/** Something in a live session a meeting may settle: a review's thread, a spec's section, or a question. */
+export interface SessionTarget {
+  type: "thread" | "section" | "question";
+  id: string;
+  title: string;
+  text: string;
+  /** Only `open` ones may be contributed to. */
+  state: string;
+  options: ContextOption[];
+}
+
+/** A live working session on an item, as its source words it. */
+export interface WorkSession {
+  id: string;
+  shape: "interview" | "review" | "spec" | "other";
+  name: string;
+  people: string[];
+  waitsOn: string | null;
+  url: string | null;
+  joinable: boolean;
+  /** Read once joined; empty before. */
+  targets: SessionTarget[];
+}
+
+/** A card's live session, from one source, and whether this meeting joined it. */
+export interface CardSession {
+  source: string;
+  sourceName: string;
+  session: WorkSession;
+  joined: boolean;
+  /** Links to what was sent to it from this meeting. */
+  sent: string[];
+}
+
+export type ContributionKind = "decision" | "answer" | "question" | "comment";
+
+/** The kinds a contribution to this target may be: an answer only to a question. */
+export function contributionKinds(target: SessionTarget | null): ContributionKind[] {
+  return target?.type === "question" ? ["answer", "decision", "comment"] : ["decision", "question", "comment"];
+}
+
+/** Why a live session's join, leave or contribution didn't go through, in words. */
+export function sessionProblem(problem: string | null | undefined, sourceName: string, message?: string | null): string {
+  if (problem === "NO_TARGET") return "That was closed or changed meanwhile: the session shows it as it is now.";
+  if (problem === "NOT_JOINED") return "Join the session first.";
+  if (problem === "NO_SESSION") return `${sourceName} doesn't list that session any more. Refresh the card.`;
+  if (problem === "BAD_CONTRIBUTION") return "Write something first (4,000 characters at most).";
+  if (problem === "KEEPS_LOCAL") return "This project keeps its meetings on this Mac.";
+  if (problem === "FAILED") return `${sourceName} didn't take it${message ? `: ${message}` : "."}`;
+  return "Couldn't reach it. Try again.";
+}
+
 /** A question asked in the meeting about a card ("did that fix pass CI?"), and what its sources said then. */
 export interface ContextReply {
   asked: string;
@@ -176,6 +228,8 @@ export interface AgendaItem {
   filed?: FiledWork[];
   /** context: earlier meetings that named it, newest first. */
   past?: PastMeeting[];
+  /** context: the live working sessions on it a meeting may join (an interview, a review, a spec being written). */
+  sessions?: CardSession[];
   /** context: the last question asked about it in the meeting, answered from its sources then. */
   reply?: ContextReply | null;
 }

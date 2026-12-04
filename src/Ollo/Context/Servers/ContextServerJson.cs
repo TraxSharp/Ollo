@@ -146,6 +146,49 @@ public static class ContextServerJson
 
     private static bool Flag(JsonObject node, string field) => node[field] is JsonValue value && value.TryGetValue<bool>(out var flag) && flag;
 
+    /// <summary>The most sessions read from one item, and the most targets from one session.</summary>
+    public const int MostSessions = 10;
+
+    public const int MostTargets = 30;
+
+    /// <summary><c>GET /items/…/sessions</c>: each session with an id and a name.</summary>
+    public static IReadOnlyList<WorkSession> Sessions(JsonObject answer) =>
+        Objects(answer["sessions"]).Select(s => Session(s)).OfType<WorkSession>().Take(MostSessions).ToList();
+
+    /// <summary>One session (<c>GET /sessions/{id}</c>, or one of an item's list); null without an id or a name.</summary>
+    public static WorkSession? Session(JsonObject s)
+    {
+        if (Text(s, "id") is not { } id || Text(s, "name") is not { } name)
+            return null;
+        var shape = Text(s, "shape") ?? "other";
+        return new WorkSession
+        {
+            Id = id, Name = FilingText.Cut(name, 200), Shape = WorkSession.Shapes.Contains(shape) ? shape : "other",
+            People = Strings(s["people"]).Take(20).Select(p => FilingText.Cut(p, 60)).ToList(),
+            WaitsOn = Text(s, "waitsOn") is { } w ? FilingText.Cut(w, 300) : null, Url = Text(s, "url"),
+            Joinable = s["joinable"] is JsonValue j && j.TryGetValue<bool>(out var joinable) && joinable,
+            Targets = Objects(s["targets"])
+                .Select(t => (Type: Text(t, "type"), Id: Text(t, "id"), Title: Text(t, "title"), Node: t))
+                .Where(t => t.Type is not null && SessionTarget.Types.Contains(t.Type) && t.Id is not null)
+                .Take(MostTargets)
+                .Select(t => new SessionTarget
+                {
+                    Type = t.Type ?? "", Id = t.Id ?? "", Title = FilingText.Cut(t.Title ?? "", 200), Text = FilingText.Cut(Text(t.Node, "text") ?? "", MostNote),
+                    State = Text(t.Node, "state") ?? "open", Options = Options(t.Node["options"]),
+                })
+                .ToList(),
+        };
+    }
+
+    /// <summary><c>POST /sessions/{id}/contributions</c>' body: the target as it came, and the text the person saw.</summary>
+    public static object ContributionBody(SessionContribution c) =>
+        new
+        {
+            participant = c.Participant, kind = c.Kind,
+            target = c.TargetType is null || c.TargetId is null ? null : new { type = c.TargetType, id = c.TargetId },
+            text = c.Text, options = c.Options,
+        };
+
     private static IReadOnlyList<ContextOption> Options(JsonNode? list) =>
         Objects(list)
             .Select(o => (Label: Text(o, "label"), Description: Text(o, "description"), Recommended: Flag(o, "recommended")))

@@ -220,8 +220,7 @@ its own sessions onto these shapes, as it does its questions.
 - `type`: `thread` (a review's open comment thread), `section` (a part of a spec), `question` (as an item's question,
   options or words). `id`: opaque. `text`: the thread's last comment, the section's current text (cut by the server),
   or the question's detail. Up to 30 targets are shown; `state` `open` ones are the ones a meeting may settle.
-- Ollo reads a session again every 30 seconds while its card is shown and someone records, and keeps the answer
-  that long.
+- Ollo reads a session when the person joins it, after each contribution, and when its card is refreshed.
 
 `POST /ollo/v1/sessions/{id}/join`, body `{ "meeting": "Weekly sync", "date": "2026-12-03" }` →
 `{ "participant": "p-3" }`, opaque, sent with every contribution. Only when the person presses **Join**. `POST

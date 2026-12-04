@@ -327,6 +327,8 @@
 .ctx-missing,
 .ctx-local,
 .ctx-suggested,
+.ctx-session,
+.ctx-target,
 .ctx-reply,
 .ctx-facet p {
   margin: 0;
@@ -429,3 +431,11 @@
   margin-top: 8px;
 }
 
+
+.ctx-session {
+  margin-top: 0.4rem;
+}
+
+.ctx-target {
+  margin: 0.3rem 0 0 0.8rem;
+}

@@ -19,7 +19,7 @@ namespace Ollo.Context.Servers;
 /// out (owner, repository, number), the repositories a brief is asked for, answers you send, and what you file (the text
 /// you saw); never the transcript.
 /// </remarks>
-public sealed class ContextServer : IContextSource, IAnswersQuestions, IGivesBriefs, ISignsIn, IFilesWork, IDisposable
+public sealed class ContextServer : IContextSource, IAnswersQuestions, IGivesBriefs, ISignsIn, IFilesWork, IRunsSessions, IDisposable
 {
     /// <summary>The optional parts discovery may list.</summary>
     public const string Questions = "questions";
@@ -27,6 +27,8 @@ public sealed class ContextServer : IContextSource, IAnswersQuestions, IGivesBri
     public const string Filing = "filing";
 
     public const string Briefs = "brief";
+
+    public const string SessionsFeature = "sessions";
 
     /// <summary>Ollo's <c>client_id</c> in every grant.</summary>
     public const string ClientId = "ollo";
@@ -441,6 +443,58 @@ public sealed class ContextServer : IContextSource, IAnswersQuestions, IGivesBri
             Url = Need(filed, "url"), Title = ContextServerJson.Text(filed, "title") ?? (work.Title.Length > 0 ? work.Title : option.Name),
             Source = Key, SourceName = Name, How = work.How, Target = work.Target.ToString(),
         };
+    }
+
+    // -- Live sessions -------------------------------------------------------------------------------------------------------
+
+    /// <summary>The live sessions on an item (<c>GET /items/…/sessions</c>); none without its <c>sessions</c> or a sign-in.</summary>
+    public async Task<IReadOnlyList<WorkSession>> Sessions(ContextRef target, CancellationToken ct)
+    {
+        if (!Configured || !await Has(SessionsFeature, ct).ConfigureAwait(false))
+            return [];
+        var path = string.Create(CultureInfo.InvariantCulture, $"/items/{Uri.EscapeDataString(target.Owner)}/{Uri.EscapeDataString(target.Repo)}/{target.Number}/sessions");
+        return ContextServerJson.Sessions(await AsYou(HttpMethod.Get, path, body: null, ct).ConfigureAwait(false));
+    }
+
+    public async Task<WorkSession> Session(string id, CancellationToken ct)
+    {
+        await Need(SessionsFeature, ct).ConfigureAwait(false);
+        return ContextServerJson.Session(await AsYou(HttpMethod.Get, "/sessions/" + Uri.EscapeDataString(id), body: null, ct).ConfigureAwait(false))
+            ?? throw new ContextServerRefusedException($"{Name}'s session has no id or name.");
+    }
+
+    public async Task<string> Join(string id, string meeting, DateOnly date, CancellationToken ct)
+    {
+        await Need(SessionsFeature, ct).ConfigureAwait(false);
+        var joined = await AsYou(HttpMethod.Post, $"/sessions/{Uri.EscapeDataString(id)}/join",
+            new { meeting, date = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, ct).ConfigureAwait(false);
+        return Need(joined, "participant");
+    }
+
+    public async Task Leave(string id, string participant, CancellationToken ct)
+    {
+        await Need(SessionsFeature, ct).ConfigureAwait(false);
+        await AsYou(HttpMethod.Post, $"/sessions/{Uri.EscapeDataString(id)}/leave", new { participant }, ct).ConfigureAwait(false);
+    }
+
+    public async Task<string?> Contribute(string id, SessionContribution contribution, CancellationToken ct)
+    {
+        await Need(SessionsFeature, ct).ConfigureAwait(false);
+        try
+        {
+            var sent = await AsYou(HttpMethod.Post, $"/sessions/{Uri.EscapeDataString(id)}/contributions", ContextServerJson.ContributionBody(contribution), ct).ConfigureAwait(false);
+            return ContextServerJson.Text(sent, "url");
+        }
+        catch (ContextServerRefusedException e) when (e.Status == 409)
+        {
+            throw new ContextServerRefusedException("What it was about was closed or changed meanwhile: the session is shown as it is now.", e.Status, e.Code);
+        }
+    }
+
+    private async Task Need(string feature, CancellationToken ct)
+    {
+        if (!await Has(feature, ct).ConfigureAwait(false))
+            throw new InvalidOperationException($"{Name} has no live sessions.");
     }
 
     // -- Small things ------------------------------------------------------------------------------------------------------

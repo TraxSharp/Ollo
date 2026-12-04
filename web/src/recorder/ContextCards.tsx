@@ -20,8 +20,13 @@ import {
   type ContextQuestionPart,
   type ContextSuggestion,
   type PastMeeting,
+  type CardSession,
+  type SessionTarget,
+  type ContributionKind,
+  contributionKinds,
+  sessionProblem,
 } from "./agenda";
-import { addContext, answerContext, answerContextParts, confirmContext, refreshContext, type ContextResult } from "./contextApi";
+import { addContext, answerContext, answerContextParts, confirmContext, refreshContext, workSession, type ContextResult } from "./contextApi";
 import type { LiveAnswer } from "./live";
 import { CheckIcon, CloseIcon } from "../icons";
 import { Working } from "../Working";
@@ -189,6 +194,9 @@ function ContextCardView({ id, item, onAnswer, onJudge }: { id: string; item: Ag
           </p>
         )}
         <Past past={item.past ?? []} />
+        {(item.sessions ?? []).map((s) => (
+          <Session key={`${s.source} ${s.session.id}`} id={id} item={item.id} shown={s} onAnswer={onAnswer} />
+        ))}
         {facets.map((f, n) => (
           <Facet key={f.source} id={id} item={item.id} facet={f} notes={counts[n]} expanded={expanded} onAnswer={onAnswer} suggestion={suggestionFor(item, f)} />
         ))}
@@ -204,6 +212,125 @@ function ContextCardView({ id, item, onAnswer, onJudge }: { id: string; item: Ag
         )}
       </div>
     </li>
+  );
+}
+
+const SHAPES: Record<string, string> = { interview: "Interview", review: "Review", spec: "Spec", other: "Session" };
+
+/**
+ * A live working session on the card's item: joined only when you press Join; once joined, its open threads, sections
+ * and questions, each with what you'd send. Nothing is sent until you press Send, with the text you see.
+ */
+function Session({ id, item, shown, onAnswer }: { id: string; item: string; shown: CardSession; onAnswer: (a: LiveAnswer) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const { session } = shown;
+  const act = (action: "join" | "leave" | "contribute", extra: Record<string, unknown> = {}): Promise<boolean> => {
+    setBusy(true);
+    setProblem(null);
+    return workSession(id, item, action, { source: shown.source, session: session.id, ...extra })
+      .then((r) => {
+        if ("answer" in r) {
+          onAnswer(r.answer);
+          return true;
+        }
+        setProblem(sessionProblem(r.problem, shown.sourceName, r.message));
+        return false;
+      })
+      .finally(() => setBusy(false));
+  };
+  const open = session.targets.filter((t) => t.state === "open");
+  return (
+    <div className="ctx-session">
+      <p className="small">
+        <span className="pill">{SHAPES[session.shape] ?? "Session"}</span>{" "}
+        <Out href={session.url}>{session.name}</Out>
+        <span className="muted">
+          {" "}
+          on {shown.sourceName}
+          {session.people.length > 0 && <>, with {session.people.join(", ")}</>}
+          {session.waitsOn && <>: {session.waitsOn}</>}
+        </span>{" "}
+        {shown.joined ? (
+          <button className="link small" disabled={busy} onClick={() => void act("leave")}>
+            Leave
+          </button>
+        ) : (
+          session.joinable && (
+            <button className="small" disabled={busy} onClick={() => void act("join")} title="The meeting's title and date go to it; nothing else until you send something">
+              Join
+            </button>
+          )
+        )}
+      </p>
+      {shown.joined && (
+        <>
+          {open.map((t) => (
+            <Contribute key={`${t.type} ${t.id}`} target={t} busy={busy} send={(extra) => act("contribute", extra)} />
+          ))}
+          <Contribute target={null} busy={busy} send={(extra) => act("contribute", extra)} />
+          {shown.sent.length > 0 && (
+            <p className="muted small">
+              Sent {shown.sent.length} from this meeting.{" "}
+              {isWebLink(shown.sent[shown.sent.length - 1]) && <Out href={shown.sent[shown.sent.length - 1]}>See the last</Out>}
+            </p>
+          )}
+        </>
+      )}
+      {problem && (
+        <p className="problem small" role="alert">
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** What you'd send to one of a session's targets (or the session as a whole): its kind and words, or a question's option. */
+function Contribute({ target, busy, send }: { target: SessionTarget | null; busy: boolean; send: (extra: Record<string, unknown>) => Promise<boolean> }) {
+  const kinds = contributionKinds(target);
+  const [kind, setKind] = useState<ContributionKind>(kinds[0]);
+  const [text, setText] = useState("");
+  const where = target ? { targetType: target.type, targetId: target.id } : {};
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!text.trim()) return;
+    void send({ ...where, kind, text: text.trim() }).then((ok) => ok && setText(""));
+  };
+  return (
+    <div className="ctx-target">
+      {target ? (
+        <p className="small">
+          <span className="muted">{target.type === "thread" ? "Thread" : target.type === "section" ? "Section" : "Question"}: </span>
+          {target.title}
+          {target.text && <span className="muted"> — {target.text.length > 200 ? `${target.text.slice(0, 199)}…` : target.text}</span>}
+        </p>
+      ) : (
+        <p className="small muted">To the session as a whole</p>
+      )}
+      {target?.type === "question" && target.options.length > 0 && (
+        <div className="ctx-options">
+          {target.options.map((o) => (
+            <button key={o.label} className={`small${o.recommended ? " primary" : ""}`} title={o.description ?? undefined} disabled={busy} onClick={() => void send({ ...where, kind: "answer", options: [o.label] })}>
+              Send “{o.label}”
+            </button>
+          ))}
+        </div>
+      )}
+      <form className="ctx-own" onSubmit={submit}>
+        <select className="small" value={kind} onChange={(e) => setKind(e.target.value as ContributionKind)} aria-label="What it is" disabled={busy}>
+          {kinds.map((k) => (
+            <option key={k} value={k}>
+              {k[0].toUpperCase() + k.slice(1)}
+            </option>
+          ))}
+        </select>
+        <input className="small" value={text} onChange={(e) => setText(e.target.value)} placeholder="What the room settled, in your words" aria-label="What to send" maxLength={4000} disabled={busy} />
+        <button className="small" type="submit" disabled={busy || !text.trim()}>
+          Send
+        </button>
+      </form>
+    </div>
   );
 }
 

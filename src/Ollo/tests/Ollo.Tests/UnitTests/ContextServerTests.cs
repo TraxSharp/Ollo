@@ -300,7 +300,48 @@ public class ContextServerTests
         Assert.That(await source.Brief(BriefAsk.Everything, CancellationToken.None).ConfigureAwait(false), Is.Empty);
         Assert.That(await source.Offers(WorkKinds.Action, CancellationToken.None).ConfigureAwait(false), Is.Empty);
         await Assert.ThrowsAsync<InvalidOperationException>(() => source.Answer(new ContextQuestion { Id = "q-1", Text = "?", Options = [] }, [ContextAnswer.Words("x")], CancellationToken.None)).ConfigureAwait(false);
-        Assert.That(server.Asked.Select(a => a.Path), Has.None.Matches<string>(p => p.Contains("/brief", StringComparison.Ordinal) || p.Contains("/filing", StringComparison.Ordinal) || p.Contains("/answers", StringComparison.Ordinal)));
+        Assert.That(await source.Sessions(Issue, CancellationToken.None).ConfigureAwait(false), Is.Empty);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => source.Join("s-7", "Weekly", new DateOnly(2026, 12, 3), CancellationToken.None)).ConfigureAwait(false);
+        Assert.That(server.Asked.Select(a => a.Path), Has.None.Matches<string>(p => p.Contains("/brief", StringComparison.Ordinal) || p.Contains("/filing", StringComparison.Ordinal) || p.Contains("/answers", StringComparison.Ordinal) || p.Contains("session", StringComparison.Ordinal)));
+    }
+
+    [Test]
+    public async Task AnItemsSessions_AreListed_InOllosShapes_AndJoined_AndContributedTo_AsThePersonConfirmed()
+    {
+        var server = new FakeServer { Features = ["sessions"] };
+        using var source = await SignedIn(server).ConfigureAwait(false);
+
+        var sessions = await source.Sessions(Issue, CancellationToken.None).ConfigureAwait(false);
+        var review = await source.Session("s-7", CancellationToken.None).ConfigureAwait(false);
+        var participant = await source.Join("s-7", "Weekly sync", new DateOnly(2026, 12, 3), CancellationToken.None).ConfigureAwait(false);
+        var url = await source.Contribute("s-7", new SessionContribution
+        {
+            Participant = participant, Kind = "decision", TargetType = "thread", TargetId = "t-1", Text = "Decided: keep the zip code in the session",
+        }, CancellationToken.None).ConfigureAwait(false);
+        await source.Leave("s-7", participant, CancellationToken.None).ConfigureAwait(false);
+
+        Assert.That(sessions.Select(s => (s.Id, s.Shape, s.Name, s.Joinable)), Is.EqualTo(new[] { ("s-7", "review", "Review", true), ("s-8", "other", "Something new", false) }));
+        Assert.That(review.Targets.Select(t => (t.Type, t.Id, t.State)), Is.EqualTo(new[] { ("thread", "t-1", "open"), ("question", "q-1", "open") }), "a target of a type Ollo doesn't know is left out");
+        Assert.That(review.Targets[1].Options.Select(o => o.Label), Is.EqualTo(new[] { "Session" }));
+        Assert.That(url, Is.EqualTo("https://tracker.example.org/sessions/7#c-9"));
+        var sent = server.Asked.Where(a => string.Equals(a.Method, "POST", StringComparison.Ordinal) && a.Path.StartsWith("/ollo/v1/sessions/", StringComparison.Ordinal)).Select(a => (a.Path, a.Body?.ToJsonString())).ToList();
+        Assert.That(sent, Is.EqualTo(new (string, string?)[]
+        {
+            ("/ollo/v1/sessions/s-7/join", """{"meeting":"Weekly sync","date":"2026-12-03"}"""),
+            ("/ollo/v1/sessions/s-7/contributions", """{"participant":"p-3","kind":"decision","target":{"type":"thread","id":"t-1"},"text":"Decided: keep the zip code in the session","options":null}"""),
+            ("/ollo/v1/sessions/s-7/leave", """{"participant":"p-3"}"""),
+        }));
+    }
+
+    [Test]
+    public async Task AContributionToSomethingClosedMeanwhile_IsRefused()
+    {
+        var server = new FakeServer { Features = ["sessions"], StaleAnswers = true };
+        using var source = await SignedIn(server).ConfigureAwait(false);
+
+        var refused = await Assert.ThrowsAsync<ContextServerRefusedException>(() => source.Contribute("s-7", new SessionContribution { Participant = "p-3", Kind = "comment", Text = "x" }, CancellationToken.None)).ConfigureAwait(false);
+
+        Assert.That(refused?.Status, Is.EqualTo(409));
     }
 
     [Test]
@@ -535,7 +576,7 @@ public class ContextServerTests
             }
             if (bearer is null || RefuseAll || Refused.Contains(bearer))
                 return Json(HttpStatusCode.Unauthorized, """{ "error": "unauthorized", "message": "Sign in again." }""");
-            return path switch
+            return Sessions(path) ?? path switch
             {
                 "/ollo/v1/me" => Json(HttpStatusCode.OK, """{ "login": "kim", "name": "Kim Lee" }"""),
                 "/ollo/v1/repositories" => Json(HttpStatusCode.OK, """{ "repositories": [ { "owner": "acme", "repo": "Widgets", "spoken": ["widgets app"] }, { "owner": "acme", "repo": "Gadgets" } ] }"""),
@@ -552,6 +593,29 @@ public class ContextServerTests
                 _ => Json(HttpStatusCode.NotFound, """{ "error": "not_found" }"""),
             };
         }
+
+        /// <summary>Its live sessions' answers; null for any other path.</summary>
+        private HttpResponseMessage? Sessions(string path) =>
+            path switch
+            {
+                    "/ollo/v1/items/acme/Widgets/230/sessions" => Json(HttpStatusCode.OK, """
+                        { "sessions": [
+                            { "id": "s-7", "shape": "review", "name": "Review", "people": ["Kim"], "waitsOn": "1 open thread", "joinable": true },
+                            { "id": "s-8", "shape": "brainstorm", "name": "Something new" },
+                            { "shape": "spec", "name": "No id" } ] }
+                        """),
+                    "/ollo/v1/sessions/s-7" => Json(HttpStatusCode.OK, """
+                        { "id": "s-7", "shape": "review", "name": "Review", "joinable": true, "targets": [
+                            { "type": "thread", "id": "t-1", "title": "src/checkout.ts:42", "text": "Should this keep the zip code?", "state": "open" },
+                            { "type": "poll", "id": "x", "title": "?" },
+                            { "type": "question", "id": "q-1", "title": "Where should the zip code live?", "options": [ { "label": "Session", "recommended": true } ] } ] }
+                        """),
+                    "/ollo/v1/sessions/s-7/join" => Json(HttpStatusCode.OK, """{ "participant": "p-3" }"""),
+                    "/ollo/v1/sessions/s-7/leave" => new HttpResponseMessage(HttpStatusCode.NoContent),
+                    "/ollo/v1/sessions/s-7/contributions" when StaleAnswers => Json(HttpStatusCode.Conflict, """{ "error": "stale" }"""),
+                    "/ollo/v1/sessions/s-7/contributions" => Json(HttpStatusCode.OK, """{ "id": "c-9", "url": "https://tracker.example.org/sessions/7#c-9" }"""),
+                    _ => null,
+            };
 
         private HttpResponseMessage Tokens(string refresh) =>
             Json(HttpStatusCode.OK, string.Create(CultureInfo.InvariantCulture, $$"""{ "access_token": "access-{{++_tokens}}", "token_type": "Bearer", "expires_in": 3600, "refresh_token": "{{refresh}}" }"""));

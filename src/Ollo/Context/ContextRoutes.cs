@@ -36,6 +36,7 @@ public static class ContextRoutes
         app.MapPost("/live/{id}/context/{item}/refresh", Refresh).RequireUserKey();
         app.MapPost("/live/{id}/context/{item}/confirm", Confirm).RequireUserKey();
         app.MapPost("/live/{id}/context/{item}/answer", Answer).RequireUserKey();
+        app.MapPost("/live/{id}/context/{item}/sessions/{action}", WorkSession).RequireUserKey();
     }
 
     private static async Task<IResult> States(ContextSources sources, CancellationToken ct) =>
@@ -154,6 +155,85 @@ public static class ContextRoutes
         await LiveContext.Fill(session.Agenda, sources, item, target, fresh: true, ct).ConfigureAwait(false);
         return await LiveAudio.Lines(session, after ?? int.MaxValue, catalog, clock, ct).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Joins, leaves or contributes to a live working session on a card (<c>{ source, session }</c>, and for a
+    /// contribution <c>kind</c>, <c>targetType</c>, <c>targetId</c>, <c>text</c>, <c>options</c>): only what the person
+    /// pressed, with the text they saw. Never for a recording in a Keep-local project.
+    /// </summary>
+    private static async Task<IResult> WorkSession(string id, string item, string action, int? after, HttpRequest request, LiveSessions sessions, LiveContext context, MeetingCatalog catalog, TimeProvider clock, ILoggerFactory logs, CancellationToken ct)
+    {
+        if (sessions.Find(LiveIds.Normal(id) ?? "") is not { } session)
+            return LiveAudio.Problem(StatusCodes.Status404NotFound, "NO_SESSION");
+        if (session.Agenda.ContextItem(item) is null)
+            return LiveAudio.Problem(StatusCodes.Status404NotFound, "NO_ITEM");
+        if (await catalog.KeepsLocal(session.Agenda.ProjectKey, ct).ConfigureAwait(false))
+            return LiveAudio.Problem(StatusCodes.Status409Conflict, "KEEPS_LOCAL");
+        var body = await Body(request, ct).ConfigureAwait(false);
+        if (Word(body, "source") is not { } source || Word(body, "session") is not { } work)
+            return LiveAudio.Problem(StatusCodes.Status400BadRequest, "BAD_SESSION");
+        string? problem;
+        try
+        {
+            switch (action)
+            {
+                case "join":
+                    problem = await context.Join(session, item, source, work, DateOnly.FromDateTime(clock.GetLocalNow().DateTime), ct).ConfigureAwait(false);
+                    break;
+                case "leave":
+                    problem = await context.Leave(session, item, source, work, ct).ConfigureAwait(false);
+                    break;
+                case "contribute":
+                    var shown = session.Agenda.CardSessions(item).FirstOrDefault(s => string.Equals(s.Source, source, StringComparison.Ordinal) && string.Equals(s.Session.Id, work, StringComparison.Ordinal));
+                    if (Contribution(body, shown?.Session) is not { } contribution)
+                        return LiveAudio.Problem(StatusCodes.Status400BadRequest, "BAD_CONTRIBUTION");
+                    problem = await context.Contribute(session, item, source, work, contribution, ct).ConfigureAwait(false);
+                    break;
+                default:
+                    return LiveAudio.Problem(StatusCodes.Status404NotFound, "NO_ACTION");
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException)
+        {
+            logs.CreateLogger(typeof(ContextRoutes)).LogWarning(e, "A live session's {Action} on {Source} failed", action, source);
+            return Results.Json(new { problem = "FAILED", message = e.Message }, statusCode: StatusCodes.Status502BadGateway);
+        }
+        if (problem is not null)
+            return LiveAudio.Problem(StatusCodes.Status409Conflict, problem);
+        return await LiveAudio.Lines(session, after ?? int.MaxValue, catalog, clock, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A contribution in a body, or null when it doesn't fit: a kind Ollo doesn't send, no text or too long, a target
+    /// the session doesn't show, or options that aren't the question's own (only an answer to a question has them).
+    /// </summary>
+    public static SessionContribution? Contribution(JsonObject? body, WorkSession? session)
+    {
+        if (session is null || Word(body, "kind") is not { } kind || !SessionContribution.Kinds.Contains(kind))
+            return null;
+        var text = Word(body, "text") ?? "";
+        var type = Word(body, "targetType");
+        var targetId = Word(body, "targetId");
+        if (type is null != targetId is null)
+            return null;
+        var target = targetId is null ? null : session.Targets.FirstOrDefault(t => string.Equals(t.Id, targetId, StringComparison.Ordinal) && string.Equals(t.Type, type, StringComparison.Ordinal));
+        if (targetId is not null && target is null)
+            return null;
+        List<string>? options = null;
+        if (body?["options"] is JsonArray list && list.Count > 0)
+        {
+            options = list.Select(l => l is JsonValue v && v.TryGetValue<string>(out var t) ? t : null).OfType<string>().ToList();
+            if (kind is not "answer" || target is not { Type: "question" } question || options.Count != list.Count
+                || options.Exists(o => !question.Options.Any(q => string.Equals(q.Label, o, StringComparison.Ordinal))))
+                return null;
+        }
+        if ((text.Length == 0 && options is null) || text.Length > SessionContribution.LongestText)
+            return null;
+        return new SessionContribution { Participant = "", Kind = kind, TargetType = type, TargetId = targetId, Text = text, Options = options };
+    }
+
+    private static string? Word(JsonObject? body, string field) =>
+        body?[field] is JsonValue v && v.TryGetValue<string>(out var s) && s.Trim().Length > 0 ? s.Trim() : null;
 
     /// <summary>
     /// The answers in a body: <c>answers</c>, one <c>{ selected: [labels], other }</c> per part of the question, or a single

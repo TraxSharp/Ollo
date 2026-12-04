@@ -212,6 +212,20 @@ public sealed class LiveAgenda
                 : null;
     }
 
+    /// <summary>A context item's live working sessions, by item id; empty when there is no such item.</summary>
+    internal IReadOnlyList<Ollo.Context.CardSession> CardSessions(string id)
+    {
+        lock (_gate)
+            return _entries.Find(e => string.Equals(e.Id, id, StringComparison.Ordinal) && string.Equals(e.Kind, AgendaKinds.Context, StringComparison.Ordinal))?.Sessions ?? [];
+    }
+
+    /// <summary>The calendar event's title, when the page sent one.</summary>
+    internal string? EventTitle()
+    {
+        lock (_gate)
+            return _event?.Title;
+    }
+
     /// <summary>The issues and pull requests named in the meeting and not dismissed (<c>owner/repo#n</c>), latest first.</summary>
     internal IReadOnlyList<string> ContextRefs()
     {

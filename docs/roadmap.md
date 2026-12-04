@@ -122,6 +122,13 @@ spec being written. A meeting about that issue should be able to take part.
   target is a section).
 Generic wire shapes only; the server maps its own sessions onto them, as it does for questions today.
 
+**Built (2026-12-03):** the `sessions` feature in [context-servers.md](context-servers.md) (`interview`, `review`,
+`spec` shapes; `thread`, `section` and `question` targets) and Ollo's side: a card lists its item's sessions; **Join**
+sends the meeting's title and date and reads what it may contribute to; each open thread, section or question has its
+own Send (a decision, an answer with the question's own options, an open question or a comment, in the person's words);
+**Leave**, or the recording ending, leaves. A Keep-local recording never lists or joins one. Not yet: a suggestion of
+what the room settled for a session's targets (the `Settle` check does that for an item's question today).
+
 ## 8. More built-in sources
 
 GitHub is built in because its API is public. Others with public APIs get built-in adapters the same way, starting

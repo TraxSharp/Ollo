@@ -41,6 +41,16 @@ export function refreshContext(id: string, item: string): Promise<ContextResult>
   return post(`/live/${id}/context/${encodeURIComponent(item)}/refresh?after=${NO_LINES}`);
 }
 
+/** Joins, leaves or contributes to a card's live session; only when you press so, with the text you saw. */
+export function workSession(
+  id: string,
+  item: string,
+  action: "join" | "leave" | "contribute",
+  body: { source: string; session: string; kind?: string; targetType?: string | null; targetId?: string | null; text?: string; options?: string[] },
+): Promise<ContextResult> {
+  return post(`/live/${id}/context/${encodeURIComponent(item)}/sessions/${action}?after=${NO_LINES}`, body);
+}
+
 /** Confirms a card suggested from what was said (not its number): only then is it looked up. */
 export function confirmContext(id: string, item: string): Promise<ContextResult> {
   return post(`/live/${id}/context/${encodeURIComponent(item)}/confirm?after=${NO_LINES}`);
