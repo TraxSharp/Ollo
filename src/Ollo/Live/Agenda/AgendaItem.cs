@@ -22,7 +22,7 @@ public sealed record AgendaItem
     /// question: <c>Open</c>, <c>Answered</c> or <c>Dropped</c>. brief: <c>Open</c>, <c>Done</c>, <c>Progressed</c> or
     /// <c>Blocked</c>. action: <c>Pending</c> (not asked yet), <c>You</c>, <c>SomeoneElse</c> or <c>Unclear</c>.
     /// decision, section, recall: <c>Found</c>. reversal: <c>Reverses</c>. context: <c>Looking</c>, <c>Found</c> or
-    /// <c>Missing</c> (no source knows it).
+    /// <c>Missing</c> (no source knows it) or <c>Local</c> (not looked up: the project keeps its meetings on this Mac).
     /// </summary>
     public required string Status { get; init; }
 
@@ -55,6 +55,9 @@ public sealed record AgendaItem
     /// the words that answer it), for you to send or not; null when there's none, or the question has changed since.
     /// </summary>
     public Ollo.Context.ContextSuggestion? Suggestion { get; init; }
+
+    /// <summary>context: earlier meetings that named it, newest first, with what they decided and who took what on there.</summary>
+    public IReadOnlyList<PastMeeting> Past { get; init; } = [];
 
     /// <summary>action, decision: where you filed it (an issue, a comment, an idea…), each with its link; empty until you do.</summary>
     public IReadOnlyList<Ollo.Context.FiledWork> Filed { get; init; } = [];

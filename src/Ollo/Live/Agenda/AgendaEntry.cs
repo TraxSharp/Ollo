@@ -53,6 +53,9 @@ internal sealed class AgendaEntry
     /// <summary>context: what the sources know, once they answered.</summary>
     public Ollo.Context.ContextCard? Card { get; set; }
 
+    /// <summary>context: earlier meetings that named it, newest first (<see cref="LivePast"/>); empty until they're read.</summary>
+    public IReadOnlyList<PastMeeting> Past { get; set; } = [];
+
     /// <summary>context: what the meeting seems to have settled for a source's waiting question, once a check thinks so.</summary>
     public Ollo.Context.ContextSuggestion? Suggestion { get; set; }
 
@@ -65,6 +68,6 @@ internal sealed class AgendaEntry
             Id = Id, Kind = Kind, Text = fix(Text), At = At, Status = Status, StatusAt = StatusAt, Owner = Owner is null ? null : fix(Owner),
             Section = Section, From = From, Now = Now is null ? null : fix(Now), Probability = Math.Round(Probability, 3, MidpointRounding.AwayFromZero), Kept = Kept,
             Card = Card, Suggestion = Card?.Facets.Any(f => f.Question?.Id is { } q && string.Equals(q, Suggestion?.Question, StringComparison.Ordinal)) == true ? Suggestion : null,
-            Filed = [.. Filed],
+            Filed = [.. Filed], Past = Past,
         };
 }

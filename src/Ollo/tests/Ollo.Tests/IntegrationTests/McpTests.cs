@@ -259,6 +259,28 @@ public class McpTests
         return string.Join('\n', all.GetProperty("transcript").GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("speaker").GetString()));
     }
 
+    [Test]
+    public async Task ALiveCardsPast_IsTheMeetingsThatNamedIt_LeavingOutAnotherKeepLocalProjects()
+    {
+        _tools.Words = "let's look at TraxSharp/Ollo#42 first";
+        var open = await Summarized("named").ConfigureAwait(false);
+        var project = await CreateProject("Private").ConfigureAwait(false);
+        await Do("setKeepLocal", $"{{ key: \"{project}\", keepLocal: true }}").ConfigureAwait(false);
+        var hidden = await Summarized("private", project).ConfigureAwait(false);
+
+        var scope = App.Services.CreateAsyncScope();
+        await using var _ = scope.ConfigureAwait(false);
+        var past = scope.ServiceProvider.GetRequiredService<Ollo.Live.LivePast>();
+        var elsewhere = await past.Load(project: null, CancellationToken.None).ConfigureAwait(false);
+        var inside = await past.Load(project, CancellationToken.None).ConfigureAwait(false);
+
+        var card = elsewhere["traxsharp/ollo#42"];
+        Assert.That(card.Select(p => p.From.Sha256), Is.EqualTo(new[] { open }));
+        Assert.That(card[0].Decisions, Is.EqualTo(new[] { "Ship it" }), "it cites the turn that named it");
+        Assert.That(card[0].Actions.Select(a => a.Owner), Is.EqualTo(new[] { "You" }));
+        Assert.That(inside["traxsharp/ollo#42"].Select(p => p.From.Sha256), Is.EquivalentTo(new[] { open, hidden }), "a recording of that project sees its own");
+    }
+
     private async Task<string> Summarized(string content, string? project = null)
     {
         var sha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));

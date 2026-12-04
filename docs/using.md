@@ -80,8 +80,12 @@ card for it at the top: PR or Issue, its title (a link), its state (open, draft,
 connected source knows, side by side: GitHub's checks and reviews, and a context server's state, its notes and what
 it's waiting on. Ollo spots the reference itself, without a model.
 
+- **What earlier meetings said:** under the card, *Last discussed* names the latest meeting that talked about it (a
+  link to it), with the decisions and action items said there ("Decided: sessions; Sam: the test (done)"), and up to
+  two before it. Read from your summaries on this Mac; meetings of another Keep-local project are left out, and
+  meetings summarized before Ollo noted references name none.
 - **Only the reference leaves the Mac** (owner/repo#238), never the transcript. Projects kept local are never looked
-  up.
+  up: their cards say *Not looked up* and show only what earlier meetings said.
 - **Add one by hand** with **Add issue or PR** (`owner/repo#238`, `repo#238`, or `#238` for the repository last
   named). **Refresh** asks again when a source failed; dismiss a card like any agenda item.
 - **A context server's question** waiting on someone shows with its answers (the recommended one marked) and a box for

@@ -4,6 +4,7 @@ import {
   agendaOrder,
   contextAddProblem,
   isWebLink,
+  pastSaid,
   answersReady,
   toggleOption,
   suggestionFor,
@@ -115,4 +116,16 @@ test("a suggestion shows only for the question still waiting, from its own sourc
   assert.equal(suggestionFor(item, facet), suggestion);
   assert.equal(suggestionFor(item, { ...facet, question: { ...facet.question, id: "q2" } }), null);
   assert.equal(suggestionFor(item, { ...facet, source: "github" }), null);
+});
+
+test("an earlier meeting's past reads as one line: its decisions, then who took what", () => {
+  assert.equal(
+    pastSaid({ decisions: ["Sessions, not tokens"], actions: [{ owner: "Sam", task: "write the test", done: true }, { owner: "You", task: "ask Kim", done: false }] }),
+    "Decided: Sessions, not tokens; Sam: write the test (done); You: ask Kim",
+  );
+  assert.equal(pastSaid({ decisions: [], actions: [] }), "", "named, but nothing decided or taken on near it");
+});
+
+test("a Keep-local card is never offered a refresh", () => {
+  assert.equal(contextNeedsRefresh({ status: "Local", card: null }), false);
 });

@@ -190,6 +190,7 @@ builder.Services.AddHostedService(services => services.GetRequiredService<LiveEn
 // The live agenda's checks run in the same ticks (Live/Agenda).
 builder.Services.AddSingleton<Ollo.Live.Agenda.LiveChecks>();
 builder.Services.AddScoped<Ollo.Live.Agenda.ProjectMemories>();
+builder.Services.AddScoped<Ollo.Live.LivePast>();
 builder.Services.AddSingleton<LiveTagger>();
 // Context sources (Context/): GitHub and context servers; each off until set up. Only references go out, never the transcript.
 Ollo.Context.ContextSetup.AddContextSources(builder.Services);

@@ -78,6 +78,11 @@ answers other apps over MCP.
 **Add:** when a card appears, show what earlier meetings said about it: "Last discussed Nov 26: decided session; Sam
 took the test", linked to that meeting. Same data, read locally. A quick win.
 
+**Built (2026-12-03):** `LivePast` reads every summarized meeting's references once a recording (as `meetings_about`
+does, through the shared `MentionNear`), and each card shows up to three earlier meetings. Another Keep-local
+project's meetings are left out; the recording's own project's last one also goes into the meeting's memory (item 1).
+A Keep-local recording now spots references too, without asking any source, for cards that show only their past.
+
 ## 6. Answering questions in the moment
 
 **Today:** lookup only: a reference is spotted and its card is read.

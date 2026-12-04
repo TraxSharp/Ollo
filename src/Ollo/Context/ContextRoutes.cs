@@ -86,12 +86,14 @@ public static class ContextRoutes
         var said = (await Body(request, ct).ConfigureAwait(false))?["ref"]?.GetValue<string>();
         if (said is null || said.Length > 200)
             return LiveAudio.Problem(StatusCodes.Status400BadRequest, "BAD_REF");
-        if (await catalog.KeepsLocal(session.Agenda.ProjectKey, ct).ConfigureAwait(false))
-            return LiveAudio.Problem(StatusCodes.Status409Conflict, "KEEPS_LOCAL");
         var target = Parse(said, await sources.Names(ct).ConfigureAwait(false), session.ContextFocus, out var problem);
         if (target is null)
             return LiveAudio.Problem(problem is "UNKNOWN_REPO" ? StatusCodes.Status422UnprocessableEntity : StatusCodes.Status400BadRequest, problem);
-        await LiveContext.Add(session.Agenda, sources, target, said, at: null, ct).ConfigureAwait(false);
+        // A Keep-local recording's card is never looked up: it shows only what earlier meetings said.
+        if (await catalog.KeepsLocal(session.Agenda.ProjectKey, ct).ConfigureAwait(false))
+            LiveContext.AddLocal(session.Agenda, target, said, at: null);
+        else
+            await LiveContext.Add(session.Agenda, sources, target, said, at: null, ct).ConfigureAwait(false);
         return await LiveAudio.Lines(session, after ?? int.MaxValue, catalog, clock, ct).ConfigureAwait(false);
     }
 
@@ -101,6 +103,8 @@ public static class ContextRoutes
             return LiveAudio.Problem(StatusCodes.Status404NotFound, "NO_SESSION");
         if (session.Agenda.ContextItem(item) is not { } found || Key(found.Ref) is not { } target)
             return LiveAudio.Problem(StatusCodes.Status404NotFound, "NO_ITEM");
+        if (await catalog.KeepsLocal(session.Agenda.ProjectKey, ct).ConfigureAwait(false))
+            return LiveAudio.Problem(StatusCodes.Status409Conflict, "KEEPS_LOCAL");
         await LiveContext.Fill(session.Agenda, sources, item, target, fresh: true, ct).ConfigureAwait(false);
         return await LiveAudio.Lines(session, after ?? int.MaxValue, catalog, clock, ct).ConfigureAwait(false);
     }
@@ -111,6 +115,8 @@ public static class ContextRoutes
             return LiveAudio.Problem(StatusCodes.Status404NotFound, "NO_SESSION");
         if (session.Agenda.ContextItem(item) is not { } found || Key(found.Ref) is not { } target)
             return LiveAudio.Problem(StatusCodes.Status404NotFound, "NO_ITEM");
+        if (await catalog.KeepsLocal(session.Agenda.ProjectKey, ct).ConfigureAwait(false))
+            return LiveAudio.Problem(StatusCodes.Status409Conflict, "KEEPS_LOCAL");
         var body = await Body(request, ct).ConfigureAwait(false);
         var key = body?["source"]?.GetValue<string>();
         if (key is null)

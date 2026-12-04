@@ -410,7 +410,8 @@ public class ContextServerTests
                 statuses.Add((int)response.StatusCode);
             }
 
-            Assert.That(statuses, Is.EqualTo(new[] { 409, 409, 409 }));
+            Assert.That(statuses, Is.EqualTo(new[] { 200, 409, 409 }), "a card by hand is put up without a look-up; filing is refused");
+            Assert.That(session.Agenda.Following(AgendaKinds.Context, _ => true).Select(e => e.Status), Is.All.EqualTo(AgendaKinds.Local), "spotted or added, only their past shows");
             lock (server.Asked)
                 Assert.That(server.Asked.Select(a => a.Path).Where(p => !string.Equals(p, "/ollo/v1/repositories", StringComparison.Ordinal)), Is.Empty,
                     "nothing about the meeting: no reference, no filing (the repositories it knows are read for every meeting)");

@@ -90,6 +90,61 @@ public class MeetingMemoryTests
         Assert.That(line.Length, Is.LessThan(MeetingMemory.MostItem + 20));
     }
 
+    [Test]
+    public void ACardsPast_ComesWithIt_AndGoesWhenTheRecordingIsFiledElsewhere()
+    {
+        var agenda = new LiveAgenda();
+        agenda.Apply(new AgendaSettings { SetsProject = true, ProjectKey = "p1" });
+        var before = agenda.Add(Context("acme/Widgets#238"));
+        Assert.That(agenda.PastToRead(), Is.EqualTo((true, "p1")));
+
+        agenda.SetPast("p1", Past(("acme/widgets#238", "p1"), ("acme/widgets#9", "p2")));
+        var after = agenda.Add(Context("acme/Widgets#9"));
+
+        Assert.That(agenda.PastToRead().Due, Is.False);
+        Assert.That(Card(agenda, before).Past.Select(p => p.From.Title), Is.EqualTo(new[] { "Planning" }), "a card up before the past was read gets it too");
+        Assert.That(Card(agenda, after).Past, Has.Count.EqualTo(1));
+
+        agenda.Apply(new AgendaSettings { SetsProject = true, ProjectKey = "p2" });
+        Assert.That(Card(agenda, before).Past, Is.Empty);
+        Assert.That(agenda.PastToRead(), Is.EqualTo((true, "p2")));
+        agenda.SetPast("p1", Past(("acme/widgets#238", "p1")));
+        Assert.That(Card(agenda, before).Past, Is.Empty, "read for the project it was filed under before: ignored");
+    }
+
+    [Test]
+    public void OnlyTheRecordingsOwnProjectsPast_GoesToTheModel()
+    {
+        var agenda = new LiveAgenda();
+        agenda.Apply(new AgendaSettings { SetsProject = true, ProjectKey = "p1" });
+        agenda.Add(Context("acme/Widgets#238"));
+        agenda.Add(Context("acme/Widgets#9"));
+        agenda.SetPast("p1", Past(("acme/widgets#238", "p1"), ("acme/widgets#9", "p2")));
+
+        var memory = agenda.SoFar(gist: null) ?? "";
+
+        Assert.That(memory, Does.Contain("acme/Widgets#238 (not looked up). Last discussed 2026-11-26: decided Sessions, not tokens; Sam took the test (done)"));
+        Assert.That(memory, Does.Contain("- acme/Widgets#9 (not looked up)\n"));
+    }
+
+    private static AgendaEntry Context(string reference) =>
+        new() { Id = "", Kind = AgendaKinds.Context, Text = reference, Status = AgendaKinds.Local, Probability = 1, Ref = reference.ToLowerInvariant() };
+
+    private static AgendaItem Card(LiveAgenda agenda, string id) =>
+        agenda.View(t => t, DateTimeOffset.UnixEpoch, []).Context.Single(c => string.Equals(c.Id, id, StringComparison.Ordinal));
+
+    private static Dictionary<string, IReadOnlyList<PastMeeting>> Past(params (string Key, string Project)[] meetings) =>
+        meetings.ToDictionary(
+            m => m.Key,
+            m => (IReadOnlyList<PastMeeting>)[
+                new PastMeeting
+                {
+                    From = new EarlierMeetingRef("abc", "Planning", new DateTimeOffset(2026, 11, 26, 9, 0, 0, TimeSpan.Zero)), ProjectKey = m.Project,
+                    Decisions = ["Sessions, not tokens"], Actions = [new PastAction("Sam", "the test", Done: true)],
+                },
+            ],
+            StringComparer.Ordinal);
+
     private static AgendaEntry Entry(string kind, string text, double at) =>
         new()
         {

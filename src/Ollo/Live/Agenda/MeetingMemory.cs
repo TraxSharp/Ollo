@@ -38,24 +38,25 @@ internal static class MeetingMemory
     /// <param name="entries">The agenda's items that aren't dismissed, oldest first.</param>
     /// <param name="sections">The meeting type's sections, in order.</param>
     /// <param name="gist">The latest "so far" of the whole meeting, if there is one.</param>
-    public static string? Write(IReadOnlyList<AgendaEntry> entries, IReadOnlyList<string> sections, string? gist)
+    /// <param name="project">The recording's project: only its own earlier meetings' past goes in (the model is routed for it).</param>
+    public static string? Write(IReadOnlyList<AgendaEntry> entries, IReadOnlyList<string> sections, string? gist, string? project = null)
     {
         string? text = null;
         foreach (var most in Shrinking)
         {
-            text = Text(entries, sections, gist, most);
+            text = Text(entries, sections, gist, project, most);
             if (text is null || text.Length <= Most)
                 return text;
         }
         return text is null ? null : text[..(Most - 1)] + "…";
     }
 
-    private static string? Text(IReadOnlyList<AgendaEntry> entries, IReadOnlyList<string> sections, string? gist, int most)
+    private static string? Text(IReadOnlyList<AgendaEntry> entries, IReadOnlyList<string> sections, string? gist, string? project, int most)
     {
         var text = new StringBuilder();
         if (!string.IsNullOrWhiteSpace(gist))
             text.Append("So far: ").Append(Short(gist.Replace('\n', ' '), MostItem * 2)).Append('\n');
-        Part(text, "Issues and pull requests named", Newest(entries, AgendaKinds.Context, most), Reference);
+        Part(text, "Issues and pull requests named", Newest(entries, AgendaKinds.Context, most), e => Reference(e, project));
         Part(text, "Decisions", Newest(entries, AgendaKinds.Decision, most), e => Said(e));
         Part(text, "Action items", Newest(entries, AgendaKinds.Action, most), e => Said(e) + Owner(e.Status));
         Part(text, "Open questions", Newest(entries, AgendaKinds.Question, most, e => e.Status is AgendaKinds.Open), e => Said(e));
@@ -89,11 +90,11 @@ internal static class MeetingMemory
         };
 
     /// <summary>A reference and the facts its sources give: kind, state and title, then each source's details.</summary>
-    private static string Reference(AgendaEntry e)
+    private static string Reference(AgendaEntry e, string? project)
     {
         var line = new StringBuilder(e.Text);
         if (e.Card is not { Found: true } card)
-            return line.Append(e.Status is AgendaKinds.Missing ? " (no source knows it)" : "").ToString();
+            return line.Append(e.Status switch { AgendaKinds.Missing => " (no source knows it)", AgendaKinds.Local => " (not looked up)", _ => "" }).Append(Past(e, project)).ToString();
         var head = new[] { card.Kind is "pullRequest" ? "pull request" : card.Kind, card.State }.Where(s => !string.IsNullOrWhiteSpace(s));
         line.Append(" (").AppendJoin(", ", head).Append(')');
         if (!string.IsNullOrWhiteSpace(card.Title))
@@ -106,7 +107,17 @@ internal static class MeetingMemory
             if (details.Count > 0)
                 line.Append(". ").Append(facet.SourceName).Append(": ").AppendJoin("; ", details);
         }
-        return line.ToString();
+        return line.Append(Past(e, project)).ToString();
+    }
+
+    /// <summary>The last earlier meeting of the recording's own project that named it, and what it said there.</summary>
+    private static string Past(AgendaEntry e, string? project)
+    {
+        if (project is null || e.Past.FirstOrDefault(p => string.Equals(p.ProjectKey, project, StringComparison.Ordinal)) is not { } last)
+            return "";
+        var said = last.Decisions.Select(d => "decided " + Short(d, MostItem / 2))
+            .Concat(last.Actions.Select(a => $"{a.Owner} took {Short(a.Task, MostItem / 2)}{(a.Done ? " (done)" : "")}"));
+        return $". Last discussed {last.From.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}{(said.Any() ? ": " + string.Join("; ", said) : "")}";
     }
 
     private static string Stamp(double at) => string.Create(CultureInfo.InvariantCulture, $"[{(int)at / 60}:{(int)at % 60:00}]");

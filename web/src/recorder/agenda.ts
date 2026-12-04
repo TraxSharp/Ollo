@@ -17,6 +17,25 @@ export interface EarlierMeetingRef {
   date: string;
 }
 
+/** An action item of an earlier meeting: whose (a speaker's name, or You), what, and whether it was ticked done. */
+export interface PastAction {
+  owner: string;
+  task: string;
+  done: boolean;
+}
+
+/** An earlier meeting that named a card's issue or pull request, and what it decided and who took what on there. */
+export interface PastMeeting {
+  from: EarlierMeetingRef;
+  decisions: string[];
+  actions: PastAction[];
+}
+
+/** What an earlier meeting said about a card, in one line ("Decided: sessions; Sam: the test (done)"); empty when nothing was said near its mention. */
+export function pastSaid(past: Pick<PastMeeting, "decisions" | "actions">): string {
+  return [...past.decisions.map((d) => `Decided: ${d}`), ...past.actions.map((a) => `${a.owner}: ${a.task}${a.done ? " (done)" : ""}`)].join("; ");
+}
+
 export type AgendaKind = "question" | "brief" | "action" | "decision" | "section" | "recall" | "reversal" | "context";
 
 /** One detail of a source's view: `Checks: failing`, with a link where there is one. */
@@ -120,7 +139,8 @@ export interface AgendaItem {
   at: number | null;
   /**
    * question: Open | Answered | Dropped. brief: Open | Done | Progressed | Blocked. action: Pending | You | SomeoneElse |
-   * Unclear. decision, section, recall: Found. reversal: Reverses. context: Looking | Found | Missing.
+   * Unclear. decision, section, recall: Found. reversal: Reverses. context: Looking | Found | Missing | Local (not looked up:
+   * the project keeps its meetings on this Mac).
    */
   status: string;
   /** Seconds from Record where the status last changed; else null. */
@@ -143,6 +163,8 @@ export interface AgendaItem {
   suggestion?: ContextSuggestion | null;
   /** action, decision: where you filed it (an issue, a comment…), each with its link. */
   filed?: FiledWork[];
+  /** context: earlier meetings that named it, newest first. */
+  past?: PastMeeting[];
 }
 
 export interface AgendaSection {

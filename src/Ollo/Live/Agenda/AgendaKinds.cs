@@ -27,4 +27,7 @@ public static class AgendaKinds
 
     /// <summary>context: no source knows it.</summary>
     public const string Missing = "Missing";
+
+    /// <summary>context: not looked up, because the recording's project keeps its meetings on this Mac; only its past shows.</summary>
+    public const string Local = "Local";
 }

@@ -6,14 +6,11 @@ namespace Ollo.Mcp;
 /// <summary>
 /// <c>meetings_about</c>: the meetings that named an issue or pull request (or any in a repository), newest first, each
 /// with the lines around every mention and the decisions and action items that came from there: those whose cited turns
-/// are within <see cref="Near"/> turns of a mention. References are found when a meeting is summarized
+/// are within <see cref="MentionNear.Turns"/> turns of a mention. References are found when a meeting is summarized
 /// (<see cref="Ollo.Context.MeetingReferences"/>), so one summarized before that names none.
 /// </summary>
 public sealed class McpMeetingsAbout(McpLibrary library)
 {
-    /// <summary>How many turns either side of a mention an item's cited turns may be, to count as said about it.</summary>
-    public const int Near = 2;
-
     /// <summary>The most mentions shown for one meeting; the count says how many there were.</summary>
     private const int MostMentions = 5;
 
@@ -66,11 +63,11 @@ public sealed class McpMeetingsAbout(McpLibrary library)
         {
             meeting["decisions"] = McpJson.Array(notes.Decisions
                 .Select((d, i) => (Text: d, Evidence: notes.EvidenceOfDecision(i)))
-                .Where(d => Close(d.Evidence, turns))
+                .Where(d => MentionNear.Close(d.Evidence, turns))
                 .Select(d => Item(d.Text, d.Evidence)));
             meeting["action_items"] = McpJson.Array(notes.ActionItems
                 .Select((a, i) => (Item: a, Action: i < read.Actions.Count ? read.Actions[i] : null))
-                .Where(a => a.Action is not null && Close(a.Item.Evidence, turns))
+                .Where(a => a.Action is not null && MentionNear.Close(a.Item.Evidence, turns))
                 .Select(a =>
                 {
                     var item = Item(a.Item.Task, a.Item.Evidence);
@@ -81,10 +78,6 @@ public sealed class McpMeetingsAbout(McpLibrary library)
         }
         return meeting;
     }
-
-    /// <summary>Whether an item's cited turns are within <see cref="Near"/> of a mention.</summary>
-    private static bool Close(Evidence? evidence, IReadOnlySet<int> mentioned) =>
-        evidence is { Turns.Count: > 0 } e && e.Turns.Any(t => mentioned.Any(m => Math.Abs(t - m) <= Near));
 
     private static JsonObject Item(string text, Evidence? evidence)
     {

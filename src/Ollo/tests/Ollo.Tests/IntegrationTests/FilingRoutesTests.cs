@@ -122,6 +122,40 @@ public class FilingRoutesTests
         Assert.That(_filer.Filed, Is.Empty);
     }
 
+    [Test]
+    public async Task AKeepLocalRecordingsCard_IsNeverLookedUp_OnlyItsPastShows()
+    {
+        var project = await Host.CreateProject("Private").ConfigureAwait(false);
+        await Host.Do("setKeepLocal", $"{{ key: \"{project}\", keepLocal: true }}", LiveHost.UserKey).ConfigureAwait(false);
+        var (id, _) = await Host.Record().ConfigureAwait(false);
+        await Host.Set(id, new { projectKey = project }).ConfigureAwait(false);
+
+        var (status, answer) = await Post($"/live/{id}/context", new { @ref = "acme/web#3" }).ConfigureAwait(false);
+
+        Assert.That(status, Is.EqualTo(200), answer.ToString());
+        var card = answer.GetProperty("agenda").GetProperty("context").EnumerateArray().Single();
+        Assert.That(card.GetProperty("status").GetString(), Is.EqualTo(AgendaKinds.Local));
+        Assert.That(card.GetProperty("past").GetArrayLength(), Is.Zero);
+        var item = card.GetProperty("id").GetString();
+        var (refresh, problem) = await Post($"/live/{id}/context/{item}/refresh", new { }).ConfigureAwait(false);
+        Assert.That((refresh, problem.GetProperty("problem").GetString()), Is.EqualTo((409, "KEEPS_LOCAL")));
+        var (answered, _) = await Post($"/live/{id}/context/{item}/answer", new { source = "fake", answer = "Yes" }).ConfigureAwait(false);
+        Assert.That(answered, Is.EqualTo(409));
+        Assert.That(_filer.Looks, Is.Zero, "nothing about it leaves this Mac, not even the reference");
+    }
+
+    [Test]
+    public async Task ACardOutsideKeepLocal_IsLookedUp()
+    {
+        var (id, _) = await Host.Record().ConfigureAwait(false);
+
+        var (status, answer) = await Post($"/live/{id}/context", new { @ref = "acme/web#3" }).ConfigureAwait(false);
+
+        Assert.That(status, Is.EqualTo(200), answer.ToString());
+        Assert.That(answer.GetProperty("agenda").GetProperty("context")[0].GetProperty("status").GetString(), Is.Not.EqualTo(AgendaKinds.Local));
+        Assert.That(_filer.Looks, Is.EqualTo(1));
+    }
+
     private async Task<(int Status, JsonElement Answer)> Post(string path, object body)
     {
         using var response = await Host.Client().PostAsJsonAsync(path, body).ConfigureAwait(false);
@@ -145,7 +179,14 @@ public class FilingRoutesTests
 
         public Task<IReadOnlyList<KnownRepository>> Repositories(CancellationToken ct) => Task.FromResult<IReadOnlyList<KnownRepository>>([new KnownRepository("acme", "web")]);
 
-        public Task<ContextFacet> Look(ContextRef target, CancellationToken ct) => Task.FromResult(ContextFacet.Missing(this, ContextProblems.NotFound));
+        /// <summary>How many times a reference was looked up.</summary>
+        public int Looks { get; private set; }
+
+        public Task<ContextFacet> Look(ContextRef target, CancellationToken ct)
+        {
+            Looks++;
+            return Task.FromResult(ContextFacet.Missing(this, ContextProblems.NotFound));
+        }
 
         public Task<IReadOnlyList<FilingOption>> Offers(string kind, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<FilingOption>>(

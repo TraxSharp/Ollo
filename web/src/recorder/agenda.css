@@ -325,6 +325,7 @@
 }
 .ctx-looking,
 .ctx-missing,
+.ctx-local,
 .ctx-facet p {
   margin: 0;
 }
@@ -351,6 +352,14 @@
   gap: 1px;
 }
 .ctx-notes li {
+  overflow-wrap: anywhere;
+}
+.agenda-group.ctx ul.ctx-past {
+  gap: 1px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+}
+.ctx-past li {
   overflow-wrap: anywhere;
 }
 .ctx-more,

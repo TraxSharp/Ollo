@@ -30,6 +30,8 @@ public sealed class LiveAgenda
     private ContextBrief? _waiting;
     private bool _waitingDue = true;
     private readonly HashSet<string> _filing = new(StringComparer.Ordinal);
+    private IReadOnlyDictionary<string, IReadOnlyList<PastMeeting>> _past = new Dictionary<string, IReadOnlyList<PastMeeting>>(StringComparer.Ordinal);
+    private bool _pastDue = true;
 
     /// <summary>The project the recording is filed under (the Brief's), or null: whether it keeps its meetings local decides where the live checks go.</summary>
     public string? ProjectKey
@@ -67,6 +69,9 @@ public sealed class LiveAgenda
                 // What waits on you is read again for the new project: never for one that keeps its meetings local.
                 _waiting = null;
                 _waitingDue = true;
+                // So is what earlier meetings said: which projects' meetings may show depends on this one.
+                SetPastLocked(new Dictionary<string, IReadOnlyList<PastMeeting>>(StringComparer.Ordinal));
+                _pastDue = true;
             }
             if (settings.SetsType)
                 _type = settings.MeetingType;
@@ -169,6 +174,7 @@ public sealed class LiveAgenda
                 Id = NewId(entry.Kind), Kind = entry.Kind, Text = entry.Text, At = entry.At, Status = entry.Status, Owner = entry.Owner, Section = entry.Section,
                 From = entry.From, Now = entry.Now, Probability = entry.Probability, Run = entry.Run, Lines = entry.Lines, Before = entry.Before,
                 Ref = entry.Ref, Card = entry.Card,
+                Past = entry.Kind is AgendaKinds.Context && entry.Ref is { } key ? _past.GetValueOrDefault(key, []) : [],
             };
             _entries.Add(added);
             return added.Id;
@@ -242,11 +248,37 @@ public sealed class LiveAgenda
         }
     }
 
+    /// <summary>Whether what earlier meetings said is still to be read, and for which project (<see cref="LivePast.Load"/>).</summary>
+    internal (bool Due, string? Project) PastToRead()
+    {
+        lock (_gate)
+            return (_pastDue, _project);
+    }
+
+    /// <summary>What earlier meetings said, read for <paramref name="project"/>: every card gets its own. Ignored when the recording was filed elsewhere meanwhile.</summary>
+    internal void SetPast(string? project, IReadOnlyDictionary<string, IReadOnlyList<PastMeeting>> past)
+    {
+        lock (_gate)
+        {
+            if (!string.Equals(project, _project, StringComparison.Ordinal))
+                return;
+            SetPastLocked(past);
+            _pastDue = false;
+        }
+    }
+
+    private void SetPastLocked(IReadOnlyDictionary<string, IReadOnlyList<PastMeeting>> past)
+    {
+        _past = past;
+        foreach (var e in _entries.Where(e => e.Kind is AgendaKinds.Context && e.Ref is not null))
+            e.Past = e.Ref is { } key ? past.GetValueOrDefault(key, []) : [];
+    }
+
     /// <summary>The meeting so far for the live checks (<see cref="MeetingMemory"/>), from the items not dismissed; null when there is nothing yet.</summary>
     internal string? SoFar(string? gist)
     {
         lock (_gate)
-            return MeetingMemory.Write(_entries.Where(e => !e.Dismissed).ToList(), _sections.Select(s => s.Name).ToList(), gist);
+            return MeetingMemory.Write(_entries.Where(e => !e.Dismissed).ToList(), _sections.Select(s => s.Name).ToList(), gist, _project);
     }
 
     /// <summary>The items of one kind the checks still follow, as copies to read outside the lock.</summary>

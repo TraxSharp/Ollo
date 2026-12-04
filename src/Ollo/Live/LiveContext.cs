@@ -11,12 +11,13 @@ namespace Ollo.Live;
 /// model) every <see cref="OlloOptions.LiveContextEvery"/>, and puts each on the agenda once, as a <c>context</c> item
 /// whose card the context sources fill in (<see cref="ContextSources"/>). It doesn't wait for the model: a card is up
 /// seconds after it's said, whatever the model is doing. At the start, before anyone speaks, it also reads what waits on
-/// you in the sources (<see cref="ContextSources.Brief"/>) for the agenda's "Waiting on you".
+/// you in the sources (<see cref="ContextSources.Brief"/>) for the agenda's "Waiting on you". Each card also shows what
+/// earlier meetings said about it (<see cref="LivePast"/>, read on this Mac).
 /// </summary>
 /// <remarks>
 /// Only with the agenda on and a source set up. A recording in a Keep-local project is never looked up: nothing about
-/// it leaves this Mac, not even a reference, and nothing waiting on you is asked for. Only the reference goes to a
-/// source, never the lines.
+/// it leaves this Mac, not even a reference, and nothing waiting on you is asked for; its cards show only their past
+/// (<see cref="AgendaKinds.Local"/>). Only the reference goes to a source, never the lines.
 /// </remarks>
 public sealed class LiveContext(
     LiveSessions sessions,
@@ -66,16 +67,47 @@ public sealed class LiveContext(
             var lines = session.Since(0);
             var from = session.ContextRead;
             session.ContextRead = lines.Count;
-            if (await catalog.KeepsLocal(session.Agenda.ProjectKey, ct).ConfigureAwait(false))
-                continue;
+            var local = await catalog.KeepsLocal(session.Agenda.ProjectKey, ct).ConfigureAwait(false);
+            await Past(session.Agenda, scope.ServiceProvider.GetRequiredService<LivePast>(), ct).ConfigureAwait(false);
             var text = string.Join(' ', lines.Skip(Math.Max(0, from - Overlap)).Select(l => corrector.Fix(l.Text)));
             var at = lines[Math.Min(from, lines.Count - 1)].Start;
             var (found, focus) = ContextSpotter.Spot(text, names, session.ContextFocus);
             session.ContextFocus = focus;
             foreach (var spotted in found)
-                await Add(session.Agenda, sources, spotted.Ref, spotted.Said, at, ct).ConfigureAwait(false);
+                if (local)
+                    AddLocal(session.Agenda, spotted.Ref, spotted.Said, at);
+                else
+                    await Add(session.Agenda, sources, spotted.Ref, spotted.Said, at, ct).ConfigureAwait(false);
         }
     }
+
+    /// <summary>Reads what earlier meetings said, once a recording (and again when it's filed elsewhere); a failure leaves the cards without it.</summary>
+    private async Task Past(LiveAgenda agenda, LivePast past, CancellationToken ct)
+    {
+        if (agenda.PastToRead() is not (true, var project))
+            return;
+        try
+        {
+            agenda.SetPast(project, await past.Load(project, ct).ConfigureAwait(false));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning(e, "Reading what earlier meetings said failed; the cards go without it");
+            agenda.SetPast(project, new Dictionary<string, IReadOnlyList<PastMeeting>>(StringComparer.Ordinal));
+        }
+    }
+
+    /// <summary>
+    /// Puts a reference on the agenda unless it's there (or was dismissed), without asking any source: for a recording
+    /// whose project keeps its meetings on this Mac. Its card shows only what earlier meetings said.
+    /// </summary>
+    internal static string? AddLocal(LiveAgenda agenda, ContextRef target, string said, double? at) =>
+        agenda.ShowsRef(target.Key)
+            ? null
+            : agenda.Add(new AgendaEntry
+            {
+                Id = "", Kind = AgendaKinds.Context, Text = target.ToString(), Now = said, At = at, Status = AgendaKinds.Local, Probability = 1, Ref = target.Key,
+            });
 
     /// <summary>
     /// Reads what waits on you for the agenda, unless its project keeps its meetings local (then nothing is asked, and

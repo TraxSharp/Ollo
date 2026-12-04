@@ -12,12 +12,14 @@ import {
   type ContextFacet,
   type ContextQuestion,
   isWebLink,
+  pastSaid,
   answersReady,
   toggleOption,
   suggestionFor,
   type ContextAnswer,
   type ContextQuestionPart,
   type ContextSuggestion,
+  type PastMeeting,
 } from "./agenda";
 import { addContext, answerContext, answerContextParts, refreshContext, type ContextResult } from "./contextApi";
 import type { LiveAnswer } from "./live";
@@ -162,6 +164,8 @@ function ContextCardView({ id, item, onAnswer, onJudge }: { id: string; item: Ag
           </p>
         )}
         {!looking && item.status === "Missing" && <p className="muted small ctx-missing">No source knows {ref}.</p>}
+        {item.status === "Local" && <p className="muted small ctx-local">Not looked up: this project keeps its meetings on this Mac.</p>}
+        <Past past={item.past ?? []} />
         {facets.map((f, n) => (
           <Facet key={f.source} id={id} item={item.id} facet={f} notes={counts[n]} expanded={expanded} onAnswer={onAnswer} suggestion={suggestionFor(item, f)} />
         ))}
@@ -177,6 +181,27 @@ function ContextCardView({ id, item, onAnswer, onJudge }: { id: string; item: Ag
         )}
       </div>
     </li>
+  );
+}
+
+/** What earlier meetings said about it, newest first, each linked to its meeting. Read on this Mac. */
+function Past({ past }: { past: PastMeeting[] }) {
+  if (past.length === 0) return null;
+  return (
+    <ul className="ctx-past" aria-label="Earlier meetings">
+      {past.map((p, n) => {
+        const said = pastSaid(p);
+        return (
+          <li key={p.from.sha256} className="small">
+            <span className="muted">{n === 0 ? "Last discussed" : "Before that"}</span>{" "}
+            <a href={`/?meeting=${p.from.sha256}`} target="_blank" rel="noreferrer">
+              {p.from.title}, {new Date(p.from.date).toLocaleDateString()}
+            </a>
+            {said && <>: {said}</>}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
