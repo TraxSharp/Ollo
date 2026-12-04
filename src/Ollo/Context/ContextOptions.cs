@@ -16,6 +16,8 @@ public sealed class ContextOptions
 
     public GitHubContextOptions GitHub { get; set; } = new();
 
+    public JiraContextOptions Jira { get; set; } = new();
+
     /// <summary>
     /// Context servers (<c>Ollo:Context:Servers:0:Url</c>, <c>…:1:Url</c>): trackers that speak Ollo's context server
     /// protocol (docs/context-servers.md), one source each.

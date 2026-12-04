@@ -386,14 +386,7 @@ public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, 
     }
 
     /// <summary>A card's reference as first named (<c>owner/repo#n</c>).</summary>
-    private static ContextRef? Key(string text)
-    {
-        var hash = text.LastIndexOf('#');
-        var slash = text.IndexOf('/', StringComparison.Ordinal);
-        return slash > 0 && hash > slash && int.TryParse(text.AsSpan(hash + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var n)
-            ? new ContextRef(text[..slash], text[(slash + 1)..hash], n)
-            : null;
-    }
+    private static ContextRef? Key(string text) => ContextRef.Parse(text);
 
     private async Task Reversal(LiveAgenda agenda, (AgendaEntry Decision, RememberedItem Earlier) pair, CancellationToken ct)
     {

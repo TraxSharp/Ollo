@@ -24,6 +24,8 @@ public sealed record FilingTarget
         var t = text?.Trim() ?? "";
         if (t.Length is 0 or > 200 || t.Any(char.IsWhiteSpace))
             return null;
+        if (ContextRef.Parse(t) is { IsJira: true } issue)
+            return new FilingTarget { Ref = issue };
         var hash = t.IndexOf('#', StringComparison.Ordinal);
         var repository = hash < 0 ? t : t[..hash];
         if (repository.Split('/') is not [var owner, var repo] || owner.Length == 0 || repo.Length == 0)

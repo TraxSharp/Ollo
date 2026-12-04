@@ -31,6 +31,9 @@ public interface IContextSource
     /// </summary>
     Task<IReadOnlyList<KnownRepository>> Repositories(CancellationToken ct);
 
+    /// <summary>Whether it can know <paramref name="target"/> at all: a Jira issue only Jira, the rest every other source. A source that can't is never asked.</summary>
+    bool Knows(ContextRef target) => !target.IsJira;
+
     /// <summary>What it knows of one reference; a facet with a <see cref="ContextFacet.Problem"/> when it can't say.</summary>
     Task<ContextFacet> Look(ContextRef target, CancellationToken ct);
 }

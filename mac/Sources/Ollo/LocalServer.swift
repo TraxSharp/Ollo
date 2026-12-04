@@ -24,6 +24,9 @@ final class LocalServer {
     /// GitHub cards.
     var githubToken: String?
 
+    /// The Jira API token (JiraToken.forServer), handed over on stdin with the keys; nil: no Jira cards.
+    var jiraToken: String?
+
     private var process: Process?
     private var stopping = false
     /// The running server's pid, for stopping one an earlier copy of the app left behind.
@@ -110,6 +113,7 @@ final class LocalServer {
             if let refusal = ContextSettings.serverRefusal(url) { Paths.note(refusal + " Ollo starts without that context server (Settings → Connections).") }
         }
         args += ContextSettings.arguments
+        args += JiraSettings.arguments
         p.arguments = args
         // ffmpeg and ffprobe are found on PATH (ConvertToWav, DecodeWords).
         p.environment = [
@@ -138,14 +142,14 @@ final class LocalServer {
         process = p
         try? "\(p.processIdentifier)".write(to: pidFile, atomically: true, encoding: .utf8)
         let handover = Self.handover(userKey: userKey, syncKey: syncKey, cloudKey: CloudSettings.isOn ? cloudKey : nil,
-                                     githubToken: githubToken)
+                                     githubToken: githubToken, jiraToken: jiraToken)
         ChildInput.send(handover, to: input)
     }
 
     /// What the server reads on its stdin: its keys, one per line, then a blank line (Auth/KeysFromStdin.cs).
-    nonisolated static func handover(userKey: String, syncKey: String, cloudKey: String?, githubToken: String? = nil) -> String {
+    nonisolated static func handover(userKey: String, syncKey: String, cloudKey: String?, githubToken: String? = nil, jiraToken: String? = nil) -> String {
         "Sync=\(syncKey)\nUser=\(userKey)\n" + (cloudKey.map { "Cloud=\($0)\n" } ?? "")
-            + (githubToken.map { "GitHub=\($0)\n" } ?? "") + "\n"
+            + (githubToken.map { "GitHub=\($0)\n" } ?? "") + (jiraToken.map { "Jira=\($0)\n" } ?? "") + "\n"
     }
 
     private func waitUntilHealthy() async throws {

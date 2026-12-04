@@ -317,7 +317,8 @@ public static class FilingRoutes
         }
         if (offers.FirstOrDefault(o => string.Equals(o.How, how, StringComparison.Ordinal)) is not { } option)
             return (LiveAudio.Problem(StatusCodes.Status409Conflict, "NO_OPTION"), null, null);
-        if (FilingTarget.Parse(Text(body, "target")) is not { } target || option.OnRef != (target.Ref is not null))
+        if (FilingTarget.Parse(Text(body, "target")) is not { } target || option.OnRef != (target.Ref is not null)
+            || !source.Knows(target.Ref ?? new ContextRef(target.Repository?.Owner ?? "", target.Repository?.Repo ?? "", 1)))
             return (LiveAudio.Problem(StatusCodes.Status400BadRequest, "BAD_TARGET"), null, null);
         var title = FilingText.Flat(Text(body, "title") ?? "");
         if (option.Titled && title.Length is 0 or > MostTitle)

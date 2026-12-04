@@ -111,6 +111,13 @@ it's waiting on. Ollo spots the reference itself, without a model.
   say differently (`shopfront=acme/WidgetShop`), and the **Context servers'** addresses, one per line. Then
   sign in to each context server in the page's **Settings → Connections**: open the link, check it shows the code, and
   allow it. On a server, set the `Ollo:Context:*` settings instead (`Ollo:Context:Servers:0:Url`, `…:1:Url`, …).
+- **Jira** (Cloud): set its site (`https://acme.atlassian.net`), your Atlassian account's email and an API token
+  (from id.atlassian.com → Security → API tokens; kept in the Keychain or read by a command, like GitHub's), and
+  optionally the **Projects** whose issues may be named. A meeting names an issue by its key, "WID-238" or "wid two
+  thirty eight", with no "issue" before it. Its card shows the summary, status, type, assignee, priority, sprint and
+  links; what waits on you there is the open issues assigned to you; an action item can be filed as a new task in a
+  project, and either kind as a comment on an issue. On a server: `Ollo:Context:Jira:Url`, `…:Email`, `…:Projects`,
+  and the token as the key file `Ollo__Context__Jira__Token`. Only the issue's key goes to Jira, never the transcript.
 - **Context servers** are trackers that speak Ollo's own protocol: any tool can, and
   [context-servers.md](context-servers.md) says how. Each shows under the name it gives itself, and offers only the
   parts it has (questions, what waits on you, filing).

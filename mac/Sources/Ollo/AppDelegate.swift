@@ -179,6 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     let syncKey = try MainWindow.checkKey(try await Keys.read(.sync), name: "sync key")
                     server.cloudKey = await CloudKey.forServer()
                     server.githubToken = await GitHubToken.forServer()
+                    server.jiraToken = await JiraToken.forServer()
                     step(4, "The first start after an update takes a little longer.")
                     await server.stop()
                     try Task.checkCancellation()

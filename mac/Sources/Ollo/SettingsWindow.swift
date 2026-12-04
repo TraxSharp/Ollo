@@ -1111,7 +1111,19 @@ private final class ConnectionsPane: NSViewController {
     private let servers = NSTextView()
     private let serversScroll = NSScrollView()
     private let serversResult = UI.note("", width: UI.width - 140)
+    private let jiraSite = NSTextField()
+    private let jiraEmail = NSTextField()
+    private let jiraProjects = NSTextField()
+    private let jiraSourcePopup = NSPopUpButton()
+    private let jiraCommand = NSTextField()
+    private let jiraCommandRow = NSStackView()
+    private let jiraToken = NSSecureTextField()
+    private let jiraTokenRow = NSStackView()
     private let apply = NSButton()
+
+    private var chosenJiraSource: KeySource {
+        (jiraSourcePopup.selectedItem?.representedObject as? String).flatMap(KeySource.init(rawValue:)) ?? .nothing
+    }
 
     private var chosenSource: KeySource {
         (sourcePopup.selectedItem?.representedObject as? String).flatMap(KeySource.init(rawValue:)) ?? .command
@@ -1129,6 +1141,21 @@ private final class ConnectionsPane: NSViewController {
         token.placeholderString = "A token that can read your repositories"
         owners.placeholderString = "acme; me"
         for field in [command, token, owners] { field.widthAnchor.constraint(equalToConstant: 330).isActive = true }
+        for source in KeySource.allCases {
+            jiraSourcePopup.addItem(withTitle: JiraSettings.name(source))
+            jiraSourcePopup.lastItem?.representedObject = source.rawValue
+        }
+        jiraSourcePopup.target = self
+        jiraSourcePopup.action = #selector(jiraSourceChanged)
+        jiraSite.placeholderString = "https://acme.atlassian.net"
+        jiraEmail.placeholderString = "you@example.org"
+        jiraProjects.placeholderString = "WID; SHOP"
+        jiraCommand.placeholderString = "The command that prints the API token"
+        jiraCommand.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        jiraToken.placeholderString = "An Atlassian API token"
+        for field in [jiraSite, jiraEmail, jiraProjects, jiraCommand, jiraToken] { field.widthAnchor.constraint(equalToConstant: 330).isActive = true }
+        jiraCommandRow.addArrangedSubview(UI.labeled("Token command", jiraCommand))
+        jiraTokenRow.addArrangedSubview(UI.labeled("API token", jiraToken))
 
         aliases.isRichText = false
         aliases.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
@@ -1197,6 +1224,15 @@ private final class ConnectionsPane: NSViewController {
             aliasesLine,
             UI.labeled("", UI.note("One per line, for names speech recognition gets wrong or people shorten: shopfront=acme/WidgetShop", width: UI.width - 140)),
             UI.separator(),
+            UI.heading("Jira"),
+            UI.labeled("Site", jiraSite),
+            UI.labeled("Email", jiraEmail),
+            UI.labeled("Token from", jiraSourcePopup),
+            jiraCommandRow,
+            jiraTokenRow,
+            UI.labeled("Projects", jiraProjects),
+            UI.labeled("", UI.note("Jira Cloud, with an API token from id.atlassian.com (Security → API tokens). Issues are named by key: “WID-238”. Projects separated by ; (empty: every project the account sees).", width: UI.width - 140)),
+            UI.separator(),
             UI.heading("Context servers"),
             serversLine,
             UI.labeled("", serversResult),
@@ -1222,7 +1258,45 @@ private final class ConnectionsPane: NSViewController {
         aliases.string = ContextSettings.aliasLines(ContextSettings.aliases)
         servers.string = ContextSettings.servers.joined(separator: "\n")
         serversResult.stringValue = ""
+        jiraSite.stringValue = JiraSettings.url ?? ""
+        jiraEmail.stringValue = JiraSettings.email ?? ""
+        jiraProjects.stringValue = (JiraSettings.projects ?? "").replacingOccurrences(of: ";", with: "; ")
+        jiraCommand.stringValue = JiraSettings.keyCommand ?? ""
+        jiraToken.stringValue = ""
+        let jiraSource = JiraSettings.keySource
+        if let item = jiraSourcePopup.itemArray.first(where: { ($0.representedObject as? String) == jiraSource.rawValue }) { jiraSourcePopup.select(item) }
         sourceChanged()
+        jiraSourceChanged()
+    }
+
+    @objc private func jiraSourceChanged() {
+        jiraCommandRow.isHidden = chosenJiraSource != .command
+        jiraTokenRow.isHidden = chosenJiraSource != .keychain
+    }
+
+    /// Checks and keeps the Jira settings; a message when they can't be used, nil when kept.
+    private func keepJira() -> (title: String, text: String)? {
+        let site = trimmed(jiraSite.stringValue)
+        let source = chosenJiraSource
+        if source != .nothing {
+            guard let site, JiraSettings.siteRefusal(site) == nil else {
+                return ("That Jira site can't be used", JiraSettings.siteRefusal(site ?? "") ?? "Type the site as https://acme.atlassian.net.")
+            }
+            guard trimmed(jiraEmail.stringValue) != nil else { return ("No Jira email", "Type the email of the Atlassian account the API token belongs to.") }
+        }
+        if source == .command, trimmed(jiraCommand.stringValue) == nil {
+            return ("No Jira token command", "Type the command that prints the API token, such as your password manager's.")
+        }
+        if source == .keychain, let typed = trimmed(jiraToken.stringValue) {
+            guard JiraSettings.looksLikeToken(typed) else { return ("That isn't an Atlassian API token", "A token is 20 or more letters, digits, _, - and =.") }
+            do { try Keychain.saveJira(typed) } catch { return ("The Jira token wasn't kept", error.localizedDescription) }
+        }
+        JiraSettings.url = site
+        JiraSettings.email = trimmed(jiraEmail.stringValue)
+        JiraSettings.projects = jiraProjects.stringValue
+        if source == .command { JiraSettings.keyCommand = trimmed(jiraCommand.stringValue) }
+        JiraSettings.keySource = source
+        return nil
     }
 
     @objc private func sourceChanged() {
@@ -1291,6 +1365,7 @@ private final class ConnectionsPane: NSViewController {
             }
             do { try Keychain.saveGitHub(typed) } catch { return UI.tell("The token wasn't kept", error.localizedDescription) }
         }
+        if let problem = keepJira() { return UI.tell(problem.title, problem.text) }
         if source == .command { ContextSettings.githubKeyCommand = commandText }
         ContextSettings.githubKeySource = source
         ContextSettings.githubOwners = owners.stringValue

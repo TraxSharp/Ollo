@@ -9,7 +9,8 @@ namespace Ollo.Context;
 /// WidgetShop", "widget shop pull request two thirty-eight", "issue number 12 on the Ollo repo", "#41". A reference
 /// is a number after <c>PR</c>, <c>pull request</c>, <c>issue</c>, <c>ticket</c> or <c>#</c>, with a repository the
 /// sources know (<see cref="RepositoryNames"/>) right before it or just after it; with none, the repository the meeting
-/// last named (the focus), if any.
+/// last named (the focus), if any. A Jira issue is its project's key right before a number ("WID-238", "wid two
+/// thirty eight"), no kind word needed.
 /// </summary>
 public static partial class ContextSpotter
 {
@@ -29,6 +30,14 @@ public static partial class ContextSpotter
             if (items[i].Repo is { } named)
             {
                 focus = named;
+                // A Jira issue is its project's key and a number, with nothing between: "WID-238", "wid two thirty eight".
+                if (named.Owner is ContextRef.JiraOwner && i + 1 < items.Count && items[i + 1].Number is { } issue)
+                {
+                    var key = ContextRef.Jira(named.Repo, issue);
+                    if (!found.Exists(f => string.Equals(f.Ref.Key, key.Key, StringComparison.Ordinal)))
+                        found.Add(new Spotted(key, Around(items, i, i + 1)));
+                    i++;
+                }
                 continue;
             }
             if (items[i].Number is not { } number || !IsReference(items, i, out var kindAt))

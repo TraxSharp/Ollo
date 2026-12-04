@@ -49,7 +49,7 @@ your own user, with your user's network access. The server listens on `127.0.0.1
 | The page's own storage: its session (the key, while the window is open), a recording in progress (IndexedDB `ollo-recorder`), caches | `~/Library/WebKit/net.traxsharp.ollo`, `~/Library/Caches/net.traxsharp.ollo`, `~/Library/HTTPStorages/net.traxsharp.ollo` | A recording until it's uploaded; the rest until you uninstall |
 | The two keys | Your login Keychain (service "Ollo"), in memory only (new each launch), or wherever your key commands read them from, such as a password manager: Settings → General → *Keep them in* | Until you change them |
 | The notes repo's access token, for an `https://` remote | Your login Keychain, through git's `osxkeychain` helper, for that repo only | Until you disconnect the repo or uninstall |
-| A recording's calendar event, if Settings → Calendar is on: its title, times, calendar, place, series id, and the people invited (names and emails) | The page's storage (`~/Library/WebKit/net.traxsharp.ollo`), with the recording, then with its meeting | 30 days, or until you discard the meeting. Only the title reaches the server, as the meeting's title when it has none, and, while you record, the event's end time, kept in memory with the live agenda until the recording ends |
+| A recording's calendar event, if Settings → Calendar is on: its title, times, calendar, place, series id, and the people invited (names and emails) | The page's storage (`~/Library/WebKit/net.traxsharp.ollo`), with the recording, then with its meeting | 30 days, or until you discard the meeting. Only the title reaches the server, as the meeting's title when it has none, and, while you record, the event's end time and title and the invited people's names (never their emails), kept in memory with the live agenda until the recording ends |
 
 **Your calendar** is read on this Mac, with macOS's EventKit, only once you turn it on in Settings → Calendar: when
 you record, when the live transcript's Brief opens, and every 15 seconds for the reminder to record if that is on.
@@ -160,10 +160,14 @@ Turning Keep local on for a project affects what is sent from then on, not what 
 ## Issue trackers you file to
 
 When you file an action item or a decision (**File…**, then **Send**), Ollo sends it as you to the source you picked:
-GitHub, with your token, or a context server, signed in as you. It sends the item, its owner, the meeting's title
+GitHub, with your token, Jira, with your API token, or a context server, signed in as you. It sends the item, its owner, the meeting's title
 and day, and the lines it was said in (four at most, each cut at 500 characters, and none for a context server's way
 that takes no quotes), never the rest of the transcript. Nothing is sent from a project kept local. What you file then
-lives on GitHub or that server, under their own rules.
+lives on GitHub, Jira or that server, under their own rules.
+
+A live card for a Jira issue (`WID-238`) is looked up in Jira only, with the issue's key; GitHub and context servers
+are never asked about it, nor Jira about anything else. Jira's API token comes from the Keychain (“Ollo Jira token”,
+this Mac only) or a command you set, and is handed to Ollo's server on its stdin, never on a command line or in a log.
 
 A context server's live sessions on an item are listed with its card. When you press **Join**, Ollo sends the
 meeting's title and day; each **Send** sends what you wrote (or the option you picked) and which thread, section or

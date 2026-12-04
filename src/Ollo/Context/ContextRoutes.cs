@@ -276,6 +276,8 @@ public static class ContextRoutes
     {
         problem = "BAD_REF";
         var text = said.Trim();
+        if (ContextRef.Parse(text) is { IsJira: true } issue)
+            return issue;
         var hash = text.LastIndexOfAny(['#', ' ']);
         if (hash < 0 || !int.TryParse(text[(hash + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number <= 0)
             return null;
@@ -294,13 +296,7 @@ public static class ContextRoutes
         return null;
     }
 
-    private static ContextRef? Key(string key)
-    {
-        var hash = key.LastIndexOf('#');
-        return hash > 0 && key[..hash].Split('/') is [var owner, var repo] && int.TryParse(key[(hash + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var n)
-            ? new ContextRef(owner, repo, n)
-            : null;
-    }
+    private static ContextRef? Key(string key) => ContextRef.Parse(key);
 
     /// <summary>The request's JSON object, or null when it is missing, too long or not one.</summary>
     internal static async Task<JsonObject?> Body(HttpRequest request, CancellationToken ct)

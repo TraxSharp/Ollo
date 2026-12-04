@@ -99,6 +99,25 @@ import Testing
         #expect(LocalServer.handover(userKey: "u", syncKey: "s", cloudKey: "sk-1", githubToken: "gho_1") == "Sync=s\nUser=u\nCloud=sk-1\nGitHub=gho_1\n\n")
     }
 
+    @Test func jirasToken_goesOnStdin_afterGitHubs() {
+        #expect(LocalServer.handover(userKey: "u", syncKey: "s", cloudKey: nil, githubToken: "gho_1", jiraToken: "ATATT3x-abc_def=1234567890")
+            == "Sync=s\nUser=u\nGitHub=gho_1\nJira=ATATT3x-abc_def=1234567890\n\n")
+    }
+
+    @Test func jira_isPassedOn_onlyWithAnHttpsSiteAndAnEmail() {
+        #expect(JiraSettings.arguments(url: "https://acme.atlassian.net", email: "kim@example.org", projects: "WID;SHOP")
+            == ["--Ollo:Context:Jira:Url=https://acme.atlassian.net", "--Ollo:Context:Jira:Email=kim@example.org", "--Ollo:Context:Jira:Projects=WID;SHOP"])
+        #expect(JiraSettings.arguments(url: "http://acme.atlassian.net", email: "kim@example.org", projects: nil).isEmpty)
+        #expect(JiraSettings.arguments(url: "https://acme.atlassian.net/jira?x=1", email: "kim@example.org", projects: nil).isEmpty)
+        #expect(JiraSettings.arguments(url: "https://acme.atlassian.net", email: nil, projects: nil).isEmpty)
+    }
+
+    @Test func aJiraToken_isOneLineOfTokenCharacters() {
+        #expect(JiraSettings.looksLikeToken("ATATT3xFfGF0abc-def_ghi=12345"))
+        #expect(!JiraSettings.looksLikeToken("short"))
+        #expect(!JiraSettings.looksLikeToken("has a space in it, which no token has"))
+    }
+
     @Test func theCommand_isGhAuthToken_untilAnotherIsSet() {
         #expect(ContextSettings.defaultKeyCommand == "gh auth token")
         #expect(ContextSettings.name(.nothing).contains("no GitHub cards"))

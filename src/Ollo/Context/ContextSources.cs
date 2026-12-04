@@ -78,7 +78,7 @@ public sealed class ContextSources(IEnumerable<IContextSource> sources, IOptions
     {
         if (!fresh && _cards.TryGetValue(target.Key, out var kept) && clock.GetUtcNow() - kept.At < CardsFor)
             return kept.Card;
-        var facets = await Task.WhenAll(_sources.Where(s => s.Configured).Select(s => Facet(s, target, ct))).ConfigureAwait(false);
+        var facets = await Task.WhenAll(_sources.Where(s => s.Configured && s.Knows(target)).Select(s => Facet(s, target, ct))).ConfigureAwait(false);
         var card = ContextCard.Of(target, facets);
         _cards[target.Key] = (card, clock.GetUtcNow());
         return card;

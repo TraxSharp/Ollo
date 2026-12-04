@@ -331,7 +331,7 @@ public sealed class LiveAgenda
             return _project is null
                 ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
                 : _past.Where(p => p.Value.Any(m => string.Equals(m.ProjectKey, _project, StringComparison.Ordinal)))
-                    .Select(p => p.Key[..Math.Max(0, p.Key.LastIndexOf('#'))])
+                    .Select(p => ContextRef.Parse(p.Key)?.Repository ?? "")
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
