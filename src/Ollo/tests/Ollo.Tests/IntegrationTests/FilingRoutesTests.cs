@@ -93,6 +93,8 @@ public class FilingRoutesTests
         Assert.That(wrong.Status, Is.EqualTo(400), "a new issue goes in a repository, not on an issue");
         var untitled = await Post($"/live/{id}/agenda/{item}/file", new { source = "fake", how = "issue", target = "acme/web", title = " " }).ConfigureAwait(false);
         Assert.That(untitled.Status, Is.EqualTo(400));
+        var jira = await Post($"/live/{id}/agenda/{item}/file", new { source = "fake", how = "issue", target = "jira/WID", title = "T" }).ConfigureAwait(false);
+        Assert.That((jira.Status, jira.Answer.GetProperty("problem").GetString()), Is.EqualTo((400, "BAD_TARGET")), "a Jira project is filed to only by Jira");
 
         var file = new { source = "fake", how = "issue", target = "acme/web", title = "Send the notes", meeting = "Weekly sync" };
         var (filedStatus, answer) = await Post($"/live/{id}/agenda/{item}/file", file).ConfigureAwait(false);

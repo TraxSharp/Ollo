@@ -129,12 +129,26 @@ public class LiveContextTests
         var github = new FakeSource("github", "GitHub");
         var agenda = new LiveAgenda();
         agenda.Apply(new AgendaSettings { SetsProject = true, ProjectKey = "p1" });
+        agenda.SetPast("p1", new Dictionary<string, IReadOnlyList<PastMeeting>>(StringComparer.Ordinal)
+        {
+            ["acme/widgetshop#12"] = [new PastMeeting { From = new EarlierMeetingRef("s", "Planning", Now.AddDays(-7)), ProjectKey = "p1", Decisions = [], Actions = [] }],
+        });
         agenda.SetWaiting("p1", new ContextBrief { Sources = ["github"], Problems = [], Items = [Waiting(Pr, "assigned to you")] });
 
         await LiveContext.Prepare(agenda, Sources(github), _ => Task.FromResult(true), CancellationToken.None);
 
         Assert.That(github.Looks, Is.Zero);
         Assert.That(agenda.SoFar(gist: null) ?? "", Does.Not.Contain("WidgetShop"));
+    }
+
+    [Test]
+    public async Task ASourceIsNeverAskedAboutAReferenceItDoesntKnow()
+    {
+        var github = new FakeSource("github", "GitHub", facet: new ContextFacet { Source = "github", SourceName = "GitHub", Kind = "issue" });
+
+        var card = await Sources(github).Look(ContextRef.Jira("WID", 238), CancellationToken.None);
+
+        Assert.That((github.Looks, card.Found), Is.EqualTo((0, false)), "GitHub never sees a Jira key");
     }
 
     private static BriefItem Waiting(ContextRef target, string why) =>
