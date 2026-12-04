@@ -86,6 +86,24 @@ export function attendeeNames(event: CalendarEvent | null): string[] {
   return out;
 }
 
+/**
+ * The names the live checks may read: only attendees' own names, each once; one with no name (or an address for a
+ * name) is left out, so no part of an address goes to the server.
+ */
+export function invitedNames(event: CalendarEvent | null): string[] {
+  if (!event) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const a of event.attendees) {
+    const name = a.name.trim().slice(0, MAX_SPEAKER);
+    if (name && !name.includes("@") && !seen.has(name.toLowerCase())) {
+      seen.add(name.toLowerCase());
+      out.push(name);
+    }
+  }
+  return out;
+}
+
 // --- Keeping it, with the recording and then its meeting ---
 
 /**

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   attendeeNames,
+  invitedNames,
   KEEP_MS,
   meetingTitle,
   parseEvent,
@@ -49,6 +50,7 @@ test("the meeting title is one line, at most 120 characters", () => {
 
 test("people's names for Name speakers, from the name or the email, each once", () => {
   assert.deepEqual(attendeeNames(EVENT), ["Dana Ruiz", "lee"]);
+  assert.deepEqual(invitedNames(EVENT), ["Dana Ruiz"], "the live checks get names only, never part of an address");
   assert.deepEqual(attendeeNames({ ...EVENT, attendees: [...EVENT.attendees, { name: "dana ruiz", email: "d2@example.com" }] }), ["Dana Ruiz", "lee"]);
   assert.deepEqual(attendeeNames({ ...EVENT, attendees: [{ name: "kim@example.com", email: "kim@example.com" }] }), ["kim"]);
   assert.deepEqual(attendeeNames(null), []);

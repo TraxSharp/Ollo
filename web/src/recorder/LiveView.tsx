@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { brief, type BriefResult, type TimelineResult } from "../trax/index.g";
 import { useCalendarNow, useKeptMeetings } from "../calendar/hooks";
-import { attendeeNames, MAX_TITLE, suggestProject } from "../calendar/event";
+import { attendeeNames, invitedNames, MAX_TITLE, suggestProject } from "../calendar/event";
 import type { Meeting } from "../format";
 import type { LiveFlag, LiveLink } from "./live";
 import { RecordingControls } from "./RecorderBar";
@@ -79,7 +79,7 @@ export function LiveView({ link, recording, onDismiss, recorder, projects, meeti
   }, [endsAt, streaming]);
   // The event's title and who was invited (names only) go into the meeting so far the live checks read.
   const eventTitle = event?.title ?? null;
-  const invited = attendeeNames(event ?? null).slice(0, MAX_EVENT_ATTENDEES).join("\n");
+  const invited = invitedNames(event ?? null).slice(0, MAX_EVENT_ATTENDEES).join("\n");
   useEffect(() => {
     if (streaming) tell({ event: eventTitle == null ? null : { title: eventTitle.slice(0, MAX_TITLE), attendees: invited ? invited.split("\n") : [] } });
   }, [eventTitle, invited, streaming]);
