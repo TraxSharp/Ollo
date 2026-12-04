@@ -381,19 +381,18 @@ public sealed class LiveAgenda
     }
 
     /// <summary>
-    /// Keeps or dismisses an item; a dismissed one is no longer shown. Answers what the label records (the run whose
-    /// decision made or moved it), null when there is no such item, and a null run for an item no decision made (a
-    /// Brief item not checked yet).
+    /// Keeps or dismisses an item; a dismissed one is no longer shown. False when there is no such item. Which you chose
+    /// is not recorded anywhere else.
     /// </summary>
-    public (string Kind, string Status, long? Run)? Judge(string id, bool keep)
+    public bool Judge(string id, bool keep)
     {
         lock (_gate)
         {
             if (_entries.Find(e => string.Equals(e.Id, id, StringComparison.Ordinal)) is not { } entry)
-                return null;
+                return false;
             entry.Kept = keep;
             entry.Dismissed = !keep;
-            return (entry.Kind, entry.Status, entry.Run);
+            return true;
         }
     }
 

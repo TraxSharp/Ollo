@@ -139,7 +139,7 @@ public class LiveAgendaTests
     }
 
     [Test]
-    public async Task ADismissedItem_Goes_AndIsRecordedWithItsDecision()
+    public async Task ADismissedItem_Goes_AndNothingRecordsIt()
     {
         var (id, session) = await Recording(answers: (state, key) => string.Equals(key, "DecisionSettled", StringComparison.Ordinal) && state.Contains("Ship", StringComparison.Ordinal) ? Yes(0.9) : null).ConfigureAwait(false);
         LiveHost.Say(session, 0, ("Call", "So."), ("Call", "Ship on Friday."), ("You", "Yes."));
@@ -151,16 +151,10 @@ public class LiveAgendaTests
         Assert.That(status, Is.EqualTo(200));
         Assert.That(answer.GetProperty("agenda").GetProperty("decisions").GetArrayLength(), Is.Zero);
         Assert.That(answer.GetProperty("flags").GetArrayLength(), Is.EqualTo(1), "the flag itself stays");
-        var labels = await Host.Strings("SELECT input FROM metadata WHERE name LIKE '%LabelLiveItem%'").ConfigureAwait(false);
-        Assert.That(labels, Has.Count.EqualTo(1));
-        using var label = JsonDocument.Parse(labels[0]);
-        var fields = label.RootElement.EnumerateObject().ToDictionary(p => p.Name.ToLowerInvariant(), p => p.Value.Clone(), StringComparer.Ordinal);
-        Assert.That(fields["keep"].GetBoolean(), Is.False);
-        Assert.That(fields["kind"].GetString(), Is.EqualTo("decision"));
         Assert.That(
-            await Host.Count($"SELECT count(*) FROM decision WHERE metadata_id = {fields["run"].GetInt64().ToString(System.Globalization.CultureInfo.InvariantCulture)}").ConfigureAwait(false),
-            Is.EqualTo(3),
-            "the label names the TagLive run whose three answers made the item"
+            await Host.Count("SELECT count(*) FROM metadata WHERE name LIKE '%Label%' OR input LIKE '%\"keep\"%'").ConfigureAwait(false),
+            Is.Zero,
+            "a keep or a dismiss is never recorded, for tuning or anything else"
         );
         Assert.That((await Host.Send($"/live/{id}/agenda/x99?keep=true").ConfigureAwait(false)).Status, Is.EqualTo(404));
     }

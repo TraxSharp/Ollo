@@ -81,14 +81,14 @@ public class LiveAgendaStateTests
     }
 
     [Test]
-    public void ADismissedItem_IsNotShown_AndNamesTheRunThatMadeIt()
+    public void ADismissedItem_IsNotShown()
     {
         var agenda = new LiveAgenda();
         var id = agenda.Add(Entry(AgendaKinds.Decision, "Ship it", at: 5, run: 42));
 
-        Assert.That(agenda.Judge(id, keep: false), Is.EqualTo(("decision", "Found", (long?)42)));
+        Assert.That(agenda.Judge(id, keep: false), Is.True);
         Assert.That(agenda.View(Same, Now, []).Decisions, Is.Empty);
-        Assert.That(agenda.Judge("nope", keep: true), Is.Null);
+        Assert.That(agenda.Judge("nope", keep: true), Is.False);
     }
 
     [Test]

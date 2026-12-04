@@ -14,12 +14,10 @@ namespace Ollo.History;
 public static class RunHistory
 {
     /// <summary>The trains whose input and output are kept, by the interface their runs are named after.</summary>
-    /// <remarks>The live agenda's labels (keep or dismiss) carry a run id, a kind, a status and a yes or no.</remarks>
     public static readonly IReadOnlyList<string> Kept =
     [
         Name(typeof(IHealthTrain)),
         Name(typeof(IExportNotesTrain)),
-        Name(typeof(Trains.Live.Label.ILabelLiveItemTrain)),
     ];
 
     /// <summary>Whether the run named <paramref name="trainName"/> (Trax's <c>Metadata.Name</c>) keeps its input and output.</summary>

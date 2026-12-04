@@ -139,6 +139,7 @@ public class RunHistoryTests
         // discarded meeting's file name and gist, its withdrawn note's file name, and its entry as you left it.
         const string content = "name NOT LIKE '%IHealthTrain%' AND name NOT LIKE '%IExportNotesTrain%'";
         await Execute(
+                $"UPDATE metadata SET name = '{OldLabel}' WHERE id = (SELECT min(id) FROM metadata WHERE {content})",
                 $"UPDATE metadata SET input = '{{\"lines\":\"{Old}\"}}', output = '{{\"text\":\"{Old}\"}}' WHERE {content}",
                 $"UPDATE metadata SET invoke_output = '{{\"gist\":\"{Old}\"}}' WHERE name LIKE '%Summarize%'",
                 $"UPDATE work_queue SET input = '{{\"fileName\":\"{Old}.m4a\"}}' WHERE manifest_id IS NULL",
@@ -153,7 +154,15 @@ public class RunHistoryTests
 
         Assert.That(string.Join("; ", await Found(skipMeetingRecords: false).ConfigureAwait(false)), Is.Empty);
         Assert.That(await Count("SELECT count(*) FROM decision WHERE state_hash = 'c0ffee'").ConfigureAwait(false), Is.Zero);
+        Assert.That(
+            await Count($"SELECT count(*) FROM metadata WHERE name = '{OldLabel}' AND (input IS NOT NULL OR output IS NOT NULL)").ConfigureAwait(false),
+            Is.Zero,
+            "an older version's keep-or-dismiss labels go too"
+        );
     }
+
+    /// <summary>The run name older versions gave a keep or a dismiss on the live agenda, whose input they kept.</summary>
+    private const string OldLabel = "Ollo.Trains.Live.Label.ILabelLiveItemTrain";
 
     /// <summary>A meeting transcribed and summarized, then read, asked about, searched, and tagged and summed up live.</summary>
     private async Task<string> UsedEverywhere()

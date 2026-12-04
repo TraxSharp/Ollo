@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ollo.Auth;
 using Ollo.Catalog;
-using Ollo.Trains.Live.Label;
 
 namespace Ollo.Live.Agenda;
 
@@ -11,8 +10,8 @@ namespace Ollo.Live.Agenda;
 /// <list type="bullet">
 /// <item><c>POST /live/{id}/agenda</c>, a JSON body of <see cref="AgendaSettings"/>: sets what the page knows (on or
 /// off, talk notes, project, type, the event's end, Wrap up).</item>
-/// <item><c>POST /live/{id}/agenda/{item}?keep=true|false</c>: keeps or dismisses an item, and records your verdict
-/// with the decision that made it (<see cref="LabelLiveItemTrain"/>). 404 NO_ITEM for an item it doesn't have.</item>
+/// <item><c>POST /live/{id}/agenda/{item}?keep=true|false</c>: keeps or dismisses an item. Nothing records which:
+/// what you keep or dismiss is never kept for tuning or training. 404 NO_ITEM for an item it doesn't have.</item>
 /// <item><c>POST /live/{id}/catch-up?from=s</c>: a recap of the lines from <c>s</c> seconds (default: the last 5
 /// minutes) to now, made by the chat model as soon as it's free; it comes in the agenda's <c>catchUp</c>. 409 PENDING
 /// while one is being made.</item>
@@ -54,18 +53,14 @@ public static class LiveAgendaRoutes
         return await LiveAudio.Lines(session, after ?? int.MaxValue, catalog, clock, ct).ConfigureAwait(false);
     }
 
-    private static async Task<IResult> Judge(string id, string item, bool? keep, int? after, LiveSessions sessions, IServiceProvider services, MeetingCatalog catalog, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> Judge(string id, string item, bool? keep, int? after, LiveSessions sessions, MeetingCatalog catalog, TimeProvider clock, CancellationToken ct)
     {
         if (sessions.Find(LiveIds.Normal(id) ?? "") is not { } session)
             return LiveAudio.Problem(StatusCodes.Status404NotFound, "NO_SESSION");
         if (keep is not { } kept || item.Length > 20)
             return LiveAudio.Problem(StatusCodes.Status400BadRequest, "BAD_AGENDA");
-        if (session.Agenda.Judge(item, kept) is not { } judged)
+        if (!session.Agenda.Judge(item, kept))
             return LiveAudio.Problem(StatusCodes.Status404NotFound, "NO_ITEM");
-        if (judged.Run is { } run)
-            await services.GetRequiredService<ILabelLiveItemTrain>()
-                .Run(new LiveItemLabel { Run = run, Kind = judged.Kind, Status = judged.Status, Keep = kept }, ct)
-                .ConfigureAwait(false);
         return await LiveAudio.Lines(session, after ?? int.MaxValue, catalog, clock, ct).ConfigureAwait(false);
     }
 

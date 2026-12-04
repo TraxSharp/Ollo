@@ -271,8 +271,8 @@ The notes are checked after they are written, by small trains that each ask one 
 with Trax's `Decide`, `Gate` and `Switch`. The questions go to a decision model if one is configured
 (`Ollo:DecisionModel`, such as Nimble), through Trax's System One decider, or else to a chat model: a small one of
 their own when `Ollo:DecisionChatModel` names one (such as Qwen3.5-4B in LM Studio), else the chat model. Every answer is
-recorded against its run (`trax.decision`), so a retry replays it, and your edits afterwards are labelled data for
-tuning the bars.
+recorded against its run (`trax.decision`), so a retry replays it. What you change afterwards is never used to tune
+the bars or train anything.
 
 | Train | Asks | Then |
 |---|---|---|
@@ -331,9 +331,7 @@ answers and nothing else (`additionalProperties: false`). LM Studio's grammar ho
 model wrote its answer as its first thought without having thought, and, free to add fields, a small model wrote a
 paragraph of reasoning after every answer, which only slowed the tick and once cut it off at its length limit.
 
-What you keep or dismiss on the agenda is recorded as a run of its own (`LabelLiveItem`, whose input, kept in the run
-history, names the run whose decision made the item, its kind and status, and your verdict): labelled data for the
-bars, as Review's choices are for the checks after a summary.
+What you keep or dismiss on the agenda only changes what it shows: it is not recorded, and nothing learns from it.
 
 The sidebar shows each model as connected or not, from the health check every 30 seconds: connected means the model
 server answered and lists it, and a llama-server router also says whether it is loaded.

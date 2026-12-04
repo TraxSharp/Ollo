@@ -91,8 +91,8 @@ on a cloud model: then the same requests for meetings outside Keep-local project
 | An embedding model, if you set one | Every transcript, with its decisions and action items, to index them (earlier meetings too, one at a time while the model is free); and what is searched for: Ask's question, the newest live lines (for recall), decisions and action items to compare, and the words of a search from an AI app (`search_meetings`) |
 
 Ollo keeps none of this in its run history: the history records that a check or a summary ran, not what it read or
-answered. The one thing it adds for the live agenda is your keep or dismiss of an item: which check's run made it, its
-kind and status, and yes or no, never its words, kept as labelled data for tuning the checks. The live agenda itself
+answered. What you keep or dismiss on the live agenda, send or ignore, or edit is not recorded for tuning or training
+anything (older versions kept a keep or dismiss as a label; those go when Ollo starts). The live agenda itself
 (what was found, the project and type you picked, the event's end) is in memory only, with the live session, and goes
 when the session does (two quiet minutes after you stop, or a restart).
 
