@@ -102,6 +102,11 @@ A Keep-local recording now spots references too, without asking any source, for 
 picks a read-only tool on a source (GitHub's API, a context server) and the answer appears on the card. Read-only
 tools only; only references and the question's subject go out, never the transcript; Keep-local projects never.
 
+**Built (2026-12-03):** a second-round check (`Answer`) for each question just found while cards are up: the model
+picks the card (of the 3 newest) and the aspect (checks, review, state, assignee); the card is read again from every
+source (the one read-only tool: the item itself) and what they say about that aspect shows on it (`ContextReply`).
+Not yet: tools beyond the item (a check run's log, a file), which need the protocol to offer them.
+
 ## 7. Live sessions on a context server
 
 Some trackers run working sessions on an issue that several people take part in: a design interview, a review, a

@@ -327,6 +327,7 @@
 .ctx-missing,
 .ctx-local,
 .ctx-suggested,
+.ctx-reply,
 .ctx-facet p {
   margin: 0;
 }

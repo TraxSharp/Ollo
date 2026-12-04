@@ -26,4 +26,7 @@ public enum AskKind
 
     /// <summary>CompareDecisions: does it reverse this earlier decision? (per likely pair; second round)</summary>
     Reversal,
+
+    /// <summary>Answer: which card is this question about, and what about it? Then its sources are read again (per question just found; second round)</summary>
+    Answer,
 }

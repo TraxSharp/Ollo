@@ -140,12 +140,19 @@ public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, 
             var vector = memory.Decisions.Any(d => d.Vector is not null) ? await Query(decision.Text, ct).ConfigureAwait(false) : null;
             pairs.AddRange(Likeness.Best(memory.Decisions, decision.Text, vector, Likeness.PairByMeaning, Likeness.PairByWords).Take(2).Select(e => (decision, e)));
         }
-        var plan = LivePlan.Second(actions, pairs.Select((_, i) => i.ToString(CultureInfo.InvariantCulture)).ToList());
+        var cards = Answerable(agenda);
+        var questions = cards.Count == 0 ? [] : agenda.Following(AgendaKinds.Question, e => !e.FollowedUp).OrderByDescending(e => e.At).Select(e => e.Id).ToList();
+        var plan = LivePlan.Second(actions, pairs.Select((_, i) => i.ToString(CultureInfo.InvariantCulture)).ToList(), questions);
+        foreach (var q in agenda.Following(AgendaKinds.Question, e => !e.FollowedUp))
+            agenda.Change(q.Id, e => e.FollowedUp = true); // a question is asked about once, when it is new
         if (plan.Count == 0)
             return;
-        await Batch(plan.Select<PlannedAsk, Func<Task>>(a => a.Kind == AskKind.Owner
-            ? () => Owner(tick, a.Target ?? "", ct)
-            : () => Reversal(agenda, pairs[int.Parse(a.Target ?? "0", CultureInfo.InvariantCulture)], ct)).ToList()).ConfigureAwait(false);
+        await Batch(plan.Select<PlannedAsk, Func<Task>>(a => a.Kind switch
+        {
+            AskKind.Owner => () => Owner(tick, a.Target ?? "", ct),
+            AskKind.Answer => () => Answer(tick, a.Target ?? "", cards, ct),
+            _ => () => Reversal(agenda, pairs[int.Parse(a.Target ?? "0", CultureInfo.InvariantCulture)], ct),
+        }).ToList()).ConfigureAwait(false);
     }
 
     private async Task Tag(LiveTick tick, CancellationToken ct)
@@ -300,6 +307,92 @@ public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, 
         agenda.Change(id, e => e.FollowedUp = true);
         var (owner, _) = await Run<IFindOwnerTrain, TakenOn, TaskOwner>(new TakenOn { Before = action.Before ?? "", Lines = action.Lines ?? action.Text, MeetingSoFar = tick.Window.MeetingSoFar }, ct).ConfigureAwait(false);
         agenda.Change(id, e => e.Status = owner.Owner);
+    }
+
+    /// <summary>The most cards a question may be about: the newest that sources found.</summary>
+    public const int MostCards = 3;
+
+    /// <summary>The cards a question may be answered from: found by a source, newest first (never a Keep-local or a suggested one).</summary>
+    private static List<AgendaEntry> Answerable(LiveAgenda agenda) =>
+        agenda.Following(AgendaKinds.Context, e => e.Status is AgendaKinds.Found && e.Card is { Found: true }).OrderByDescending(e => e.At ?? double.MaxValue).Take(MostCards).ToList();
+
+    /// <summary>
+    /// Answers a question just asked in the meeting from a card's sources ("did that fix pass CI?"): the model picks
+    /// which card and what about it, then the card is read again (only its reference goes out, never the question) and
+    /// what its sources say shows on it. Read-only; never for a recording in a Keep-local project.
+    /// </summary>
+    private async Task Answer(LiveTick tick, string id, IReadOnlyList<AgendaEntry> cards, CancellationToken ct)
+    {
+        var scope = scopes.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            var catalog = scope.ServiceProvider.GetRequiredService<MeetingCatalog>();
+            await Answer(tick.Session.Agenda, tick.Window, tick.At, id, cards, scope.ServiceProvider.GetRequiredService<ContextSources>(), p => catalog.KeepsLocal(p, ct), ct).ConfigureAwait(false);
+        }
+    }
+
+    internal async Task Answer(LiveAgenda agenda, LiveWindow lines, double at, string id, IReadOnlyList<AgendaEntry> cards, ContextSources sources, Func<string?, Task<bool>> keepsLocal, CancellationToken ct)
+    {
+        if (cards.Count == 0 || agenda.Following(AgendaKinds.Question, e => string.Equals(e.Id, id, StringComparison.Ordinal)).FirstOrDefault() is not { } question)
+            return;
+        var window = new AnswerWindow
+        {
+            Question = question.Lines ?? question.Text,
+            Cards = string.Join('\n', cards.Select((c, i) => string.Create(CultureInfo.InvariantCulture, $"Card{i + 1}: {c.Text}: {c.Card?.Title}"))),
+            MeetingSoFar = lines.MeetingSoFar,
+        };
+        List<Criterion> which = [.. cards.Select((c, i) => new Criterion(string.Create(CultureInfo.InvariantCulture, $"Card{i + 1}"), $"{c.Text}: {c.Card?.Title}")), new Criterion(NotYet, "None of these cards.")];
+        List<Criterion> what =
+        [
+            new("Checks", "Whether its checks, CI, tests or build passed."),
+            new("Review", "Who is reviewing it, or whether it was approved or changes were asked for."),
+            new("State", "Whether it is open, merged or closed, or where it stands."),
+            new("Assignee", "Who it is assigned to, or who owns it."),
+            new(NotYet, "Something else, or not a question a tracker could answer."),
+        ];
+        var scope = scopes.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            var result = await scope.ServiceProvider.GetRequiredService<IDecider>().Decide(new DecisionRequest("AnswerFromSource", window,
+            [
+                new ChoiceQuestion("card", "Is the question in these lines about one of the issues or pull requests on the cards? Choose the card, or NotYet.", which),
+                new ChoiceQuestion("aspect", "What does the question ask about that issue or pull request? Choose NotYet when it is something a tracker couldn't answer.", what),
+            ]), ct).ConfigureAwait(false);
+            if (!Chosen(result, "card", out var card) || !Chosen(result, "aspect", out var aspect))
+                return;
+            var entry = cards.ElementAtOrDefault(int.Parse(card.AsSpan("Card".Length), CultureInfo.InvariantCulture) - 1);
+            if (entry?.Ref is null || Key(entry.Text) is not { } target || await keepsLocal(agenda.ProjectKey).ConfigureAwait(false))
+                return;
+            var fresh = await sources.Look(target, ct, fresh: true).ConfigureAwait(false);
+            var text = ContextReply.From(fresh, aspect);
+            agenda.Change(entry.Id, e =>
+            {
+                e.Card = fresh;
+                if (text is not null)
+                    e.Reply = new ContextReply { Asked = Said(question.Lines ?? question.Text), Aspect = aspect, Text = text, At = question.At ?? at };
+            });
+        }
+    }
+
+    /// <summary>A choice the model made sure enough of, and not NotYet.</summary>
+    private static bool Chosen(DecisionResult result, string key, out string choice)
+    {
+        choice = "";
+        if (!result.Answers.TryGetValue(key, out var answer) || answer is not ChoiceAnswer { Choice: var c, Confidence: var confidence }
+            || string.Equals(c, NotYet, StringComparison.Ordinal) || confidence < SuggestAt)
+            return false;
+        choice = c;
+        return true;
+    }
+
+    /// <summary>A card's reference as first named (<c>owner/repo#n</c>).</summary>
+    private static ContextRef? Key(string text)
+    {
+        var hash = text.LastIndexOf('#');
+        var slash = text.IndexOf('/', StringComparison.Ordinal);
+        return slash > 0 && hash > slash && int.TryParse(text.AsSpan(hash + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var n)
+            ? new ContextRef(text[..slash], text[(slash + 1)..hash], n)
+            : null;
     }
 
     private async Task Reversal(LiveAgenda agenda, (AgendaEntry Decision, RememberedItem Earlier) pair, CancellationToken ct)

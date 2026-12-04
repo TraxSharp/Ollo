@@ -16,7 +16,8 @@ namespace Ollo.Live.Agenda;
 /// tick of questions and Brief items doesn't leave the sections out every time; a reserve the sections don't use (a
 /// type with one section) goes back to the others.
 /// The second round asks who took on each task just found (at most <see cref="MostOwners"/>), and whether each decision
-/// just found reverses one of the project's recent decisions (its likeliest pairs, at most <see cref="MostPairs"/>).
+/// just found reverses one of the project's recent decisions (its likeliest pairs, at most <see cref="MostPairs"/>), and
+/// which card a question just found is about, to answer it from the card's sources (at most <see cref="MostAnswers"/>).
 /// </summary>
 public static class LivePlan
 {
@@ -29,6 +30,9 @@ public static class LivePlan
     public const int SectionReserve = 2;
     public const int MostOwners = 4;
     public const int MostPairs = 4;
+
+    /// <summary>Questions just found that may be answered from a card's sources, a tick.</summary>
+    public const int MostAnswers = 1;
 
     /// <summary>The first round: <paramref name="agenda"/> false (the agenda is off) asks TagLive only.</summary>
     public static IReadOnlyList<PlannedAsk> First(
@@ -55,11 +59,12 @@ public static class LivePlan
     }
 
     /// <summary>The second round: who took on each new task, and each likely pair of a new decision and an earlier one.</summary>
-    public static IReadOnlyList<PlannedAsk> Second(IReadOnlyList<string> newActions, IReadOnlyList<string> pairs) =>
+    public static IReadOnlyList<PlannedAsk> Second(IReadOnlyList<string> newActions, IReadOnlyList<string> pairs, IReadOnlyList<string>? questions = null) =>
         Fit(
             [
                 .. newActions.Take(MostOwners).Select(a => new PlannedAsk(AskKind.Owner, a, 1)),
                 .. pairs.Take(MostPairs).Select(p => new PlannedAsk(AskKind.Reversal, p, 1)),
+                .. (questions ?? []).Take(MostAnswers).Select(q => new PlannedAsk(AskKind.Answer, q, 2)),
             ],
             SecondRound
         );

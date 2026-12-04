@@ -180,6 +180,14 @@ function ContextCardView({ id, item, onAnswer, onJudge }: { id: string; item: Ag
             </button>
           </p>
         )}
+        {item.reply && (
+          <p className="small ctx-reply" aria-label="Answered from its sources">
+            <span className="muted">
+              Asked {clock(item.reply.at)}: “{item.reply.asked.length > 120 ? `${item.reply.asked.slice(0, 119)}…` : item.reply.asked}”
+            </span>{" "}
+            {item.reply.text}
+          </p>
+        )}
         <Past past={item.past ?? []} />
         {facets.map((f, n) => (
           <Facet key={f.source} id={id} item={item.id} facet={f} notes={counts[n]} expanded={expanded} onAnswer={onAnswer} suggestion={suggestionFor(item, f)} />

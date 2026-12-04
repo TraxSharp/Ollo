@@ -17,6 +17,17 @@ export interface EarlierMeetingRef {
   date: string;
 }
 
+/** A question asked in the meeting about a card ("did that fix pass CI?"), and what its sources said then. */
+export interface ContextReply {
+  asked: string;
+  /** Checks | Review | State | Assignee. */
+  aspect: string;
+  /** "GitHub: Checks: 2 failing", each source's after the other. */
+  text: string;
+  /** Seconds from Record where it was asked. */
+  at: number;
+}
+
 /** An action item of an earlier meeting: whose (a speaker's name, or You), what, and whether it was ticked done. */
 export interface PastAction {
   owner: string;
@@ -165,6 +176,8 @@ export interface AgendaItem {
   filed?: FiledWork[];
   /** context: earlier meetings that named it, newest first. */
   past?: PastMeeting[];
+  /** context: the last question asked about it in the meeting, answered from its sources then. */
+  reply?: ContextReply | null;
 }
 
 export interface AgendaSection {

@@ -56,6 +56,9 @@ public sealed record AgendaItem
     /// </summary>
     public Ollo.Context.ContextSuggestion? Suggestion { get; init; }
 
+    /// <summary>context: the last question asked about it in the meeting ("did that fix pass CI?"), answered from its sources then.</summary>
+    public Ollo.Context.ContextReply? Reply { get; init; }
+
     /// <summary>context: earlier meetings that named it, newest first, with what they decided and who took what on there.</summary>
     public IReadOnlyList<PastMeeting> Past { get; init; } = [];
 
