@@ -242,6 +242,13 @@ public sealed class LiveAgenda
         }
     }
 
+    /// <summary>The meeting so far for the live checks (<see cref="MeetingMemory"/>), from the items not dismissed; null when there is nothing yet.</summary>
+    internal string? SoFar(string? gist)
+    {
+        lock (_gate)
+            return MeetingMemory.Write(_entries.Where(e => !e.Dismissed).ToList(), _sections.Select(s => s.Name).ToList(), gist);
+    }
+
     /// <summary>The items of one kind the checks still follow, as copies to read outside the lock.</summary>
     internal IReadOnlyList<AgendaEntry> Following(string kind, Func<AgendaEntry, bool> still)
     {

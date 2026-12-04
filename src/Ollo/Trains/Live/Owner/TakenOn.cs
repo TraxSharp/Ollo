@@ -8,4 +8,11 @@ public sealed record TakenOn
 
     /// <summary>The lines the task was taken on in, each marked You or Call.</summary>
     public required string Lines { get; init; }
+
+    /// <summary>
+    /// The meeting so far (<see cref="Ollo.Live.Agenda.MeetingMemory"/>), as context; null for a model that reads only
+    /// the lines (a trained decision model), and then not written at all.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? MeetingSoFar { get; init; }
 }

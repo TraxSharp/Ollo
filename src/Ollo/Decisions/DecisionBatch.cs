@@ -200,7 +200,26 @@ public sealed class DecisionBatch
                 keys.Add((pending[i], key, q.Key));
             }
         }
+        Hoist(state, SharedKey);
         return new Group(new DecisionRequest("LiveChecks", state, questions), keys);
+    }
+
+    /// <summary>
+    /// The field the live checks' states share word for word (the meeting so far): in a merged request it is written
+    /// once, beside <c>s1</c>, <c>s2</c>…, rather than once for each of them.
+    /// </summary>
+    internal const string SharedKey = "meetingSoFar";
+
+    /// <summary>Moves <paramref name="key"/> out of each state to the top, when every state that has it has the same.</summary>
+    private static void Hoist(JsonObject state, string key)
+    {
+        var holders = state.Select(p => p.Value).OfType<JsonObject>().Where(s => s[key] is not null).ToList();
+        if (holders.Count < 2 || holders[0][key] is not { } shared || holders.Skip(1).Any(s => !JsonNode.DeepEquals(s[key], shared)))
+            return;
+        var once = shared.DeepClone();
+        foreach (var s in holders)
+            s.Remove(key);
+        state[key] = once;
     }
 
     /// <summary>Requests about the same state (written the same as JSON) together, up to <see cref="MostPerModelRequest"/>.</summary>

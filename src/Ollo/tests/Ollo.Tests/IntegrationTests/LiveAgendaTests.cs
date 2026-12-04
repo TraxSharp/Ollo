@@ -237,6 +237,37 @@ public class LiveAgendaTests
         Assert.That(first.Questions.Count(q => q.EndsWith(".SaysForSection", StringComparison.Ordinal)), Is.EqualTo(3));
     }
 
+    [Test]
+    public async Task WithTheChatModel_ALaterTick_ReadsTheMeetingSoFar_OnceARequest()
+    {
+        var (id, session) = await Recording(decisionModel: false, answers: (state, key) =>
+            key.EndsWith("QuestionOpen", StringComparison.Ordinal) && state.Contains("budget?", StringComparison.Ordinal) ? Yes(0.9) : null).ConfigureAwait(false);
+
+        var at = LiveHost.Say(session, 0, ("Call", "Hello there."), ("You", "Let's start."), ("Call", "What is the budget?"));
+        await Host.Until(id, a => a.GetProperty("questions").GetArrayLength() == 1).ConfigureAwait(false);
+        LiveHost.Say(session, at, ("You", "Let me look."), ("You", "Still looking."), ("Call", "Sure."));
+        await Host.Until(id, _ => Host.Model.ChatDecisions.Any(d => d.State.Contains("Open questions", StringComparison.Ordinal))).ConfigureAwait(false);
+
+        var later = Host.Model.ChatDecisions.First(d => d.State.Contains("Open questions", StringComparison.Ordinal)).State;
+        Assert.That(later.Split("meetingSoFar").Length - 1, Is.EqualTo(1), "written once, beside the states");
+        Assert.That(later, Does.Contain("What is the budget?"));
+        Assert.That(Host.Model.ChatDecisions.First().State, Does.Not.Contain("meetingSoFar"), "nothing so far before the first tick");
+    }
+
+    [Test]
+    public async Task WithADecisionModel_TheMeetingSoFar_IsNotSent()
+    {
+        var (id, session) = await Recording(answers: (state, key) =>
+            string.Equals(key, "QuestionOpen", StringComparison.Ordinal) && state.Contains("budget?", StringComparison.Ordinal) ? Yes(0.9) : null).ConfigureAwait(false);
+
+        var at = LiveHost.Say(session, 0, ("Call", "Hello there."), ("You", "Let's start."), ("Call", "What is the budget?"));
+        await Host.Until(id, a => a.GetProperty("questions").GetArrayLength() == 1).ConfigureAwait(false);
+        LiveHost.Say(session, at, ("You", "Let me look."), ("You", "Still looking."), ("Call", "Sure."));
+        await Host.Until(id, _ => Host.Model.Decisions.Any(d => d.Questions.Contains("QuestionFate"))).ConfigureAwait(false);
+
+        Assert.That(Host.Model.Decisions.Where(d => d.State.Contains("meetingSoFar", StringComparison.Ordinal)), Is.Empty);
+    }
+
     [TestCase("{\"on\": \"yes\"}", TestName = "An agenda setting that isn't true or false is refused")]
     [TestCase("{\"projectKey\": \"../x\"}", TestName = "A project key out of shape is refused")]
     [TestCase("{\"endsAt\": \"soon\"}", TestName = "An end that isn't a time is refused")]

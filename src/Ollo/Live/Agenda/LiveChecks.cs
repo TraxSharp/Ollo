@@ -59,7 +59,8 @@ public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, 
         if (on)
             await Prepare(agenda, ct, routedFor).ConfigureAwait(false);
         var memory = Memory(agenda, routedFor);
-        var tick = new LiveTick(session, new LiveWindow { Before = Text(before), LastLines = Text(last) }, last[0].Start, Short(last));
+        var soFar = on && await ReadsProse().ConfigureAwait(false) ? agenda.SoFar(session.Notes().Gist) : null;
+        var tick = new LiveTick(session, new LiveWindow { Before = Text(before), LastLines = Text(last), MeetingSoFar = soFar }, last[0].Start, Short(last));
         var words = Words.Of(tick.Window.LastLines);
         var plan = LivePlan.First(
             on,
@@ -75,6 +76,17 @@ public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, 
         await Batch(plan.Select(a => First(tick, a, memory, ct)).ToList()).ConfigureAwait(false);
         if (on)
             await FollowUp(tick, memory, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Whether this tick's questions go to a model that reads prose (the chat model, local or cloud), which gets the
+    /// meeting so far beside the lines; a trained decision model reads only what it was trained on.
+    /// </summary>
+    private async Task<bool> ReadsProse()
+    {
+        var scope = scopes.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+            return Deciders.MergesStates(scope.ServiceProvider);
     }
 
     /// <summary>The agenda's project memory, only while it is the memory of <paramref name="routedFor"/>; else none.</summary>
@@ -170,7 +182,7 @@ public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, 
         if (agenda.Following(AgendaKinds.Question, e => string.Equals(e.Id, id, StringComparison.Ordinal)).FirstOrDefault() is not { } question)
             return;
         var (fate, _) = await Run<IFollowQuestionTrain, OpenQuestion, QuestionFollowUp>(
-            new OpenQuestion { Raised = question.Lines ?? question.Text, NewestLines = tick.Window.LastLines }, ct).ConfigureAwait(false);
+            new OpenQuestion { Raised = question.Lines ?? question.Text, NewestLines = tick.Window.LastLines, MeetingSoFar = tick.Window.MeetingSoFar }, ct).ConfigureAwait(false);
         agenda.Change(id, e =>
         {
             e.Asked++;
@@ -231,7 +243,7 @@ public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, 
                 ? "A meeting has this open question from a design session in front of it. Do the newest lines give an answer to it?"
                 : "A meeting has this open question from a design session in front of it. Did the people in the newest lines agree on one of these answers? Choose the one they agreed on, or NotYet when they didn't settle it.",
             options);
-        var window = new SettleWindow { Question = question.Text, Before = lines.Before, LastLines = lines.LastLines };
+        var window = new SettleWindow { Question = question.Text, Before = lines.Before, LastLines = lines.LastLines, MeetingSoFar = lines.MeetingSoFar };
         var scope = scopes.CreateAsyncScope();
         DecisionResult result;
         await using (scope.ConfigureAwait(false))
@@ -271,7 +283,7 @@ public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, 
         var agenda = tick.Session.Agenda;
         if (agenda.Sections.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.Ordinal)) is not { } section)
             return;
-        var window = new SectionWindow { Section = section.Name, Description = section.Instruction, Before = tick.Window.Before, LastLines = tick.Window.LastLines };
+        var window = new SectionWindow { Section = section.Name, Description = section.Instruction, Before = tick.Window.Before, LastLines = tick.Window.LastLines, MeetingSoFar = tick.Window.MeetingSoFar };
         var (match, run) = await Run<IMatchSectionTrain, SectionWindow, SectionMatch>(window, ct).ConfigureAwait(false);
         if (match.Matches)
             agenda.Add(new AgendaEntry
@@ -286,7 +298,7 @@ public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, 
         if (agenda.Following(AgendaKinds.Action, e => string.Equals(e.Id, id, StringComparison.Ordinal)).FirstOrDefault() is not { } action)
             return;
         agenda.Change(id, e => e.FollowedUp = true);
-        var (owner, _) = await Run<IFindOwnerTrain, TakenOn, TaskOwner>(new TakenOn { Before = action.Before ?? "", Lines = action.Lines ?? action.Text }, ct).ConfigureAwait(false);
+        var (owner, _) = await Run<IFindOwnerTrain, TakenOn, TaskOwner>(new TakenOn { Before = action.Before ?? "", Lines = action.Lines ?? action.Text, MeetingSoFar = tick.Window.MeetingSoFar }, ct).ConfigureAwait(false);
         agenda.Change(id, e => e.Status = owner.Owner);
     }
 

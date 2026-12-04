@@ -21,6 +21,10 @@ newest and most-referenced first. It lives with the recording, like the agenda.
 **Why first:** every existing check (decisions, owners, questions, "what the room settled") gets better at once, and
 the facts are already on the cards.
 
+**Built (2026-12-03):** `MeetingMemory`, written from the agenda each tick (no model), up to 1,600 characters, given to
+the Tag, Question, Settle, Section and Owner checks when they go to a chat model (a trained decision model reads only
+the lines it was trained on). A merged request writes it once, beside the states.
+
 ## 2. Knowing who is talking, with voice data protected
 
 **Today:** live speech is labelled by side ("You" for the microphone, "Call" for system audio). After the meeting,

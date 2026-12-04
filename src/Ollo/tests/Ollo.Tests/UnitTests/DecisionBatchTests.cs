@@ -14,6 +14,8 @@ public class DecisionBatchTests
 
     private sealed record Item(string Text, string Lines);
 
+    private sealed record Remembering(string Lines, string? MeetingSoFar);
+
     /// <summary>Answers every yes/no with 0.25 times its position in the request, and keeps each request.</summary>
     private sealed class Recording : IDecider
     {
@@ -53,6 +55,43 @@ public class DecisionBatchTests
         Assert.That(request.Questions.Select(q => q.Key), Is.EqualTo(new[] { "s1.Tag", "s1.Recall", "s2.Status", "s3.Status" }));
         Assert.That(request.Questions.All(q => q.Instructions.StartsWith("About s", StringComparison.Ordinal)), Is.True);
         Assert.That(answers.Keys, Is.EquivalentTo(new[] { "Window { Lines = a }/Tag", "Window { Lines = a }/Recall", "Item { Text = x, Lines = a }/Status", "Item { Text = y, Lines = a }/Status" }));
+    }
+
+    [Test]
+    public async Task TheMeetingSoFar_GoesOnceInAMergedRequest_NotOnceAState()
+    {
+        var model = new Recording();
+        var decider = new BatchingDecider(model);
+        var answers = new ConcurrentDictionary<string, double>(StringComparer.Ordinal);
+
+        await DecisionBatch.Run(model, mergeStates: true, [
+            Asking(decider, new Remembering("a", "Decisions: sessions"), ["Tag"], answers),
+            Asking(decider, new Remembering("b", "Decisions: sessions"), ["Status"], answers),
+            Asking(decider, new Item("x", "a"), ["Status"], answers),
+        ], Wait, TimeProvider.System).ConfigureAwait(false);
+
+        var state = System.Text.Json.JsonSerializer.SerializeToNode(model.Requests.Single().State) as System.Text.Json.Nodes.JsonObject ?? [];
+        Assert.That(state[DecisionBatch.SharedKey]?.GetValue<string>(), Is.EqualTo("Decisions: sessions"));
+        Assert.That(state["s1"]?[DecisionBatch.SharedKey], Is.Null);
+        Assert.That(state["s2"]?[DecisionBatch.SharedKey], Is.Null);
+        Assert.That(state["s1"]?["lines"]?.GetValue<string>(), Is.EqualTo("a"));
+    }
+
+    [Test]
+    public async Task DifferentMemories_StayWithTheirStates()
+    {
+        var model = new Recording();
+        var decider = new BatchingDecider(model);
+        var answers = new ConcurrentDictionary<string, double>(StringComparer.Ordinal);
+
+        await DecisionBatch.Run(model, mergeStates: true, [
+            Asking(decider, new Remembering("a", "one"), ["Tag"], answers),
+            Asking(decider, new Remembering("b", "two"), ["Status"], answers),
+        ], Wait, TimeProvider.System).ConfigureAwait(false);
+
+        var state = System.Text.Json.JsonSerializer.SerializeToNode(model.Requests.Single().State) as System.Text.Json.Nodes.JsonObject ?? [];
+        Assert.That(state[DecisionBatch.SharedKey], Is.Null);
+        Assert.That(state["s2"]?[DecisionBatch.SharedKey]?.GetValue<string>(), Is.EqualTo("two"));
     }
 
     [Test]
