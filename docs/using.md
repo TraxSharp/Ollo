@@ -68,8 +68,8 @@ The red **Recording** line in the sidebar brings it back from any other view.
   - **Not discussed yet:** Brief items and questions nobody has come back to, always at the bottom, and emphasised in
     the last 5 minutes of the calendar event, or once you press **Wrap up**.
   - **Keep or dismiss** each item: with one focused (Tab to it; `j`/`k` move between them), `y` keeps it and `n`
-    dismisses it. What you dismiss is recorded
-    with the check that found it, to tune the checks.
+    dismisses it. Keeping or dismissing only changes
+    what the agenda shows: it isn't recorded, and nothing learns from it.
 - **Note** (`n`) writes your own note at that second, such as a link. **Mute me** (`m`) leaves your voice out; your
   call app's own mute can't be seen from the browser, so mute here too.
 
@@ -120,7 +120,7 @@ it's waiting on. Ollo spots the reference itself, without a model.
   and the token as the key file `Ollo__Context__Jira__Token`. Only the issue's key goes to Jira, never the transcript.
 - **Context servers** are trackers that speak Ollo's own protocol: any tool can, and
   [context-servers.md](context-servers.md) says how. Each shows under the name it gives itself, and offers only the
-  parts it has (questions, what waits on you, filing).
+  parts it has (questions, what waits on you, filing, live sessions).
 
 ### What's waiting on you
 

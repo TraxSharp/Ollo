@@ -236,13 +236,13 @@ its own sessions onto these shapes, as it does its questions.
 - `kind`: `decision`, `answer` (to a `question` target: `options` holds the chosen labels, or `text` the words),
   `question` (an open question the room raised), `comment`.
 - `target`: one of the session's, or null for the session as a whole.
-- `text`: written by Ollo from what the room settled (as for filing: the decision or answer, never the transcript),
-  shown to the person, who may change it before **Send**.
+- `text`: the person's own words for what the room settled (or, for an answer, the options they picked), never the
+  transcript; sent only when they press **Send**.
 - → `{ "id": "c-9", "url": "…" }`. 409 `{ "error": "stale" }` when the target was closed or changed meanwhile: Ollo
   reads the session again. 403 when the participant has left or was removed.
 
-While someone records, Ollo may suggest what the room seems to have settled for an open target (as it does for an
-item's question); nothing is sent until the person presses Send.
+Ollo doesn't yet suggest what the room settled for a session's targets (it does for an item's question); when it does,
+nothing will be sent until the person presses Send.
 
 ## What leaves the Mac
 
