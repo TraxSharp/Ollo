@@ -30,6 +30,7 @@ import { fileFromMeeting, meetingFiled, meetingFilingOptions } from "./filingApi
 import { useKeptMeetings, useMeetingEvent } from "./calendar/hooks";
 import { forgetMeetingEvent } from "./calendar/app";
 import { attendeeNames, meetingTitle, suggestProject, type Kept } from "./calendar/event";
+import { suggestSpeakerNames } from "./speakers";
 import { TypeSelect, useMeetingTypes } from "./MeetingTypes";
 import { effectiveType, GENERAL, typeChanged, typeName, type TypeOption } from "./meetingTypes";
 import {
@@ -782,6 +783,7 @@ function Transcript({
           meeting={meeting}
           labels={labels}
           attendees={attendees}
+          paragraphs={paragraphs}
           onDone={() => {
             onNaming(false);
             void onChanged();
@@ -891,11 +893,13 @@ function MarkForm({ at, onSave, onCancel }: { at: number; onSave: (text: string)
 }
 
 /** Names for each speaker label in this meeting; the transcript, summary, note and next summary use them. */
-function SpeakerNames({ meeting, labels, attendees, onDone }: { meeting: Meeting; labels: string[]; attendees: string[]; onDone: () => void }) {
+function SpeakerNames({ meeting, labels, attendees, paragraphs, onDone }: { meeting: Meeting; labels: string[]; attendees: string[]; paragraphs: Paragraph[]; onDone: () => void }) {
   const choices = `speaker-choices-${meeting.sha256.slice(0, 12)}`;
   const [names, setNames] = useState<Record<string, string>>(() =>
     Object.fromEntries(labels.map((l) => [l, meeting.speakerNames.find((n) => n.label === l)?.name ?? ""])),
   );
+  // From what was said, never from anyone's voice: a suggestion, used only if you press it.
+  const suggested = useMemo(() => suggestSpeakerNames(paragraphs, attendees, names), [paragraphs, attendees, names]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const save = async () => {
@@ -923,6 +927,11 @@ function SpeakerNames({ meeting, labels, attendees, onDone }: { meeting: Meeting
         <label key={l}>
           <span style={{ color: `hsl(${hue(l)} 60% var(--speaker-l))` }}>{l}</span>
           <input maxLength={60} placeholder={l} list={attendees.length ? choices : undefined} value={names[l] ?? ""} onChange={(e) => setNames({ ...names, [l]: e.target.value })} />
+          {suggested[l] && (
+            <button type="button" className="link small" title={`Suggested because they ${suggested[l].why}`} onClick={() => setNames({ ...names, [l]: suggested[l].name })}>
+              {suggested[l].name}?
+            </button>
+          )}
         </label>
       ))}
       {attendees.length > 0 && (

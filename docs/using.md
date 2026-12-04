@@ -163,7 +163,10 @@ Turn it on in **Settings → Calendar**. It's off until you do, and it reads onl
   event's: **Use** fills it in, and you save.
 - **The project:** the meeting's Details and the Brief suggest the project of your earlier meetings from the same series, or
   with the same title.
-- **Name speakers** offers the people invited. Click a name to give it to the next speaker without one.
+- **Name speakers** offers the people invited. Click a name to give it to the next speaker without one. When a
+  speaker introduced themselves ("I'm Kim") or was handed the floor by name twice ("Kim, go ahead"), their name is
+  suggested beside them (**Kim?**); click it to use it. That comes from the words alone, in the page: nothing about
+  anyone's voice is used or kept.
 - **Remind me to record:** a notification about a minute before a meeting with other people. **Record** in it starts
   recording. Ollo never starts on its own.
 

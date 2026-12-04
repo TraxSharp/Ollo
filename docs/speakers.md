@@ -1,7 +1,8 @@
 # Design: knowing who is talking
 
-Status: design, written 2026-12-03 before any code ([roadmap](roadmap.md) item 2). Nothing here is built yet. The
-consent and encryption parts are requirements, not options: no code that keeps a voice ships without them.
+Status: design, written 2026-12-03 before any code ([roadmap](roadmap.md) item 2). Stage 1's suggestions from what
+was said are built (`web/src/speakers.ts`); nothing of stage 2 is. The consent and encryption parts are requirements,
+not options: no code that keeps a voice ships without them.
 
 ## What it is for
 

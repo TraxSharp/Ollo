@@ -53,6 +53,11 @@ speaker diarization (sherpa-onnx, `SpeechTools`) splits the call side into Speak
   Keychain key too when nothing is left. Shown in Settings with who is remembered and since when.
 - Document it in `docs/data.md` and `SECURITY.md` before shipping.
 
+**Design:** [speakers.md](speakers.md), written before any code. **Built (2026-12-03), stage 1 only:** **Name
+speakers** suggests an attendee for a speaker who introduced themselves ("I'm Kim") or was handed the floor twice right
+before speaking ("Kim, go ahead"), in the page, from the words alone; nothing about a voice is used or kept. Not yet:
+names mapped to logins, and stage 2 (remembered voices), which waits on the design's open questions.
+
 ## 3. Prepared before the meeting
 
 **Today:** the brief (what waits on you in GitHub and context servers) is shown on Home and at the top of the live
