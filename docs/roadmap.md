@@ -144,8 +144,8 @@ from "assigned to me" and "waiting on me"; sign-in by Atlassian OAuth or an API 
 same way after.
 
 **Built (2026-12-03):** Jira Cloud with an API token (`JiraSource`, Settings → Connections → Jira): its projects are
-named as `jira/KEY`, an issue as `WID-238` (said "wid two thirty eight", or by the project's name and a number, no
-"issue" word needed); a card with summary, status, type, assignee, priority, sprint (the usual `customfield_10020`)
+named as `jira/KEY`, an issue as `WID-238` (said "wid two thirty eight", or by the project's name with a kind word,
+"widgets ticket 238"); a card with summary, status, type, assignee, priority, sprint (the usual `customfield_10020`)
 and links; a brief of the open issues assigned to you; a new task or a comment when filing. GitHub and context servers
 are never asked about a Jira key, nor Jira about anything else. Not yet: Atlassian OAuth (it needs a registered app
 and its secret, which a local app can't keep), "waiting on me" beyond assignment, Jira Server/Data Center, the

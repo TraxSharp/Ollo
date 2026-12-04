@@ -60,7 +60,8 @@ public static class ContextByMeaning
         if (matched >= 2 && share >= ByWords)
             return share;
         // "Kim's sign-up PR": the person it's about (as the source says why it's yours), a kind word, and part of the title.
-        var named = Tokens(item.Why).Any(w => w.Length >= 3 && !WhyWords.Contains(w) && Words.Of(w).Count > 0 && all.Contains(w));
+        // A source's aside in brackets ("assigned to you (In Progress)") names a state, not a person.
+        var named = Tokens(item.Why.Split('(')[0]).Any(w => w.Length >= 3 && !WhyWords.Contains(w) && Words.Of(w).Count > 0 && all.Contains(w));
         return named && kind && matched >= 1 && share >= WithName ? share : 0;
     }
 

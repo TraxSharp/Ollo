@@ -24,14 +24,52 @@ public class JiraSourceTests
 
     [TestCase("Did WID-238 land?")]
     [TestCase("did wid two thirty eight land")]
-    [TestCase("the widgets 238 one")]
-    public void AJiraKey_IsSpotted_WithNoKindWord(string said)
+    [TestCase("the widgets ticket 238 one")]
+    public void AJiraKey_IsSpotted_WithNoKindWord_AndItsProjectsName_WithOne(string said)
     {
         var names = new RepositoryNames([new KnownRepository(ContextRef.JiraOwner, "WID") { Spoken = ["Widgets", "w i d"] }], "");
 
         var found = ContextSpotter.Spot(said, names, focus: null).Found;
 
         Assert.That(found.Select(f => f.Ref.ToString()), Is.EqualTo(new[] { "WID-238" }));
+    }
+
+    [TestCase("we onboarded widgets three new merchants")]
+    [TestCase("the widgets 238 one")]
+    public void AProjectsNameAndANumber_AreNotAnIssue(string said)
+    {
+        var names = new RepositoryNames([new KnownRepository(ContextRef.JiraOwner, "WID") { Spoken = ["Widgets", "w i d"] }], "");
+
+        Assert.That(ContextSpotter.Spot(said, names, focus: null).Found, Is.Empty);
+    }
+
+    [Test]
+    public async Task ASiteNotOverHttps_IsRefused_AndNothingIsSent()
+    {
+        using var plain = new JiraSource(new JiraContextOptions { Url = "http://jira.local", Email = "kim@example.org", Token = "t" });
+
+        Assert.That((plain.Configured, (await plain.State(CancellationToken.None)).Problem), Is.EqualTo((false, "Jira is reached only over https://, so the API token isn't sent in the clear.")));
+    }
+
+    [Test]
+    public async Task ItsProjects_AreReadPageByPage_OnlyThoseAskedFor_SaidByKeyOrName()
+    {
+        var pages = new Queue<string>([
+            """{ "values": [ { "key": "WID", "name": "Widgets" }, { "key": "SHOP", "name": "Shop" } ], "isLast": false }""",
+            """{ "values": [ { "key": "OPS", "name": "Operations" } ], "isLast": true }""",
+        ]);
+        var uris = new List<string>();
+        var handler = new Answering(request =>
+        {
+            uris.Add(request.RequestUri?.PathAndQuery ?? "");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(pages.Dequeue(), Encoding.UTF8, "application/json") });
+        });
+        using var source = new JiraSource(new JiraContextOptions { Url = "https://acme.atlassian.net", Email = "kim@example.org", Token = "t", Projects = "wid, ops" }, handler);
+
+        var found = await source.Repositories(CancellationToken.None);
+
+        Assert.That(uris, Is.EqualTo(new[] { "/rest/api/3/project/search?maxResults=50&startAt=0", "/rest/api/3/project/search?maxResults=50&startAt=50" }));
+        Assert.That(found.Select(r => $"{r.Owner}/{r.Repo}: {string.Join(" | ", r.Spoken)}"), Is.EqualTo(new[] { "jira/WID: Widgets | w i d", "jira/OPS: Operations | o p s" }));
     }
 
     [Test]

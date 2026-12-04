@@ -31,7 +31,9 @@ public static partial class ContextSpotter
             {
                 focus = named;
                 // A Jira issue is its project's key and a number, with nothing between: "WID-238", "wid two thirty eight".
-                if (named.Owner is ContextRef.JiraOwner && i + 1 < items.Count && items[i + 1].Number is { } issue)
+                // The project's name needs a kind word, as a repository's does ("widgets ticket 238"): "payments three
+                // new merchants" isn't an issue.
+                if (named.Owner is ContextRef.JiraOwner && IsKey(items[i].Word, named.Repo) && i + 1 < items.Count && items[i + 1].Number is { } issue)
                 {
                     var key = ContextRef.Jira(named.Repo, issue);
                     if (!found.Exists(f => string.Equals(f.Ref.Key, key.Key, StringComparison.Ordinal)))
@@ -150,6 +152,10 @@ public static partial class ContextSpotter
     /// Whether the number at <paramref name="at"/> is a reference: right after <c>#</c>, or a kind (<c>PR</c>,
     /// <c>issue</c>) with at most "number", "no" or <c>#</c> between them. <paramref name="kindAt"/> is where the kind is.
     /// </summary>
+    /// <summary>Whether the words said are a Jira project's key itself ("wid", "w i d"), not its name.</summary>
+    private static bool IsKey(string said, string key) =>
+        string.Equals(said.Replace(" ", "", StringComparison.Ordinal), key, StringComparison.OrdinalIgnoreCase);
+
     private static bool IsReference(List<Item> items, int at, out int kindAt)
     {
         kindAt = at;

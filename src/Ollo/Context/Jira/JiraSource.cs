@@ -37,6 +37,8 @@ public sealed class JiraSource : IContextSource, IGivesBriefs, IFilesWork, IDisp
         if (string.IsNullOrWhiteSpace(options.Token) || string.IsNullOrWhiteSpace(options.Url) || string.IsNullOrWhiteSpace(options.Email))
             return;
         _problem = ContextConnections.Problem(options.Url, out _site);
+        if (_site is not null && !string.Equals(_site.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal))
+            (_problem, _site) = ("Jira is reached only over https://, so the API token isn't sent in the clear.", null);
         if (_site is null)
             return;
         _http = new HttpClient(handler ?? ContextConnections.For(_site).Handler(), disposeHandler: true) { Timeout = TimeSpan.FromSeconds(15) };
