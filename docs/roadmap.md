@@ -75,6 +75,12 @@ them; they can hold call links and passcodes, so they need a decision first).
 each source's lists), so "the zip code bug" or "Kim's sign-up PR" becomes a suggested card the person confirms. Local
 only: the titles are fetched as today; the matching runs on the Mac.
 
+**Built (2026-12-03):** `ContextByMeaning` matches the newest lines against the titles of what waits on you, by words
+(most of a title's distinctive words, or the person it's about with a kind word and part of the title); a match is a
+`Suggested` card, looked up only when confirmed, and confirmed by itself if its number is said after all. Not yet:
+each source's own lists of open issues (sources have no such call today), and matching by meaning with a local
+embedding model.
+
 ## 5. The past, live
 
 **Today:** a summarized meeting keeps the references it named (`MeetingSummary.References`), and `meetings_about`

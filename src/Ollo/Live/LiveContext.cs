@@ -81,9 +81,43 @@ public sealed class LiveContext(
             foreach (var spotted in found)
                 if (local)
                     AddLocal(session.Agenda, spotted.Ref, spotted.Said, at);
+                else if (session.Agenda.SuggestedFor(spotted.Ref.Key) is { } suggested)
+                    await Confirm(session.Agenda, sources, suggested, spotted.Ref, ct).ConfigureAwait(false); // named after all
                 else
                     await Add(session.Agenda, sources, spotted.Ref, spotted.Said, at, ct).ConfigureAwait(false);
+            // What waits on you is never read for a Keep-local recording, so there is nothing to mean there.
+            if (!local)
+                foreach (var meant in ContextByMeaning.Match(text, session.Agenda.Unnamed()).Take(MostSuggested))
+                    Suggest(session.Agenda, meant, text, at);
         }
+    }
+
+    /// <summary>The most cards suggested from one round of new lines.</summary>
+    public const int MostSuggested = 2;
+
+    /// <summary>
+    /// Puts up a card for something waiting on you that the lines seem to mean without naming it, as a suggestion:
+    /// its title from what waits on you, nothing looked up until you confirm it (<see cref="Confirm"/>).
+    /// </summary>
+    internal static string? Suggest(LiveAgenda agenda, BriefItem meant, string said, double? at)
+    {
+        if (meant.Ref is not { } target || agenda.ShowsRef(target.Key))
+            return null;
+        return agenda.Add(new AgendaEntry
+        {
+            Id = "", Kind = AgendaKinds.Context, Text = target.ToString(), Now = said.Length > 200 ? said[..199] + "…" : said, At = at, Status = AgendaKinds.Suggested,
+            Probability = 1, Ref = target.Key,
+            Card = new ContextCard { Ref = target.ToString(), Repository = target.Repository, Number = target.Number, Title = meant.Title, Url = meant.Url, Facets = [] },
+        });
+    }
+
+    /// <summary>Confirms a suggested card and looks it up; false when the item isn't a suggestion.</summary>
+    internal static async Task<bool> Confirm(LiveAgenda agenda, ContextSources sources, string id, ContextRef target, CancellationToken ct)
+    {
+        if (!agenda.Confirm(id))
+            return false;
+        await Fill(agenda, sources, id, target, fresh: false, ct).ConfigureAwait(false);
+        return true;
     }
 
     private static bool Preparing(LiveSession s) => s.Agenda.On && s.Agenda.PreparedToRead() is not null;

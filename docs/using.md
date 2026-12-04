@@ -80,6 +80,9 @@ card for it at the top: PR or Issue, its title (a link), its state (open, draft,
 connected source knows, side by side: GitHub's checks and reviews, and a context server's state, its notes and what
 it's waiting on. Ollo spots the reference itself, without a model.
 
+- **Named without a number:** when what's said matches the title of something waiting on you ("the zip code lookup
+  bug", "Kim's sign-up PR"), a card asks *Did you mean this?*; **Yes, look it up** looks it up like any other, and
+  dismissing it drops it. The matching runs on this Mac by the title's words: nothing is sent until you press Yes.
 - **What earlier meetings said:** under the card, *Last discussed* names the latest meeting that talked about it (a
   link to it), with the decisions and action items said there ("Decided: sessions; Sam: the test (done)"), and up to
   two before it. Read from your summaries on this Mac; meetings of another Keep-local project are left out, and

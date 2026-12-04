@@ -34,6 +34,7 @@ public static class ContextRoutes
         app.MapDelete("/context/{source}/sign-in", SignOut).RequireUserKey();
         app.MapPost("/live/{id}/context", Add).RequireUserKey();
         app.MapPost("/live/{id}/context/{item}/refresh", Refresh).RequireUserKey();
+        app.MapPost("/live/{id}/context/{item}/confirm", Confirm).RequireUserKey();
         app.MapPost("/live/{id}/context/{item}/answer", Answer).RequireUserKey();
     }
 
@@ -106,6 +107,20 @@ public static class ContextRoutes
         if (await catalog.KeepsLocal(session.Agenda.ProjectKey, ct).ConfigureAwait(false))
             return LiveAudio.Problem(StatusCodes.Status409Conflict, "KEEPS_LOCAL");
         await LiveContext.Fill(session.Agenda, sources, item, target, fresh: true, ct).ConfigureAwait(false);
+        return await LiveAudio.Lines(session, after ?? int.MaxValue, catalog, clock, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Confirms a card suggested from what was said, and looks it up.</summary>
+    private static async Task<IResult> Confirm(string id, string item, int? after, LiveSessions sessions, ContextSources sources, MeetingCatalog catalog, TimeProvider clock, CancellationToken ct)
+    {
+        if (sessions.Find(LiveIds.Normal(id) ?? "") is not { } session)
+            return LiveAudio.Problem(StatusCodes.Status404NotFound, "NO_SESSION");
+        if (session.Agenda.ContextItem(item) is not { } found || Key(found.Ref) is not { } target)
+            return LiveAudio.Problem(StatusCodes.Status404NotFound, "NO_ITEM");
+        if (await catalog.KeepsLocal(session.Agenda.ProjectKey, ct).ConfigureAwait(false))
+            return LiveAudio.Problem(StatusCodes.Status409Conflict, "KEEPS_LOCAL");
+        if (!await LiveContext.Confirm(session.Agenda, sources, item, target, ct).ConfigureAwait(false))
+            return LiveAudio.Problem(StatusCodes.Status409Conflict, "NOT_SUGGESTED");
         return await LiveAudio.Lines(session, after ?? int.MaxValue, catalog, clock, ct).ConfigureAwait(false);
     }
 

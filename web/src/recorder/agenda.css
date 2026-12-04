@@ -326,6 +326,7 @@
 .ctx-looking,
 .ctx-missing,
 .ctx-local,
+.ctx-suggested,
 .ctx-facet p {
   margin: 0;
 }

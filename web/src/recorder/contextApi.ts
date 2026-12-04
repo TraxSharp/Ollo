@@ -41,6 +41,11 @@ export function refreshContext(id: string, item: string): Promise<ContextResult>
   return post(`/live/${id}/context/${encodeURIComponent(item)}/refresh?after=${NO_LINES}`);
 }
 
+/** Confirms a card suggested from what was said (not its number): only then is it looked up. */
+export function confirmContext(id: string, item: string): Promise<ContextResult> {
+  return post(`/live/${id}/context/${encodeURIComponent(item)}/confirm?after=${NO_LINES}`);
+}
+
 /** Answers a question of several parts, one answer per part in order, as you; then it is asked again. */
 export function answerContextParts(id: string, item: string, source: string, answers: ContextAnswer[]): Promise<ContextResult> {
   return post(`/live/${id}/context/${encodeURIComponent(item)}/answer?after=${NO_LINES}`, { source, answers });

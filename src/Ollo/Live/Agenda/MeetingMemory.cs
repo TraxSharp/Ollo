@@ -60,7 +60,7 @@ internal static class MeetingMemory
         var text = new StringBuilder();
         if (!string.IsNullOrWhiteSpace(gist))
             text.Append("So far: ").Append(Short(gist.Replace('\n', ' '), MostItem * 2)).Append('\n');
-        Part(text, "Issues and pull requests named", Newest(entries, AgendaKinds.Context, most), e => Reference(e, project));
+        Part(text, "Issues and pull requests named", Newest(entries, AgendaKinds.Context, most, e => e.Status is not AgendaKinds.Suggested), e => Reference(e, project));
         Part(text, "Decisions", Newest(entries, AgendaKinds.Decision, most), e => Said(e));
         Part(text, "Action items", Newest(entries, AgendaKinds.Action, most), e => Said(e) + Owner(e.Status));
         Part(text, "Open questions", Newest(entries, AgendaKinds.Question, most, e => e.Status is AgendaKinds.Open), e => Said(e));

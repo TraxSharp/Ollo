@@ -22,7 +22,7 @@ public sealed record AgendaItem
     /// question: <c>Open</c>, <c>Answered</c> or <c>Dropped</c>. brief: <c>Open</c>, <c>Done</c>, <c>Progressed</c> or
     /// <c>Blocked</c>. action: <c>Pending</c> (not asked yet), <c>You</c>, <c>SomeoneElse</c> or <c>Unclear</c>.
     /// decision, section, recall: <c>Found</c>. reversal: <c>Reverses</c>. context: <c>Looking</c>, <c>Found</c> or
-    /// <c>Missing</c> (no source knows it) or <c>Local</c> (not looked up: the project keeps its meetings on this Mac).
+    /// <c>Missing</c> (no source knows it) <c>Local</c> (not looked up: the project keeps its meetings on this Mac) or <c>Suggested</c> (recognised from what was said; looked up once you confirm it).
     /// </summary>
     public required string Status { get; init; }
 

@@ -139,7 +139,7 @@ export interface AgendaItem {
   at: number | null;
   /**
    * question: Open | Answered | Dropped. brief: Open | Done | Progressed | Blocked. action: Pending | You | SomeoneElse |
-   * Unclear. decision, section, recall: Found. reversal: Reverses. context: Looking | Found | Missing | Local (not looked up:
+   * Unclear. decision, section, recall: Found. reversal: Reverses. context: Looking | Found | Missing | Suggested (recognised from what was said; looked up once confirmed) | Local (not looked up:
    * the project keeps its meetings on this Mac).
    */
   status: string;

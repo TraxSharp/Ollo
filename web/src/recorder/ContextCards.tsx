@@ -21,7 +21,7 @@ import {
   type ContextSuggestion,
   type PastMeeting,
 } from "./agenda";
-import { addContext, answerContext, answerContextParts, refreshContext, type ContextResult } from "./contextApi";
+import { addContext, answerContext, answerContextParts, confirmContext, refreshContext, type ContextResult } from "./contextApi";
 import type { LiveAnswer } from "./live";
 import { CheckIcon, CloseIcon } from "../icons";
 import { Working } from "../Working";
@@ -131,6 +131,13 @@ function ContextCardView({ id, item, onAnswer, onJudge }: { id: string; item: Ag
       .finally(() => setRefreshing(false));
   };
   const looking = item.status === "Looking" || refreshing;
+  const suggested = item.status === "Suggested";
+  const confirm = () => {
+    setRefreshing(true);
+    void confirmContext(id, item.id)
+      .then((r) => "answer" in r && onAnswer(r.answer))
+      .finally(() => setRefreshing(false));
+  };
 
   return (
     <li data-item={item.id} tabIndex={0} className={`agenda-item context ctx-card ${item.status.toLowerCase()}${item.kept ? " kept" : ""}`}>
@@ -165,6 +172,14 @@ function ContextCardView({ id, item, onAnswer, onJudge }: { id: string; item: Ag
         )}
         {!looking && item.status === "Missing" && <p className="muted small ctx-missing">No source knows {ref}.</p>}
         {item.status === "Local" && <p className="muted small ctx-local">Not looked up: this project keeps its meetings on this Mac.</p>}
+        {suggested && !refreshing && (
+          <p className="small ctx-suggested">
+            <span className="muted">Did you mean this? It sounded like “{item.now}”.</span>{" "}
+            <button className="link small" onClick={confirm}>
+              Yes, look it up
+            </button>
+          </p>
+        )}
         <Past past={item.past ?? []} />
         {facets.map((f, n) => (
           <Facet key={f.source} id={id} item={item.id} facet={f} notes={counts[n]} expanded={expanded} onAnswer={onAnswer} suggestion={suggestionFor(item, f)} />

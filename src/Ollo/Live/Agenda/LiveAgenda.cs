@@ -282,6 +282,34 @@ public sealed class LiveAgenda
             e.Past = e.Ref is { } key ? past.GetValueOrDefault(key, []) : [];
     }
 
+    /// <summary>What waits on you on an issue or pull request with no card yet: what the meeting may mean without its number.</summary>
+    internal IReadOnlyList<BriefItem> Unnamed()
+    {
+        lock (_gate)
+            return (_waiting?.Items ?? [])
+                .Where(i => i.Ref is { } r && !_entries.Exists(e => e.Kind is AgendaKinds.Context && string.Equals(e.Ref, r.Key, StringComparison.Ordinal)))
+                .ToList();
+    }
+
+    /// <summary>The id of the suggested card for this reference (<see cref="ContextRef.Key"/>), if one is up.</summary>
+    internal string? SuggestedFor(string key)
+    {
+        lock (_gate)
+            return _entries.Find(e => e.Kind is AgendaKinds.Context && e.Status is AgendaKinds.Suggested && !e.Dismissed && string.Equals(e.Ref, key, StringComparison.Ordinal))?.Id;
+    }
+
+    /// <summary>Confirms a suggested card: true when it was one (it is then looked up); false for any other item.</summary>
+    internal bool Confirm(string id)
+    {
+        lock (_gate)
+        {
+            if (_entries.Find(e => string.Equals(e.Id, id, StringComparison.Ordinal) && e.Kind is AgendaKinds.Context && e.Status is AgendaKinds.Suggested) is not { } entry)
+                return false;
+            entry.Status = AgendaKinds.Looking;
+            return true;
+        }
+    }
+
     /// <summary>The repositories (<c>owner/repo</c>, lower case) its project's earlier meetings named, from what was read of the past.</summary>
     internal IReadOnlySet<string> ProjectRepositories()
     {
@@ -423,7 +451,8 @@ public sealed class LiveAgenda
             .Select(i =>
             {
                 var card = i.Ref is { } target
-                    ? _entries.Find(e => string.Equals(e.Kind, AgendaKinds.Context, StringComparison.Ordinal) && string.Equals(e.Ref, target.Key, StringComparison.Ordinal))
+                    ? _entries.Find(e => string.Equals(e.Kind, AgendaKinds.Context, StringComparison.Ordinal) && string.Equals(e.Ref, target.Key, StringComparison.Ordinal)
+                        && e.Status is not AgendaKinds.Suggested)
                     : null;
                 return AgendaWaiting.Of(i, discussed: card is not null, card is { Dismissed: false } ? card.Id : null);
             })
