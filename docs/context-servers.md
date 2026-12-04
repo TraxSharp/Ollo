@@ -34,7 +34,7 @@ This is protocol version 1. The examples use a server named "Tracker" at `https:
 
 `name` is what Ollo shows (its host until it has answered). `version` must be there. `features` lists the optional
 parts the server has: `questions` (an item's question, and answers), `brief` (what waits on you), `filing` (taking a
-meeting's work). A part not listed is never called. Ollo keeps this answer 15 minutes.
+meeting's work), `sessions` (live working sessions a meeting can take part in). A part not listed is never called. Ollo keeps this answer 15 minutes.
 
 ## Sign-in (no auth)
 
@@ -180,7 +180,73 @@ Exactly one of `ref` and `repository` is set, as the offer's `target` says. `tit
 `titled`. → `{ "url": "…", "title": "…" }`, the link Ollo shows and keeps with the meeting. 400 with a `message` when
 the server refuses (too long, an unknown repository). Ollo files an item to a server once.
 
+## Live sessions (auth, feature `sessions`)
+
+Some trackers run working sessions on an item that several people take part in: an interview that asks questions
+until a design is settled, a review, a spec being written. A meeting about that item can take part as one more
+participant: what the room settles goes in, each piece confirmed by the person, never the transcript. The server maps
+its own sessions onto these shapes, as it does its questions.
+
+`GET /ollo/v1/items/{owner}/{repo}/{number}/sessions` → the live sessions on the item (none: an empty list):
+
+```json
+{
+  "sessions": [
+    { "id": "s-7", "shape": "interview", "name": "Design interview", "people": ["Kim", "Sam"],
+      "waitsOn": "Where should the zip code live?", "url": "https://tracker.example.org/sessions/7", "joinable": true }
+  ]
+}
+```
+
+- `id`: opaque. `name`, `waitsOn`: the server's words, shown as given. `people`: who is in it (names to show).
+- `shape`: one of Ollo's, which says what Ollo offers on the card: `interview` (questions to settle), `review` (open
+  threads on a change), `spec` (sections being written), `other` (shown, with nothing to contribute but notes).
+- `joinable`: whether this person may join it.
+
+`GET /ollo/v1/sessions/{id}` → the session as above, plus what a meeting can contribute to:
+
+```json
+{
+  "id": "s-7", "shape": "review", "name": "Review", "people": ["Kim"], "waitsOn": "2 open threads", "joinable": true,
+  "targets": [
+    { "type": "thread", "id": "t-1", "title": "src/checkout.ts:42", "text": "Should this keep the zip code?", "state": "open" },
+    { "type": "section", "id": "sec-2", "title": "Storage", "text": "(empty)", "state": "open" },
+    { "type": "question", "id": "q-1", "title": "Where should the zip code live?", "text": "", "state": "open",
+      "options": [ { "label": "Session", "description": null, "recommended": true } ] }
+  ]
+}
+```
+
+- `type`: `thread` (a review's open comment thread), `section` (a part of a spec), `question` (as an item's question,
+  options or words). `id`: opaque. `text`: the thread's last comment, the section's current text (cut by the server),
+  or the question's detail. Up to 30 targets are shown; `state` `open` ones are the ones a meeting may settle.
+- Ollo reads a session again every 30 seconds while its card is shown and someone records, and keeps the answer
+  that long.
+
+`POST /ollo/v1/sessions/{id}/join`, body `{ "meeting": "Weekly sync", "date": "2026-12-03" }` →
+`{ "participant": "p-3" }`, opaque, sent with every contribution. Only when the person presses **Join**. `POST
+/ollo/v1/sessions/{id}/leave` with `{ "participant": "p-3" }` → 204, when they press **Leave** or the recording stops.
+
+`POST /ollo/v1/sessions/{id}/contributions`, body:
+
+```json
+{ "participant": "p-3", "kind": "decision", "target": { "type": "thread", "id": "t-1" },
+  "text": "Decided: keep the zip code in the session", "options": null }
+```
+
+- `kind`: `decision`, `answer` (to a `question` target: `options` holds the chosen labels, or `text` the words),
+  `question` (an open question the room raised), `comment`.
+- `target`: one of the session's, or null for the session as a whole.
+- `text`: written by Ollo from what the room settled (as for filing: the decision or answer, never the transcript),
+  shown to the person, who may change it before **Send**.
+- → `{ "id": "c-9", "url": "…" }`. 409 `{ "error": "stale" }` when the target was closed or changed meanwhile: Ollo
+  reads the session again. 403 when the participant has left or was removed.
+
+While someone records, Ollo may suggest what the room seems to have settled for an open target (as it does for an
+item's question); nothing is sent until the person presses Send.
+
 ## What leaves the Mac
 
 Only: refs and repository names; the answers the person sends; what they file (the text they saw); the repositories a
-brief is asked for. Never the transcript. A project kept local never calls a server.
+brief is asked for; and, with `sessions`, joining (the meeting's title and date) and each contribution the person
+sends. Never the transcript. A project kept local never calls a server.
