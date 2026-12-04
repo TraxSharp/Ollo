@@ -59,7 +59,7 @@ macOS's permissions: `tccutil reset Calendar net.traxsharp.ollo` and `tccutil re
 
 **Deleting everything:** Settings → Storage → **Uninstall Ollo…**, with **Also delete my meetings** ticked, removes
 the app, its data, speech tools, logs and settings, the page's WebKit storage and caches, Ollo's keys in your
-Keychain, and the notes repo's access token if Ollo saved it. Your notes and any keys in your password manager stay:
+Keychain (with the GitHub and Jira tokens it kept), and the notes repo's access token if Ollo saved it. Your notes and any keys in your password manager stay:
 remove them with `rm -rf ~/Ollo`, and in your password manager.
 Then clear the site data for `127.0.0.1` in any browser you opened Ollo in. [SECURITY.md](../SECURITY.md#this-mac-the-mac-app) has more.
 

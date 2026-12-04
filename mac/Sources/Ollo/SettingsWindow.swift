@@ -1291,6 +1291,7 @@ private final class ConnectionsPane: NSViewController {
             guard JiraSettings.looksLikeToken(typed) else { return ("That isn't an Atlassian API token", "A token is 20 or more letters, digits, _, - and =.") }
             do { try Keychain.saveJira(typed) } catch { return ("The Jira token wasn't kept", error.localizedDescription) }
         }
+        if source != .keychain { Keychain.deleteJira() } // a token kept for Jira and no longer used doesn't stay
         JiraSettings.url = site
         JiraSettings.email = trimmed(jiraEmail.stringValue)
         JiraSettings.projects = jiraProjects.stringValue

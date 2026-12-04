@@ -129,6 +129,9 @@ extension Keychain {
         }
     }
 
+    /// Forgets the Jira token: with Uninstall, and when Jira's token no longer comes from the Keychain.
+    static func deleteJira() { SecItemDelete(jiraQuery as CFDictionary) }
+
     static func saveJira(_ value: String) throws {
         SecItemDelete(jiraQuery as CFDictionary)
         var q = jiraQuery

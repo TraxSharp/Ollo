@@ -330,7 +330,7 @@ In this mode the Mac app runs Ollo's server itself, on your Mac, with no contain
   ([docs/data.md](docs/data.md#spotlight-and-time-machine) says how to exclude them).
 - **A failed transcription** keeps its recording and work files until you press **Retry** or **Discard**.
 - **Wiping it.** In Settings → Storage, choose **Uninstall Ollo…** and tick **Also delete my meetings**. That
-  removes the app, its data, speech tools, logs and settings, the page's WebKit storage and caches, Ollo's two keys in your Keychain, and the notes
+  removes the app, its data, speech tools, logs and settings, the page's WebKit storage and caches, Ollo's two keys in your Keychain (and the GitHub and Jira tokens it kept), and the notes
   repo's access token if Ollo saved it (a git login you set up yourself stays). It leaves your notes and any keys
   in your password manager, so then run `rm -rf ~/Ollo`, delete the two keys from your password manager if you kept
   them there, and clear the site data for `127.0.0.1` in any browser you opened Ollo in.
