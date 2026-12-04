@@ -62,7 +62,8 @@ export function contributionKinds(target: SessionTarget | null): ContributionKin
 export function sessionProblem(problem: string | null | undefined, sourceName: string, message?: string | null): string {
   if (problem === "NO_TARGET") return "That was closed or changed meanwhile: the session shows it as it is now.";
   if (problem === "NOT_JOINED") return "Join the session first.";
-  if (problem === "NO_SESSION") return `${sourceName} doesn't list that session any more. Refresh the card.`;
+  if (problem === "NOT_LISTED") return `${sourceName} doesn't list that session any more. Refresh the card.`;
+  if (problem === "NO_SESSION") return "The recording has ended.";
   if (problem === "BAD_CONTRIBUTION") return "Write something first (4,000 characters at most).";
   if (problem === "KEEPS_LOCAL") return "This project keeps its meetings on this Mac.";
   if (problem === "FAILED") return `${sourceName} didn't take it${message ? `: ${message}` : "."}`;
@@ -470,11 +471,22 @@ export function contextNotesShown(facets: readonly Pick<ContextFacet, "notes">[]
 }
 
 const addProblems: Record<string, string> = {
-  BAD_REF: "Type it as owner/repo#123, repo#123 or #123.",
-  UNKNOWN_REPO: "No source knows that repository. Try owner/repo#123.",
-  KEEPS_LOCAL: "This project is kept local: its issues and pull requests aren't looked up.",
+  BAD_REF: "Type it as owner/repo#123, repo#123, #123 or a Jira key like WID-238.",
+  UNKNOWN_REPO: "No source knows that repository or project. Try owner/repo#123 or WID-238.",
   NO_SESSION: "The recording has ended.",
 };
+
+const cardProblems: Record<string, string> = {
+  KEEPS_LOCAL: "This project is kept local: its issues and pull requests aren't looked up.",
+  NOT_SUGGESTED: "It's already looked up.",
+  NO_ITEM: "That card is gone.",
+  NO_SESSION: "The recording has ended.",
+};
+
+/** What refreshing or confirming a card says when it doesn't go through. */
+export function contextCardProblem(problem: string | null | undefined): string {
+  return cardProblems[problem ?? ""] ?? "Couldn't look it up. Try again.";
+}
 
 /** What "Add issue or PR" says when the server refuses it. */
 export function contextAddProblem(problem: string | null | undefined): string {

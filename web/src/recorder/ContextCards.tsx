@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import {
   clock,
   contextAddProblem,
+  contextCardProblem,
   contextAnswerProblem,
   contextKindLabel,
   contextNeedsRefresh,
@@ -107,7 +108,7 @@ function AddContext({ id, onAnswer }: { id: string; onAnswer: (a: LiveAnswer) =>
           setText(e.target.value);
           setProblem(null);
         }}
-        placeholder="Add issue or PR (repo#123)"
+        placeholder="Add issue or PR (repo#123, WID-238)"
         aria-label="Add issue or PR"
         aria-invalid={problem ? true : undefined}
         disabled={busy}
@@ -124,15 +125,22 @@ function AddContext({ id, onAnswer }: { id: string; onAnswer: (a: LiveAnswer) =>
 function ContextCardView({ id, item, onAnswer, onJudge }: { id: string; item: AgendaItem; onAnswer: (a: LiveAnswer) => void; onJudge: (item: string, keep: boolean) => void }) {
   const [expanded, setExpanded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const card = item.card ?? null;
   const ref = card?.ref ?? item.text;
   const kind = contextKindLabel(card?.kind);
   const facets = card?.facets ?? [];
   const { counts, more } = contextNotesShown(facets, expanded);
+  const shown = (r: ContextResult) => {
+    if ("answer" in r) {
+      setProblem(null);
+      onAnswer(r.answer);
+    } else setProblem(contextCardProblem(r.problem));
+  };
   const refresh = () => {
     setRefreshing(true);
     void refreshContext(id, item.id)
-      .then((r) => "answer" in r && onAnswer(r.answer))
+      .then(shown)
       .finally(() => setRefreshing(false));
   };
   const looking = item.status === "Looking" || refreshing;
@@ -140,7 +148,7 @@ function ContextCardView({ id, item, onAnswer, onJudge }: { id: string; item: Ag
   const confirm = () => {
     setRefreshing(true);
     void confirmContext(id, item.id)
-      .then((r) => "answer" in r && onAnswer(r.answer))
+      .then(shown)
       .finally(() => setRefreshing(false));
   };
 
@@ -170,6 +178,11 @@ function ContextCardView({ id, item, onAnswer, onJudge }: { id: string; item: Ag
             </span>
           </span>
         </div>
+        {problem && (
+          <p className="problem small" role="alert">
+            {problem}
+          </p>
+        )}
         {looking && (
           <p className="ctx-looking muted small" role="status">
             <Working size={14} /> Looking it up…

@@ -16,6 +16,7 @@ import {
   facetProblemText,
   contributionKinds,
   sessionProblem,
+  contextCardProblem,
   type AgendaItem,
   type ContextFacet,
   type LiveAgendaView,
@@ -79,7 +80,9 @@ test("a collapsed card shows the first two notes in all, in the sources' order",
 
 test("adding by hand and answering say what went wrong", () => {
   assert.match(contextAddProblem("BAD_REF"), /owner\/repo#123/);
-  assert.match(contextAddProblem("KEEPS_LOCAL"), /kept local/);
+  assert.match(contextAddProblem("BAD_REF"), /WID-238/);
+  assert.match(contextCardProblem("KEEPS_LOCAL"), /kept local/);
+  assert.equal(contextCardProblem("UNREACHABLE"), "Couldn't look it up. Try again.");
   assert.match(contextAddProblem("UNKNOWN_REPO"), /repository/);
   assert.equal(contextAddProblem("SOMETHING"), "Couldn't add it. Try again.");
   assert.equal(contextAnswerProblem("FAILED", "Tracker", "timed out"), "Tracker didn't take the answer: timed out");
@@ -144,4 +147,6 @@ test("a live session's refusal says what happened", () => {
   assert.match(sessionProblem("NO_TARGET", "Tracker"), /closed or changed meanwhile/);
   assert.equal(sessionProblem("FAILED", "Tracker", "gone"), "Tracker didn't take it: gone");
   assert.equal(sessionProblem("NOT_JOINED", "Tracker"), "Join the session first.");
+  assert.match(sessionProblem("NOT_LISTED", "Tracker"), /Tracker doesn't list that session/);
+  assert.equal(sessionProblem("NO_SESSION", "Tracker"), "The recording has ended.");
 });
