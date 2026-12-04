@@ -355,10 +355,16 @@ public sealed class LiveAgenda
     }
 
     /// <summary>The meeting so far for the live checks (<see cref="MeetingMemory"/>), from the items not dismissed; null when there is nothing yet.</summary>
-    internal string? SoFar(string? gist)
+    internal string? SoFar(string? gist) => SoFar(gist, ProjectKey);
+
+    /// <summary>
+    /// The meeting so far, only while the recording is still filed under <paramref name="routedFor"/>, the project the
+    /// model was chosen for: null once it moved, so one project's past never reaches a model chosen for another.
+    /// </summary>
+    internal string? SoFar(string? gist, string? routedFor)
     {
         lock (_gate)
-            return MeetingMemory.Write(_entries.Where(e => !e.Dismissed).ToList(), _sections.Select(s => s.Name).ToList(), gist, _project, new MeetingBefore(_event, _prepared));
+            return !string.Equals(_project, routedFor, StringComparison.Ordinal) ? null : MeetingMemory.Write(_entries.Where(e => !e.Dismissed).ToList(), _sections.Select(s => s.Name).ToList(), gist, _project, new MeetingBefore(_event, _prepared));
     }
 
     /// <summary>The items of one kind the checks still follow, as copies to read outside the lock.</summary>

@@ -59,7 +59,7 @@ public sealed class LiveChecks(IServiceScopeFactory scopes, TimeProvider clock, 
         if (on)
             await Prepare(agenda, ct, routedFor).ConfigureAwait(false);
         var memory = Memory(agenda, routedFor);
-        var soFar = on && await ReadsProse().ConfigureAwait(false) ? agenda.SoFar(session.Notes().Gist) : null;
+        var soFar = on && await ReadsProse().ConfigureAwait(false) ? agenda.SoFar(session.Notes().Gist, routedFor) : null;
         var tick = new LiveTick(session, new LiveWindow { Before = Text(before), LastLines = Text(last), MeetingSoFar = soFar }, last[0].Start, Short(last));
         var words = Words.Of(tick.Window.LastLines);
         var plan = LivePlan.First(

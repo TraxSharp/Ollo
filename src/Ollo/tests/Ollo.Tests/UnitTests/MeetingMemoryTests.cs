@@ -16,6 +16,18 @@ public class MeetingMemoryTests
     }
 
     [Test]
+    public void TheMemory_IsOnlyForTheProjectTheModelWasChosenFor()
+    {
+        var agenda = new LiveAgenda();
+        agenda.Apply(new AgendaSettings { SetsProject = true, ProjectKey = "p1" });
+        agenda.Add(Entry(AgendaKinds.Decision, "We ship on Friday.", 60));
+
+        Assert.That(agenda.SoFar("gist", routedFor: "p1"), Does.Contain("We ship on Friday."));
+        Assert.That(agenda.SoFar("gist", routedFor: "p2"), Is.Null, "filed under p1 after the tick was routed for p2");
+        Assert.That(agenda.SoFar("gist", routedFor: null), Is.Null);
+    }
+
+    [Test]
     public void TheMemory_HoldsTheGist_TheReferences_DecisionsActionsAndQuestions_NewestFirst()
     {
         var agenda = new LiveAgenda();
