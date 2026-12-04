@@ -271,6 +271,8 @@ public class LiveAgendaTests
     [TestCase("{\"on\": \"yes\"}", TestName = "An agenda setting that isn't true or false is refused")]
     [TestCase("{\"projectKey\": \"../x\"}", TestName = "A project key out of shape is refused")]
     [TestCase("{\"endsAt\": \"soon\"}", TestName = "An end that isn't a time is refused")]
+    [TestCase("{\"event\": {\"title\": \"Sync\"}}", TestName = "An event without attendees is refused")]
+    [TestCase("{\"event\": {\"title\": \"Sync\", \"attendees\": [1]}}", TestName = "An attendee that isn't a name is refused")]
     [TestCase("[1]", TestName = "An agenda body that isn't an object is refused")]
     public async Task BadSettings_AreRefused(string body)
     {

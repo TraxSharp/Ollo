@@ -4,7 +4,8 @@
 //
 // The event is kept in this page's own storage (the Mac's WebKit storage for Ollo), with the recording and then with
 // its meeting, for 30 days: long enough to name the speakers and file the meeting. It never goes to the server,
-// except the title, which becomes the meeting's when it has none.
+// except the title, which becomes the meeting's when it has none, and, while it records, the title and the
+// attendees' names (never their addresses) for the live checks' "meeting so far", held in memory with the recording.
 
 /** A person invited to the event. */
 export type Attendee = { name: string; email: string };

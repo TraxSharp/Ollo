@@ -25,6 +25,9 @@ internal static class MeetingMemory
     /// <summary>The most items of each part, before it has to shrink to fit.</summary>
     public const int MostPerPart = 6;
 
+    /// <summary>The most attendees named.</summary>
+    private const int MostAttendees = 12;
+
     /// <summary>How many items each part keeps, tried in turn until the memory fits.</summary>
     private static readonly int[] Shrinking = [MostPerPart, 4, 2, 1];
 
@@ -39,19 +42,20 @@ internal static class MeetingMemory
     /// <param name="sections">The meeting type's sections, in order.</param>
     /// <param name="gist">The latest "so far" of the whole meeting, if there is one.</param>
     /// <param name="project">The recording's project: only its own earlier meetings' past goes in (the model is routed for it).</param>
-    public static string? Write(IReadOnlyList<AgendaEntry> entries, IReadOnlyList<string> sections, string? gist, string? project = null)
+    /// <param name="before">What was known before anyone spoke: the calendar event, and what waits on you about the meeting's repositories.</param>
+    public static string? Write(IReadOnlyList<AgendaEntry> entries, IReadOnlyList<string> sections, string? gist, string? project = null, MeetingBefore? before = null)
     {
         string? text = null;
         foreach (var most in Shrinking)
         {
-            text = Text(entries, sections, gist, project, most);
+            text = Text(entries, sections, gist, project, before ?? MeetingBefore.None, most);
             if (text is null || text.Length <= Most)
                 return text;
         }
         return text is null ? null : text[..(Most - 1)] + "…";
     }
 
-    private static string? Text(IReadOnlyList<AgendaEntry> entries, IReadOnlyList<string> sections, string? gist, string? project, int most)
+    private static string? Text(IReadOnlyList<AgendaEntry> entries, IReadOnlyList<string> sections, string? gist, string? project, MeetingBefore before, int most)
     {
         var text = new StringBuilder();
         if (!string.IsNullOrWhiteSpace(gist))
@@ -64,13 +68,23 @@ internal static class MeetingMemory
         var covered = sections.Where(s => entries.Any(e => e.Kind is AgendaKinds.Section && string.Equals(e.Section, s, StringComparison.Ordinal))).ToList();
         if (covered.Count > 0)
             text.Append("Sections spoken to: ").AppendJoin(", ", covered).Append('\n');
+        if (before.Event is { } meeting)
+        {
+            text.Append("Calendar event: ").Append(Short(meeting.Title, MostItem));
+            if (meeting.Attendees.Count > 0)
+                text.Append(", with ").AppendJoin(", ", meeting.Attendees.Take(MostAttendees)).Append(meeting.Attendees.Count > MostAttendees ? string.Create(CultureInfo.InvariantCulture, $" and {meeting.Attendees.Count - MostAttendees} more") : "");
+            text.Append('\n');
+        }
+        Part(text, "Waiting on you before the meeting", before.Waiting.Take(most).ToList(), Waiting);
+        Part(text, "Open action items from earlier meetings", Newest(entries, AgendaKinds.Brief, most, e => e.Status is AgendaKinds.Open).AsEnumerable().Reverse().ToList(),
+            OpenItem);
         return text.Length == 0 ? null : Heading + "\n" + text.ToString().TrimEnd('\n');
     }
 
     private static List<AgendaEntry> Newest(IReadOnlyList<AgendaEntry> entries, string kind, int most, Func<AgendaEntry, bool>? also = null) =>
         entries.Where(e => string.Equals(e.Kind, kind, StringComparison.Ordinal) && (also is null || also(e))).Reverse().Take(most).ToList();
 
-    private static void Part(StringBuilder text, string name, List<AgendaEntry> items, Func<AgendaEntry, string> line)
+    private static void Part<T>(StringBuilder text, string name, List<T> items, Func<T, string> line)
     {
         if (items.Count == 0)
             return;
@@ -89,12 +103,42 @@ internal static class MeetingMemory
             _ => "",
         };
 
+    /// <summary>An open action item of the project's earlier meetings: whose, what, and which meeting agreed it.</summary>
+    private static string OpenItem(AgendaEntry e)
+    {
+        var line = new StringBuilder();
+        if (e.Owner is { Length: > 0 } owner)
+            line.Append(owner).Append(": ");
+        line.Append(Short(e.Text, MostItem));
+        if (e.From is { } from)
+            line.Append(" (from ").Append(Short(from.Title, 40)).Append(", ").Append(from.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Append(')');
+        return line.ToString();
+    }
+
+    /// <summary>Something waiting on you: its reference (or title), why it's yours, and its card's facts once read.</summary>
+    private static string Waiting(PreparedItem p)
+    {
+        var line = new StringBuilder(p.Item.Ref?.ToString() ?? Short(p.Item.Title, MostItem));
+        line.Append(" (").Append(Short(p.Item.Why, MostItem / 2)).Append(')');
+        if (p.Card is { Found: true } card)
+            Facts(line, card);
+        else if (p.Item.Ref is not null)
+            line.Append(": ").Append(Short(p.Item.Title, MostItem));
+        return line.ToString();
+    }
+
     /// <summary>A reference and the facts its sources give: kind, state and title, then each source's details.</summary>
     private static string Reference(AgendaEntry e, string? project)
     {
         var line = new StringBuilder(e.Text);
         if (e.Card is not { Found: true } card)
             return line.Append(e.Status switch { AgendaKinds.Missing => " (no source knows it)", AgendaKinds.Local => " (not looked up)", _ => "" }).Append(Past(e, project)).ToString();
+        Facts(line, card);
+        return line.Append(Past(e, project)).ToString();
+    }
+
+    private static void Facts(StringBuilder line, ContextCard card)
+    {
         var head = new[] { card.Kind is "pullRequest" ? "pull request" : card.Kind, card.State }.Where(s => !string.IsNullOrWhiteSpace(s));
         line.Append(" (").AppendJoin(", ", head).Append(')');
         if (!string.IsNullOrWhiteSpace(card.Title))
@@ -107,7 +151,6 @@ internal static class MeetingMemory
             if (details.Count > 0)
                 line.Append(". ").Append(facet.SourceName).Append(": ").AppendJoin("; ", details);
         }
-        return line.Append(Past(e, project)).ToString();
     }
 
     /// <summary>The last earlier meeting of the recording's own project that named it, and what it said there.</summary>

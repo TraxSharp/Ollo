@@ -62,6 +62,11 @@ agenda, but the model never sees it.
 repositories, and those items' cards into the meeting's memory (item 1), so the checks start knowing what the meeting
 is probably about.
 
+**Built (2026-12-03):** the page sends the event's title and attendees' names (`event` in the agenda settings); the
+meeting's memory adds them, the project's open action items, and up to 4 things waiting on you in the repositories
+the project's earlier meetings named, each with its card. Not yet: the event's own notes (the Mac app doesn't read
+them; they can hold call links and passcodes, so they need a decision first).
+
 ## 4. Recognising references from what people mean
 
 **Today:** `ContextSpotter` matches patterns: "PR 238 in Widgets", "issue two thirty", aliases.

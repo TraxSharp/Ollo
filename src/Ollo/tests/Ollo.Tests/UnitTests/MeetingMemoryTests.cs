@@ -127,6 +127,41 @@ public class MeetingMemoryTests
         Assert.That(memory, Does.Contain("- acme/Widgets#9 (not looked up)\n"));
     }
 
+    [Test]
+    public void TheEventsSettings_AreRead_NamesOnly_WithinBounds()
+    {
+        var read = AgendaSettings.Read(new System.Text.Json.Nodes.JsonObject
+        {
+            ["event"] = new System.Text.Json.Nodes.JsonObject { ["title"] = " Widgets weekly ", ["attendees"] = new System.Text.Json.Nodes.JsonArray("Kim", " ", "Sam") },
+        });
+        var cleared = AgendaSettings.Read(new System.Text.Json.Nodes.JsonObject { ["event"] = null });
+        var tooMany = AgendaSettings.Read(new System.Text.Json.Nodes.JsonObject
+        {
+            ["event"] = new System.Text.Json.Nodes.JsonObject { ["title"] = "x", ["attendees"] = new System.Text.Json.Nodes.JsonArray([.. Enumerable.Range(0, MeetingEvent.MostAttendees + 1).Select(_ => (System.Text.Json.Nodes.JsonNode?)"n")]) },
+        });
+
+        Assert.That(read?.Event?.Title, Is.EqualTo("Widgets weekly"));
+        Assert.That(read?.Event?.Attendees, Is.EqualTo(new[] { "Kim", "Sam" }));
+        Assert.That((cleared?.SetsEvent, cleared?.Event), Is.EqualTo((true, (MeetingEvent?)null)));
+        Assert.That(tooMany, Is.Null);
+    }
+
+    [Test]
+    public void TheProjectsOpenItems_AreInTheMemory_UntilDone()
+    {
+        var agenda = new LiveAgenda();
+        agenda.Apply(new AgendaSettings { SetsProject = true, ProjectKey = "p1" });
+        agenda.SetMemory(new ProjectMemory("p1", new Ollo.Trains.Brief.BriefView
+        {
+            OpenItems = [new Ollo.Trains.Brief.BriefItem { Sha256 = "s", Title = "Kickoff", Date = new DateTimeOffset(2026, 11, 26, 9, 0, 0, TimeSpan.Zero), Owner = "Sam", Text = "Send the notes" }],
+            Decisions = [],
+        }, [], []));
+
+        Assert.That(agenda.SoFar(gist: null), Does.Contain("Open action items from earlier meetings:\n- Sam: Send the notes (from Kickoff, 2026-11-26)"));
+        agenda.Change(agenda.Following(AgendaKinds.Brief, _ => true)[0].Id, e => e.Status = AgendaKinds.Done);
+        Assert.That(agenda.SoFar(gist: null), Is.Null);
+    }
+
     private static AgendaEntry Context(string reference) =>
         new() { Id = "", Kind = AgendaKinds.Context, Text = reference, Status = AgendaKinds.Local, Probability = 1, Ref = reference.ToLowerInvariant() };
 

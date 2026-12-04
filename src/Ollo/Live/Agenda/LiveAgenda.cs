@@ -32,6 +32,9 @@ public sealed class LiveAgenda
     private readonly HashSet<string> _filing = new(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, IReadOnlyList<PastMeeting>> _past = new Dictionary<string, IReadOnlyList<PastMeeting>>(StringComparer.Ordinal);
     private bool _pastDue = true;
+    private MeetingEvent? _event;
+    private IReadOnlyList<PreparedItem> _prepared = [];
+    private bool _preparedDue;
 
     /// <summary>The project the recording is filed under (the Brief's), or null: whether it keeps its meetings local decides where the live checks go.</summary>
     public string? ProjectKey
@@ -72,11 +75,15 @@ public sealed class LiveAgenda
                 // So is what earlier meetings said: which projects' meetings may show depends on this one.
                 SetPastLocked(new Dictionary<string, IReadOnlyList<PastMeeting>>(StringComparer.Ordinal));
                 _pastDue = true;
+                _prepared = [];
+                _preparedDue = false;
             }
             if (settings.SetsType)
                 _type = settings.MeetingType;
             if (settings.SetsEnd)
                 _endsAt = settings.EndsAt;
+            if (settings.SetsEvent)
+                _event = settings.Event;
         }
     }
 
@@ -137,6 +144,7 @@ public sealed class LiveAgenda
                 return;
             _waiting = brief;
             _waitingDue = brief is { Problems.Count: > 0 };
+            _preparedDue = brief is { Items.Count: > 0 };
         }
     }
 
@@ -274,11 +282,41 @@ public sealed class LiveAgenda
             e.Past = e.Ref is { } key ? past.GetValueOrDefault(key, []) : [];
     }
 
+    /// <summary>The repositories (<c>owner/repo</c>, lower case) its project's earlier meetings named, from what was read of the past.</summary>
+    internal IReadOnlySet<string> ProjectRepositories()
+    {
+        lock (_gate)
+            return _project is null
+                ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                : _past.Where(p => p.Value.Any(m => string.Equals(m.ProjectKey, _project, StringComparison.Ordinal)))
+                    .Select(p => p.Key[..Math.Max(0, p.Key.LastIndexOf('#'))])
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>What waits on you, once read and not prepared yet, for <see cref="SetPrepared"/>; null when there is nothing to prepare.</summary>
+    internal (string? Project, IReadOnlyList<BriefItem> Items)? PreparedToRead()
+    {
+        lock (_gate)
+            return _preparedDue && _waiting is { } waiting ? (_project, waiting.Items) : null;
+    }
+
+    /// <summary>What waits on you about the meeting's repositories, with their cards. Ignored when the recording was filed elsewhere meanwhile.</summary>
+    internal void SetPrepared(string? project, IReadOnlyList<PreparedItem> prepared)
+    {
+        lock (_gate)
+        {
+            if (!string.Equals(project, _project, StringComparison.Ordinal))
+                return;
+            _prepared = prepared;
+            _preparedDue = false;
+        }
+    }
+
     /// <summary>The meeting so far for the live checks (<see cref="MeetingMemory"/>), from the items not dismissed; null when there is nothing yet.</summary>
     internal string? SoFar(string? gist)
     {
         lock (_gate)
-            return MeetingMemory.Write(_entries.Where(e => !e.Dismissed).ToList(), _sections.Select(s => s.Name).ToList(), gist, _project);
+            return MeetingMemory.Write(_entries.Where(e => !e.Dismissed).ToList(), _sections.Select(s => s.Name).ToList(), gist, _project, new MeetingBefore(_event, _prepared));
     }
 
     /// <summary>The items of one kind the checks still follow, as copies to read outside the lock.</summary>

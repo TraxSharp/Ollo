@@ -52,12 +52,17 @@ public sealed class LiveContext(
             return;
         var briefing = sessions.All.Where(s => s.Agenda.On && s.Agenda.WaitingToRead().Due).ToList();
         var due = sessions.All.Where(s => s.Agenda.On && s.LineCount > s.ContextRead).ToList();
-        if (briefing.Count == 0 && due.Count == 0)
+        if (briefing.Count == 0 && due.Count == 0 && !sessions.All.Any(Preparing))
             return;
         using var scope = scopes.CreateScope();
         var catalog = scope.ServiceProvider.GetRequiredService<MeetingCatalog>();
         foreach (var session in briefing)
             await Brief(session.Agenda, sources, project => catalog.KeepsLocal(project, ct), ct).ConfigureAwait(false);
+        foreach (var session in sessions.All.Where(Preparing).ToList())
+        {
+            await Past(session.Agenda, scope.ServiceProvider.GetRequiredService<LivePast>(), ct).ConfigureAwait(false);
+            await Prepare(session.Agenda, sources, project => catalog.KeepsLocal(project, ct), ct).ConfigureAwait(false);
+        }
         if (due.Count == 0)
             return;
         var names = await sources.Names(ct).ConfigureAwait(false);
@@ -79,6 +84,38 @@ public sealed class LiveContext(
                 else
                     await Add(session.Agenda, sources, spotted.Ref, spotted.Said, at, ct).ConfigureAwait(false);
         }
+    }
+
+    private static bool Preparing(LiveSession s) => s.Agenda.On && s.Agenda.PreparedToRead() is not null;
+
+    /// <summary>The most things waiting on you that go into the meeting so far, each with its card.</summary>
+    public const int MostPrepared = 4;
+
+    /// <summary>
+    /// What waits on you about the meeting's repositories (those its project's earlier meetings named), with each one's
+    /// card, for the meeting so far: what the meeting is probably about before anyone speaks. Only references the
+    /// sources gave are looked up; nothing of a Keep-local project's (its brief isn't read at all).
+    /// </summary>
+    internal static async Task Prepare(LiveAgenda agenda, ContextSources sources, Func<string?, Task<bool>> keepsLocal, CancellationToken ct)
+    {
+        if (agenda.PreparedToRead() is not var (project, items))
+            return;
+        if (await keepsLocal(project).ConfigureAwait(false))
+        {
+            agenda.SetPrepared(project, []);
+            return;
+        }
+        var repositories = agenda.ProjectRepositories();
+        var chosen = items.Where(i => i.Ref is { } r && repositories.Contains(r.Repository)).Take(MostPrepared).ToList();
+        var prepared = new List<PreparedItem>();
+        foreach (var item in chosen)
+        {
+            ContextCard? card = null;
+            if (item.Ref is { } target)
+                card = await sources.Look(target, ct).ConfigureAwait(false);
+            prepared.Add(new PreparedItem(item, card));
+        }
+        agenda.SetPrepared(project, prepared);
     }
 
     /// <summary>Reads what earlier meetings said, once a recording (and again when it's filed elsewhere); a failure leaves the cards without it.</summary>

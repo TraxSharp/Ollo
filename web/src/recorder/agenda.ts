@@ -228,7 +228,12 @@ export interface AgendaSettings {
   meetingType?: string | null;
   endsAt?: string | null;
   wrapUp?: boolean;
+  /** The calendar event's title and attendees' names (never their addresses), for the meeting so far; null for none. */
+  event?: { title: string; attendees: string[] } | null;
 }
+
+/** The most attendees sent with the event (the server's bound). */
+export const MAX_EVENT_ATTENDEES = 50;
 
 // --- This browser's settings (Settings → Recording), on by default ---
 

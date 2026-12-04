@@ -97,6 +97,49 @@ public class LiveContextTests
         Assert.That(Named("the app"), Is.EqualTo("TraxSharp/Ollo"));
     }
 
+    [Test]
+    public async Task BeforeAnyoneSpeaks_WhatWaitsOnYouInTheMeetingsRepositories_GoesIntoTheMeetingSoFar_WithItsCard()
+    {
+        var github = new FakeSource("github", "GitHub", facet: new ContextFacet { Source = "github", SourceName = "GitHub", Kind = "pullRequest", Title = "Fix the form", State = "OPEN", Notes = [new ContextNote("Checks", "failing")] });
+        var agenda = new LiveAgenda();
+        agenda.Apply(new AgendaSettings { SetsProject = true, ProjectKey = "p1", SetsEvent = true, Event = new MeetingEvent("Widgets weekly", ["Kim", "Sam"]) });
+        agenda.SetPast("p1", new Dictionary<string, IReadOnlyList<PastMeeting>>(StringComparer.Ordinal)
+        {
+            ["acme/widgetshop#12"] = [new PastMeeting { From = new EarlierMeetingRef("s", "Planning", Now.AddDays(-7)), ProjectKey = "p1", Decisions = [], Actions = [] }],
+        });
+        agenda.SetWaiting("p1", new ContextBrief
+        {
+            Sources = ["github"], Problems = [],
+            Items = [Waiting(Pr, "Sam asked for your review"), Waiting(new ContextRef("acme", "Elsewhere", 3), "assigned to you")],
+        });
+
+        await LiveContext.Prepare(agenda, Sources(github), _ => Task.FromResult(false), CancellationToken.None);
+
+        Assert.That(github.Looks, Is.EqualTo(1), "only the item in a repository the project's meetings named");
+        Assert.That(agenda.PreparedToRead(), Is.Null);
+        var memory = agenda.SoFar(gist: null) ?? "";
+        Assert.That(memory, Does.Contain("Calendar event: Widgets weekly, with Kim, Sam"));
+        Assert.That(memory, Does.Contain("Waiting on you before the meeting:\n- acme/WidgetShop#238 (Sam asked for your review) (pull request, OPEN): Fix the form. GitHub: Checks: failing"));
+        Assert.That(memory, Does.Not.Contain("Elsewhere"));
+    }
+
+    [Test]
+    public async Task AKeepLocalProjects_WaitingItems_AreNeverLookedUp()
+    {
+        var github = new FakeSource("github", "GitHub");
+        var agenda = new LiveAgenda();
+        agenda.Apply(new AgendaSettings { SetsProject = true, ProjectKey = "p1" });
+        agenda.SetWaiting("p1", new ContextBrief { Sources = ["github"], Problems = [], Items = [Waiting(Pr, "assigned to you")] });
+
+        await LiveContext.Prepare(agenda, Sources(github), _ => Task.FromResult(true), CancellationToken.None);
+
+        Assert.That(github.Looks, Is.Zero);
+        Assert.That(agenda.SoFar(gist: null) ?? "", Does.Not.Contain("WidgetShop"));
+    }
+
+    private static BriefItem Waiting(ContextRef target, string why) =>
+        new() { Source = "github", SourceName = "GitHub", Kind = BriefKinds.Order[0], Ref = target, Title = "Fix the form", Why = why };
+
     private static ContextSources Sources(params IContextSource[] sources) => Sources(new OlloOptions(), sources);
 
     private static ContextSources Sources(OlloOptions options, params IContextSource[] sources) =>
