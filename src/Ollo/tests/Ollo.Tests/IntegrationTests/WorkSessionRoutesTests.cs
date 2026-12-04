@@ -1,6 +1,8 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Ollo.Context;
+using Ollo.Live;
 using Ollo.Live.Agenda;
 
 namespace Ollo.Tests.IntegrationTests;
@@ -80,6 +82,96 @@ public class WorkSessionRoutesTests
         Assert.That((_runner.Listed, _runner.Joined.Count), Is.EqualTo((0, 0)));
     }
 
+    [Test]
+    public async Task JoiningTwice_JoinsOnce_EvenWhenTheSessionCantBeReadAfterwards()
+    {
+        var (id, item) = await Card().ConfigureAwait(false);
+        _runner.FailRead = true;
+
+        var (first, answer) = await Post($"/live/{id}/context/{item}/sessions/join", new { source = "fake", session = "s-7" }).ConfigureAwait(false);
+        var (second, _) = await Post($"/live/{id}/context/{item}/sessions/join", new { source = "fake", session = "s-7" }).ConfigureAwait(false);
+
+        Assert.That((first, second), Is.EqualTo((200, 200)));
+        Assert.That(answer.GetProperty("agenda").GetProperty("context")[0].GetProperty("sessions")[0].GetProperty("joined").GetBoolean(), Is.True, "joined, though it couldn't be read again");
+        Assert.That(_runner.Joined, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task ALeaveTheServerDidntTake_StaysJoined_AndTheRecordingEndingLeavesIt()
+    {
+        var (id, item) = await Card().ConfigureAwait(false);
+        await Post($"/live/{id}/context/{item}/sessions/join", new { source = "fake", session = "s-7" }).ConfigureAwait(false);
+        _runner.FailLeave = true;
+
+        var (status, answer) = await Post($"/live/{id}/context/{item}/sessions/leave", new { source = "fake", session = "s-7" }).ConfigureAwait(false);
+        Assert.That(status, Is.EqualTo(502));
+        Assert.That((await Host.Agenda(id).ConfigureAwait(false)).GetProperty("context")[0].GetProperty("sessions")[0].GetProperty("joined").GetBoolean(), Is.True, answer.ToString());
+
+        _runner.FailLeave = false;
+        Host.Services.GetRequiredService<LiveSessions>().Take(id);
+        await Host.Services.GetRequiredService<LiveContext>().Tick(CancellationToken.None).ConfigureAwait(false);
+        Assert.That(_runner.Left, Is.EqualTo(new[] { "p-1" }));
+    }
+
+    [Test]
+    public async Task ARefresh_ReadsAJoinedSessionAgain_AndKeepsItWhenTheServerCantBeRead()
+    {
+        var (id, item) = await Card().ConfigureAwait(false);
+        await Post($"/live/{id}/context/{item}/sessions/join", new { source = "fake", session = "s-7" }).ConfigureAwait(false);
+        _runner.MoreTargets = true;
+
+        var (_, refreshed) = await Post($"/live/{id}/context/{item}/refresh", new { }).ConfigureAwait(false);
+        Assert.That(refreshed.GetProperty("agenda").GetProperty("context")[0].GetProperty("sessions")[0].GetProperty("session").GetProperty("targets").GetArrayLength(), Is.EqualTo(3));
+
+        _runner.FailList = true;
+        var (_, failed) = await Post($"/live/{id}/context/{item}/refresh", new { }).ConfigureAwait(false);
+        var kept = failed.GetProperty("agenda").GetProperty("context")[0].GetProperty("sessions");
+        Assert.That((kept.GetArrayLength(), kept[0].GetProperty("joined").GetBoolean()), Is.EqualTo((1, true)), "a list it couldn't read leaves the session joined on its card");
+        var (left, _) = await Post($"/live/{id}/context/{item}/sessions/leave", new { source = "fake", session = "s-7" }).ConfigureAwait(false);
+        Assert.That((left, _runner.Left.Single()), Is.EqualTo((200, "p-1")));
+    }
+
+    [Test]
+    public async Task ASessionJoinedBeforeTheProjectWasKeptLocal_CanStillBeLeft_ButNotContributedTo()
+    {
+        var (id, item) = await Card().ConfigureAwait(false);
+        await Post($"/live/{id}/context/{item}/sessions/join", new { source = "fake", session = "s-7" }).ConfigureAwait(false);
+        var project = await Host.CreateProject("Private").ConfigureAwait(false);
+        await Host.Do("setKeepLocal", $"{{ key: \"{project}\", keepLocal: true }}", LiveHost.UserKey).ConfigureAwait(false);
+        await Host.Set(id, new { projectKey = project }).ConfigureAwait(false);
+
+        var (sent, _) = await Post($"/live/{id}/context/{item}/sessions/contribute", new { source = "fake", session = "s-7", kind = "comment", text = "x" }).ConfigureAwait(false);
+        var (left, _) = await Post($"/live/{id}/context/{item}/sessions/leave", new { source = "fake", session = "s-7" }).ConfigureAwait(false);
+
+        Assert.That((sent, left), Is.EqualTo((409, 200)));
+        Assert.That((_runner.Sent.Count, _runner.Left.Single()), Is.EqualTo((0, "p-1")));
+    }
+
+    [Test]
+    public async Task ConfirmingACardThatWasntSuggested_OrInAKeepLocalProject_LooksNothingUp()
+    {
+        var (id, item) = await Card().ConfigureAwait(false);
+        var looks = _runner.Looks;
+
+        var (status, problem) = await Post($"/live/{id}/context/{item}/confirm", new { }).ConfigureAwait(false);
+        Assert.That((status, problem.GetProperty("problem").GetString()), Is.EqualTo((409, "NOT_SUGGESTED")));
+
+        var project = await Host.CreateProject("Private").ConfigureAwait(false);
+        await Host.Do("setKeepLocal", $"{{ key: \"{project}\", keepLocal: true }}", LiveHost.UserKey).ConfigureAwait(false);
+        await Host.Set(id, new { projectKey = project }).ConfigureAwait(false);
+        var (local, localProblem) = await Post($"/live/{id}/context/{item}/confirm", new { }).ConfigureAwait(false);
+        Assert.That((local, localProblem.GetProperty("problem").GetString()), Is.EqualTo((409, "KEEPS_LOCAL")));
+        Assert.That(_runner.Looks, Is.EqualTo(looks));
+    }
+
+    /// <summary>A recording with the card for acme/web#3 on it: its id and the card's.</summary>
+    private async Task<(string Id, string? Item)> Card()
+    {
+        var (id, _) = await Host.Record().ConfigureAwait(false);
+        var (_, added) = await Post($"/live/{id}/context", new { @ref = "acme/web#3" }).ConfigureAwait(false);
+        return (id, added.GetProperty("agenda").GetProperty("context")[0].GetProperty("id").GetString());
+    }
+
     private async Task<(int Status, JsonElement Answer)> Post(string path, object body)
     {
         using var response = await Host.Client().PostAsJsonAsync(path, body).ConfigureAwait(false);
@@ -92,6 +184,16 @@ public class WorkSessionRoutesTests
     private sealed class FakeRunner : IContextSource, IRunsSessions
     {
         public int Listed { get; private set; }
+
+        public int Looks { get; private set; }
+
+        public bool FailRead { get; set; }
+
+        public bool FailLeave { get; set; }
+
+        public bool FailList { get; set; }
+
+        public bool MoreTargets { get; set; }
 
         public List<string> Joined { get; } = [];
 
@@ -109,25 +211,36 @@ public class WorkSessionRoutesTests
 
         public Task<IReadOnlyList<KnownRepository>> Repositories(CancellationToken ct) => Task.FromResult<IReadOnlyList<KnownRepository>>([new KnownRepository("acme", "web")]);
 
-        public Task<ContextFacet> Look(ContextRef target, CancellationToken ct) =>
-            Task.FromResult(new ContextFacet { Source = Key, SourceName = Name, Kind = "pullRequest", Title = "Fix the zip code", State = "Review" });
+        public Task<ContextFacet> Look(ContextRef target, CancellationToken ct)
+        {
+            Looks++;
+            return Task.FromResult(new ContextFacet { Source = Key, SourceName = Name, Kind = "pullRequest", Title = "Fix the zip code", State = "Review" });
+        }
 
         public Task<IReadOnlyList<WorkSession>> Sessions(ContextRef target, CancellationToken ct)
         {
             Listed++;
+            if (FailList)
+                throw new HttpRequestException("unreachable");
             return Task.FromResult<IReadOnlyList<WorkSession>>([new WorkSession { Id = "s-7", Shape = "review", Name = "Review", Joinable = true }]);
         }
 
-        public Task<WorkSession> Session(string id, CancellationToken ct) =>
-            Task.FromResult(new WorkSession
+        public Task<WorkSession> Session(string id, CancellationToken ct)
+        {
+            if (FailRead)
+                throw new HttpRequestException("unreachable");
+            SessionTarget[] more = MoreTargets ? [new SessionTarget { Type = "thread", Id = "t-3", Title = "src/b.ts:2" }] : [];
+            return Task.FromResult(new WorkSession
             {
                 Id = id, Shape = "review", Name = "Review", Joinable = true,
                 Targets =
                 [
                     new SessionTarget { Type = "question", Id = "q-1", Title = "Where should the zip code live?", Options = [new ContextOption("Session", Description: null, Recommended: true)] },
                     new SessionTarget { Type = "thread", Id = "t-2", Title = "src/a.ts:1", State = "resolved" },
+                    .. more,
                 ],
             });
+        }
 
         public Task<string> Join(string id, string meeting, DateOnly date, CancellationToken ct)
         {
@@ -137,6 +250,8 @@ public class WorkSessionRoutesTests
 
         public Task Leave(string id, string participant, CancellationToken ct)
         {
+            if (FailLeave)
+                throw new HttpRequestException("unreachable");
             Left.Add(participant);
             return Task.CompletedTask;
         }

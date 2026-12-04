@@ -212,30 +212,70 @@ public sealed class LiveContext(
         return id;
     }
 
-    /// <summary>Asks the sources about an item's reference again, and shows what they say, with its live sessions.</summary>
+    /// <summary>
+    /// Asks the sources about an item's reference again, and shows what they say, with its live sessions. A source that
+    /// can't be read now keeps the sessions it showed; a session joined is read again when the card is refreshed
+    /// (<paramref name="fresh"/>), so its targets are the server's.
+    /// </summary>
     internal static async Task Fill(LiveAgenda agenda, ContextSources sources, string id, ContextRef target, bool fresh, CancellationToken ct)
     {
         var card = await sources.Look(target, ct, fresh).ConfigureAwait(false);
+        var shown = agenda.CardSessions(id);
         var found = new List<CardSession>();
-        foreach (var source in sources.All.Where(s => card.Facets.Any(f => f.Problem is null && string.Equals(f.Source, s.Key, StringComparison.Ordinal))))
-            if (source is IRunsSessions running)
-                try
-                {
-                    found.AddRange((await running.Sessions(target, ct).ConfigureAwait(false))
-                        .Select(w => new CardSession { Source = source.Key, SourceName = source.Name, Session = w }));
-                }
-                catch (Exception e) when (e is HttpRequestException or InvalidOperationException or TaskCanceledException && !ct.IsCancellationRequested)
-                {
-                    // A card without its sessions is still a card.
-                }
+        foreach (var source in sources.All)
+        {
+            if (source is not IRunsSessions running)
+                continue;
+            var before = shown.Where(s => string.Equals(s.Source, source.Key, StringComparison.Ordinal)).ToList();
+            if (card.Facets.Any(f => f.Problem is null && string.Equals(f.Source, source.Key, StringComparison.Ordinal)))
+                found.AddRange(await Listed(running, source, target, before, fresh, ct).ConfigureAwait(false));
+            else
+                found.AddRange(before); // not read now: what it showed stays
+        }
         agenda.Change(id, e =>
         {
             e.Card = card;
             e.Status = card.Found ? AgendaKinds.Found : AgendaKinds.Missing;
-            // A session joined stays joined (and keeps its targets) while the server still lists it.
-            e.Sessions = found.Select(n => e.Sessions.FirstOrDefault(o => Same(o, n.Source, n.Session.Id)) is { Joined: true } kept
-                ? kept with { Session = n.Session with { Targets = kept.Session.Targets } } : n).ToList();
+            e.Sessions = found;
         });
+    }
+
+    /// <summary>
+    /// A source's sessions on an item as it lists them now, a joined one keeping its participant (and its targets, unless
+    /// read again); what it showed before when the list can't be read.
+    /// </summary>
+    private static async Task<IReadOnlyList<CardSession>> Listed(IRunsSessions running, IContextSource source, ContextRef target, List<CardSession> before, bool fresh, CancellationToken ct)
+    {
+        IReadOnlyList<WorkSession> listed;
+        try
+        {
+            listed = await running.Sessions(target, ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return before; // a card without its sessions' news is still a card
+        }
+        var now = new List<CardSession>();
+        foreach (var n in listed)
+        {
+            if (before.FirstOrDefault(o => string.Equals(o.Session.Id, n.Id, StringComparison.Ordinal)) is not { Joined: true } kept)
+            {
+                now.Add(new CardSession { Source = source.Key, SourceName = source.Name, Session = n });
+                continue;
+            }
+            var targets = kept.Session.Targets;
+            if (fresh)
+                try
+                {
+                    targets = (await running.Session(n.Id, ct).ConfigureAwait(false)).Targets;
+                }
+                catch (Exception e) when (e is HttpRequestException or InvalidOperationException or TaskCanceledException && !ct.IsCancellationRequested)
+                {
+                    // the targets it had
+                }
+            now.Add(kept with { Session = n with { Targets = targets } });
+        }
+        return now;
     }
 
     private static bool Same(CardSession s, string source, string id) =>
@@ -246,32 +286,87 @@ public sealed class LiveContext(
     /// <summary>The sessions this server's recordings joined, by recording: left when the recording ends.</summary>
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<(string Source, string Session), string>> _joined = new(StringComparer.Ordinal);
 
-    /// <summary>Joins a card's session as the meeting, and reads what it may contribute to. Only when the person presses Join.</summary>
+    /// <summary>One join, leave or contribution at a time, so a double press can't join a session twice.</summary>
+    private readonly SemaphoreSlim _working = new(1, 1);
+
+    /// <summary>
+    /// Joins a card's session as the meeting, and reads what it may contribute to. Only when the person presses Join;
+    /// pressing it again on a session already joined changes nothing.
+    /// </summary>
     internal async Task<string?> Join(LiveSession live, string item, string source, string session, DateOnly date, CancellationToken ct)
     {
-        if (Running(live.Agenda, item, source, session) is not var (running, _) || running is null)
-            return "NO_SESSION";
-        var participant = await running.Join(session, live.Agenda.EventTitle() ?? "Meeting", date, ct).ConfigureAwait(false);
-        _joined.GetOrAdd(live.Id, _ => new()).TryAdd((source, session), participant);
-        var read = await running.Session(session, ct).ConfigureAwait(false);
-        Update(live.Agenda, item, source, session, s => s with { Participant = participant, Session = read });
-        return null;
+        await _working.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (Running(live.Agenda, item, source, session) is not var (running, shown) || running is null)
+                return "NOT_LISTED";
+            var mine = _joined.GetOrAdd(live.Id, _ => new());
+            if (shown?.Participant is not null)
+                return null;
+            if (!mine.TryGetValue((source, session), out var participant))
+            {
+                participant = await running.Join(session, live.Agenda.EventTitle() ?? "Meeting", date, ct).ConfigureAwait(false);
+                mine[(source, session)] = participant;
+            }
+            Update(live.Agenda, item, source, session, s => s with { Participant = participant });
+            await Reread(running, live.Agenda, item, source, session, ct).ConfigureAwait(false);
+            return null;
+        }
+        finally
+        {
+            _working.Release();
+        }
     }
 
-    /// <summary>Leaves a joined session.</summary>
+    /// <summary>Leaves a joined session; if the server can't be told, it stays joined (and is left when the recording ends).</summary>
     internal async Task<string?> Leave(LiveSession live, string item, string source, string session, CancellationToken ct)
     {
-        if (Running(live.Agenda, item, source, session) is not var (running, joined) || running is null || joined?.Participant is not { } participant)
-            return "NOT_JOINED";
-        if (_joined.TryGetValue(live.Id, out var mine))
-            mine.TryRemove((source, session), out _);
-        Update(live.Agenda, item, source, session, s => s with { Participant = null });
-        await running.Leave(session, participant, ct).ConfigureAwait(false);
-        return null;
+        await _working.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (Running(live.Agenda, item, source, session) is not var (running, joined) || running is null || joined?.Participant is not { } participant)
+                return "NOT_JOINED";
+            await running.Leave(session, participant, ct).ConfigureAwait(false);
+            if (_joined.TryGetValue(live.Id, out var mine))
+                mine.TryRemove((source, session), out _);
+            Update(live.Agenda, item, source, session, s => s with { Participant = null });
+            return null;
+        }
+        finally
+        {
+            _working.Release();
+        }
+    }
+
+    /// <summary>Shows the session as the server has it now, if it can be read.</summary>
+    private async Task Reread(IRunsSessions running, LiveAgenda agenda, string item, string source, string session, CancellationToken ct)
+    {
+        try
+        {
+            var read = await running.Session(session, ct).ConfigureAwait(false);
+            Update(agenda, item, source, session, s => s with { Session = read });
+        }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException)
+        {
+            log.LogWarning(e, "Reading a live session on {Source} again failed", source);
+        }
     }
 
     /// <summary>Sends what the person confirmed to a session they joined, then reads it again.</summary>
     internal async Task<string?> Contribute(LiveSession live, string item, string source, string session, SessionContribution contribution, CancellationToken ct)
+    {
+        await _working.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            return await Contributing(live, item, source, session, contribution, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _working.Release();
+        }
+    }
+
+    private async Task<string?> Contributing(LiveSession live, string item, string source, string session, SessionContribution contribution, CancellationToken ct)
     {
         if (Running(live.Agenda, item, source, session) is not var (running, joined) || running is null || joined?.Participant is not { } participant)
             return "NOT_JOINED";
@@ -285,16 +380,7 @@ public sealed class LiveContext(
         }
         finally
         {
-            // Whatever happened, show the session as it is now (if it can be read).
-            try
-            {
-                var read = await running.Session(session, ct).ConfigureAwait(false);
-                Update(live.Agenda, item, source, session, s => s with { Session = read });
-            }
-            catch (Exception e) when (e is HttpRequestException or InvalidOperationException)
-            {
-                log.LogWarning(e, "Reading a live session on {Source} again failed", source);
-            }
+            await Reread(running, live.Agenda, item, source, session, ct).ConfigureAwait(false); // whatever happened
         }
         return null;
     }

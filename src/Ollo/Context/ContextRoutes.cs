@@ -159,7 +159,7 @@ public static class ContextRoutes
     /// <summary>
     /// Joins, leaves or contributes to a live working session on a card (<c>{ source, session }</c>, and for a
     /// contribution <c>kind</c>, <c>targetType</c>, <c>targetId</c>, <c>text</c>, <c>options</c>): only what the person
-    /// pressed, with the text they saw. Never for a recording in a Keep-local project.
+    /// pressed, with the text they saw. Never for a recording in a Keep-local project, but to leave.
     /// </summary>
     private static async Task<IResult> WorkSession(string id, string item, string action, int? after, HttpRequest request, LiveSessions sessions, LiveContext context, MeetingCatalog catalog, TimeProvider clock, ILoggerFactory logs, CancellationToken ct)
     {
@@ -167,7 +167,8 @@ public static class ContextRoutes
             return LiveAudio.Problem(StatusCodes.Status404NotFound, "NO_SESSION");
         if (session.Agenda.ContextItem(item) is null)
             return LiveAudio.Problem(StatusCodes.Status404NotFound, "NO_ITEM");
-        if (await catalog.KeepsLocal(session.Agenda.ProjectKey, ct).ConfigureAwait(false))
+        // Leaving sends only the participant id the server gave; it stays allowed after a move into a Keep-local project.
+        if (!string.Equals(action, "leave", StringComparison.Ordinal) && await catalog.KeepsLocal(session.Agenda.ProjectKey, ct).ConfigureAwait(false))
             return LiveAudio.Problem(StatusCodes.Status409Conflict, "KEEPS_LOCAL");
         var body = await Body(request, ct).ConfigureAwait(false);
         if (Word(body, "source") is not { } source || Word(body, "session") is not { } work)
