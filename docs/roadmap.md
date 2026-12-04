@@ -56,7 +56,8 @@ speaker diarization (sherpa-onnx, `SpeechTools`) splits the call side into Speak
 **Design:** [speakers.md](speakers.md), written before any code. **Built (2026-12-03), stage 1 only:** **Name
 speakers** suggests an attendee for a speaker who introduced themselves ("I'm Kim") or was handed the floor twice right
 before speaking ("Kim, go ahead"), in the page, from the words alone; nothing about a voice is used or kept. Not yet:
-names mapped to logins, and stage 2 (remembered voices), which waits on the design's open questions.
+names mapped to logins, and stage 2 (remembered voices), which waits for a Developer ID build and the design's open
+questions.
 
 ## 3. Prepared before the meeting
 
@@ -69,8 +70,8 @@ is probably about.
 
 **Built (2026-12-03):** the page sends the event's title and attendees' names (`event` in the agenda settings); the
 meeting's memory adds them, the project's open action items, and up to 4 things waiting on you in the repositories
-the project's earlier meetings named, each with its card. Not yet: the event's own notes (the Mac app doesn't read
-them; they can hold call links and passcodes, so they need a decision first).
+the project's earlier meetings named, each with its card. The event's own notes are left out, by decision: they can hold call
+links and passcodes.
 
 ## 4. Recognising references from what people mean
 

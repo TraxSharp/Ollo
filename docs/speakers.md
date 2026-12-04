@@ -110,4 +110,6 @@ and follow the meeting like any other.
 - The speaker-embedding model: which one, its size, and its licence, and how well it does on two-channel meeting audio
   (a sweep like the diarization threshold's, on the AMI meetings).
 - Whether an attested consent is enough for your use, or a signed form should be attached.
-- Whether stage 2 should wait for a Developer ID build, which would remove the prompt after each update.
+
+Decided 2026-12-04: stage 2 waits for a Developer ID build, so the Keychain's access list names Ollo itself and macOS
+doesn't ask again after each update.
