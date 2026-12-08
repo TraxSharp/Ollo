@@ -1,12 +1,14 @@
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Ollo.Context.Servers.GraphQL;
 
 namespace Ollo.Context.Servers;
 
 /// <summary>
-/// A context server: any tracker that speaks Ollo's own protocol (docs/context-servers.md), at an address you set. It
+/// A context server: any tracker that speaks Ollo's own protocol, at an address you set: version 2 over GraphQL
+/// (docs/ollo-context.graphql, <see cref="GraphQLContextServer"/>), tried first, or version 1 over REST
+/// (docs/context-servers.md, <see cref="RestContextServer"/>). It
 /// says what it knows of an issue or pull request (its state and notes, in its own words), the repositories people may
 /// name, and, when its discovery lists them, the question a person waits on about an item, which the meeting can answer
 /// (<c>questions</c>, <see cref="IAnswersQuestions"/>), what waits on you there (<c>brief</c>, <see cref="IGivesBriefs"/>),
@@ -17,7 +19,8 @@ namespace Ollo.Context.Servers;
 /// keeps the refresh token, owner-only in <c>&lt;DataRoot&gt;/connections/servers/&lt;host&gt;.json</c>, written before it
 /// counts as signed in. Access tokens stay in memory and are renewed with it; neither is ever logged. Only references go
 /// out (owner, repository, number), the repositories a brief is asked for, answers you send, and what you file (the text
-/// you saw); never the transcript.
+/// you saw); never the transcript. Sign-in is OAuth over plain HTTP under <c>/ollo/v1</c> whichever version the server
+/// speaks, and live sessions stay on version 1 until they move to GraphQL.
 /// </remarks>
 public sealed class ContextServer : IContextSource, IAnswersQuestions, IGivesBriefs, ISignsIn, IFilesWork, IRunsSessions, IDisposable
 {
@@ -46,6 +49,8 @@ public sealed class ContextServer : IContextSource, IAnswersQuestions, IGivesBri
     private static readonly TimeSpan Margin = TimeSpan.FromMinutes(1);
 
     private readonly ContextServerClient? _client;
+    private readonly RestContextServer? _rest;
+    private readonly GraphQLContextServer? _graphql;
     private readonly HttpClient? _http;
     private readonly string? _problem;
     private readonly string _host;
@@ -60,8 +65,8 @@ public sealed class ContextServer : IContextSource, IAnswersQuestions, IGivesBri
     private string? _lastProblem;
     private string? _aboutProblem;
     private bool _loaded;
-    private (ContextServerAbout About, DateTimeOffset At)? _about;
-    private (JsonObject Answer, DateTimeOffset At)? _offers;
+    private (ContextServerAbout About, IContextProtocol Speaks, DateTimeOffset At)? _about;
+    private (IReadOnlyList<(string Kind, FilingOption Option)> Offers, DateTimeOffset At)? _offers;
 
     public ContextServer(ContextServerOptions options, string dataRoot, TimeProvider clock, ILogger log, HttpMessageHandler? handler = null)
     {
@@ -74,11 +79,15 @@ public sealed class ContextServer : IContextSource, IAnswersQuestions, IGivesBri
         _file = Path.Combine(dataRoot, "connections", "servers", Safe(_host) + ".json");
         if (server is null)
             return;
-        _http = new HttpClient(handler ?? ContextConnections.For(server).Handler(), disposeHandler: true)
+        // One handler for both versions: every connection goes through its address check.
+        handler ??= ContextConnections.For(server).Handler();
+        _http = new HttpClient(handler, disposeHandler: true)
         {
             Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 4 * 1024 * 1024,
         };
         _client = new ContextServerClient(_http, server);
+        _rest = new RestContextServer(_client, _host);
+        _graphql = new GraphQLContextServer(handler, server, _host);
     }
 
     /// <summary><c>server:</c> and its host, lower case, with the port when it isn't the scheme's: <c>server:tracker.example.org</c>.</summary>
@@ -114,29 +123,55 @@ public sealed class ContextServer : IContextSource, IAnswersQuestions, IGivesBri
         return state with { Problem = _lastProblem ?? _aboutProblem };
     }
 
+    /// <summary>The protocol version discovery found (2: GraphQL, 1: REST); null until it has answered.</summary>
+    public int? Version => _about?.About.Version;
+
     // -- Discovery -------------------------------------------------------------------------------------------------------
 
-    /// <summary>What the server says of itself, kept <see cref="AboutFor"/>; the last answer (or null) when it doesn't answer.</summary>
-    private async Task<ContextServerAbout?> About(CancellationToken ct)
+    /// <summary>
+    /// What the server says of itself, and so which version Ollo speaks to it: GraphQL's <c>server</c> first, then REST's
+    /// <c>GET /ollo/v1</c>. Kept <see cref="AboutFor"/>; the last answer (or null) when neither answers.
+    /// </summary>
+    private async Task<ContextServerAbout?> About(CancellationToken ct) => (await Discover(ct).ConfigureAwait(false))?.About;
+
+    private async Task<(ContextServerAbout About, IContextProtocol Speaks)?> Discover(CancellationToken ct)
     {
-        if (_client is null)
+        if (_rest is null || _graphql is null)
             return null;
         if (_about is { } kept && _clock.GetUtcNow() - kept.At < AboutFor)
-            return kept.About;
+            return (kept.About, kept.Speaks);
         try
         {
-            var about = ContextServerJson.About(await _client.Send(HttpMethod.Get, "", body: null, token: null, ct).ConfigureAwait(false), _host);
-            _about = (about, _clock.GetUtcNow());
+            IContextProtocol speaks = _graphql;
+            ContextServerAbout about;
+            try
+            {
+                about = await _graphql.About(ct).ConfigureAwait(false);
+            }
+            catch (Exception e) when (NoAnswer(e, ct))
+            {
+                _log.LogDebug("{Server} doesn't speak version 2 at {Path}: {Reason}", _host, GraphQLContextServer.Root, e.Message);
+                speaks = _rest;
+                about = await _rest.About(ct).ConfigureAwait(false);
+            }
+            _about = (about, speaks, _clock.GetUtcNow());
             _aboutProblem = null;
-            return about;
+            return (about, speaks);
         }
-        catch (Exception e) when (e is HttpRequestException or InvalidOperationException || (e is TaskCanceledException && !ct.IsCancellationRequested))
+        catch (Exception e) when (NoAnswer(e, ct))
         {
             _log.LogWarning("{Server} didn't answer as a context server: {Reason}", _host, e.Message);
             _aboutProblem = $"{_host} didn't answer as a context server: {e.Message}";
-            return _about?.About;
+            return _about is { } last ? (last.About, last.Speaks) : null;
         }
     }
+
+    private static bool NoAnswer(Exception e, CancellationToken ct) =>
+        e is HttpRequestException or InvalidOperationException || (e is TaskCanceledException && !ct.IsCancellationRequested);
+
+    /// <summary>The version discovery chose; version 1 when it hasn't answered yet.</summary>
+    private async Task<IContextProtocol> Speaks(CancellationToken ct) =>
+        (await Discover(ct).ConfigureAwait(false))?.Speaks ?? _rest ?? throw new ContextServerRefusedException("No address for this context server.", status: 401);
 
     private async Task<bool> Has(string feature, CancellationToken ct) => (await About(ct).ConfigureAwait(false))?.Has(feature) == true;
 
@@ -224,7 +259,7 @@ public sealed class ContextServer : IContextSource, IAnswersQuestions, IGivesBri
         string? login = null;
         try
         {
-            login = ContextServerJson.Text(await client.Send(HttpMethod.Get, "/me", body: null, access, ct).ConfigureAwait(false), "login");
+            login = await (await Speaks(ct).ConfigureAwait(false)).Login(access, ct).ConfigureAwait(false);
         }
         catch (Exception e) when (e is HttpRequestException or InvalidOperationException)
         {
@@ -333,22 +368,24 @@ public sealed class ContextServer : IContextSource, IAnswersQuestions, IGivesBri
         }
     }
 
-    /// <summary>Sends a request as the signed-in person; refused (401), it renews the token once and tries again.</summary>
-    private async Task<JsonObject> AsYou(HttpMethod method, string path, object? body, CancellationToken ct)
+    /// <summary>
+    /// Sends a request as the signed-in person; refused (401), it renews the token once and tries again (a mutation with
+    /// the same idempotency key, made before the first try).
+    /// </summary>
+    private async Task<T> AsYou<T>(Func<string, Task<T>> send, CancellationToken ct)
     {
-        var client = _client ?? throw new ContextServerRefusedException("No address for this context server.", status: 401);
         var token = await Access(refused: null, ct).ConfigureAwait(false);
-        JsonObject answer;
+        T answer;
         try
         {
-            answer = await client.Send(method, path, body, token, ct).ConfigureAwait(false);
+            answer = await send(token).ConfigureAwait(false);
         }
         catch (ContextServerRefusedException e) when (e.SignIn)
         {
             var fresh = await Access(refused: token, ct).ConfigureAwait(false);
             try
             {
-                answer = await client.Send(method, path, body, fresh, ct).ConfigureAwait(false);
+                answer = await send(fresh).ConfigureAwait(false);
             }
             catch (ContextServerRefusedException again) when (again.SignIn)
             {
@@ -366,22 +403,20 @@ public sealed class ContextServer : IContextSource, IAnswersQuestions, IGivesBri
     {
         if (!Configured)
             return [];
-        return ContextServerJson.Repositories(await AsYou(HttpMethod.Get, "/repositories", body: null, ct).ConfigureAwait(false));
+        var speaks = await Speaks(ct).ConfigureAwait(false);
+        return await AsYou(token => speaks.Repositories(token, ct), ct).ConfigureAwait(false);
     }
 
     public async Task<ContextFacet> Look(ContextRef target, CancellationToken ct)
     {
         if (!Configured)
             return ContextFacet.Missing(this, ContextProblems.SignIn);
-        var path = string.Create(CultureInfo.InvariantCulture, $"/items/{Uri.EscapeDataString(target.Owner)}/{Uri.EscapeDataString(target.Repo)}/{target.Number}");
+        var speaks = await Speaks(ct).ConfigureAwait(false);
+        var questions = await Has(Questions, ct).ConfigureAwait(false);
         try
         {
-            var item = await AsYou(HttpMethod.Get, path, body: null, ct).ConfigureAwait(false);
-            return ContextServerJson.Facet(this, item, await Has(Questions, ct).ConfigureAwait(false));
-        }
-        catch (ContextServerRefusedException e) when (e.Status == 404)
-        {
-            return ContextFacet.Missing(this, ContextProblems.NotFound);
+            return await AsYou(token => speaks.Look(this, target, questions, token, ct), ct).ConfigureAwait(false)
+                ?? ContextFacet.Missing(this, ContextProblems.NotFound);
         }
         catch (ContextServerRefusedException e) when (e.SignIn)
         {
@@ -389,27 +424,30 @@ public sealed class ContextServer : IContextSource, IAnswersQuestions, IGivesBri
         }
     }
 
-    /// <summary>What waits on you there (<c>GET /brief</c>, only the repositories asked); none without its <c>brief</c> or a sign-in.</summary>
+    /// <summary>What waits on you there, only the repositories asked; none without its <c>brief</c> or a sign-in.</summary>
     public async Task<IReadOnlyList<BriefItem>> Brief(BriefAsk ask, CancellationToken ct)
     {
         if (!Configured || !await Has(Briefs, ct).ConfigureAwait(false))
             return [];
-        var query = new StringBuilder("/brief");
-        foreach (var repository in ask.Repositories)
-            if (repository.Split('/') is [var owner, var repo])
-                query.Append(query.Length == "/brief".Length ? '?' : '&').Append("repo=").Append(Uri.EscapeDataString(owner)).Append('/').Append(Uri.EscapeDataString(repo));
-        var answer = await AsYou(HttpMethod.Get, query.ToString(), body: null, ct).ConfigureAwait(false);
-        return ContextServerJson.Brief(this, answer, ask);
+        var speaks = await Speaks(ct).ConfigureAwait(false);
+        return await AsYou(token => speaks.Brief(this, ask, token, ct), ct).ConfigureAwait(false);
     }
 
-    /// <summary>Sends the answers (<c>POST /answers</c>); a question that changed or was answered meanwhile (409) is refused.</summary>
+    /// <summary>Sends the answers you pressed Send on; a question that changed or was answered meanwhile (409) is refused.</summary>
     public async Task Answer(ContextQuestion question, IReadOnlyList<ContextAnswer> answers, CancellationToken ct)
     {
         if (!await Has(Questions, ct).ConfigureAwait(false))
             throw new InvalidOperationException($"{Name} doesn't take answers.");
+        var speaks = await Speaks(ct).ConfigureAwait(false);
+        // One key per press: a retry after a renewed sign-in sends the same one.
+        var key = Guid.NewGuid().ToString();
         try
         {
-            await AsYou(HttpMethod.Post, "/answers", ContextServerJson.AnswerBody(question, answers), ct).ConfigureAwait(false);
+            await AsYou(async token =>
+            {
+                await speaks.Answer(question, answers, key, token, ct).ConfigureAwait(false);
+                return true;
+            }, ct).ConfigureAwait(false);
         }
         catch (ContextServerRefusedException e) when (e.Status == 409)
         {
@@ -419,71 +457,74 @@ public sealed class ContextServer : IContextSource, IAnswersQuestions, IGivesBri
 
     // -- Filing a meeting's work ---------------------------------------------------------------------------------------------
 
-    /// <summary>Its offers for <paramref name="kind"/> (<c>GET /filing</c>, kept <see cref="OffersFor"/>); none without its <c>filing</c>.</summary>
+    /// <summary>Its offers for <paramref name="kind"/> (kept <see cref="OffersFor"/>); none without its <c>filing</c>.</summary>
     public async Task<IReadOnlyList<FilingOption>> Offers(string kind, CancellationToken ct)
     {
         if (!Configured || !await Has(Filing, ct).ConfigureAwait(false))
             return [];
         if (_offers is not { } kept || _clock.GetUtcNow() - kept.At >= OffersFor)
         {
-            kept = (await AsYou(HttpMethod.Get, "/filing", body: null, ct).ConfigureAwait(false), _clock.GetUtcNow());
+            var speaks = await Speaks(ct).ConfigureAwait(false);
+            kept = (await AsYou(token => speaks.Offers(token, ct), ct).ConfigureAwait(false), _clock.GetUtcNow());
             _offers = kept;
         }
-        return ContextServerJson.Offers(kept.Answer, kind);
+        return kept.Offers.Where(o => string.Equals(o.Kind, kind, StringComparison.Ordinal)).Select(o => o.Option).ToList();
     }
 
-    /// <summary>Files <paramref name="work"/> as its offer says (<c>POST /filing</c>), with the text the page showed.</summary>
+    /// <summary>Files <paramref name="work"/> as its offer says, with the text the page showed, when you pressed File.</summary>
     public async Task<FiledWork> File(WorkToFile work, CancellationToken ct)
     {
         var option = (await Offers(work.Kind, ct).ConfigureAwait(false)).FirstOrDefault(o => string.Equals(o.How, work.How, StringComparison.Ordinal))
             ?? throw new InvalidOperationException($"{Name} doesn't take that now.");
-        var filed = await AsYou(HttpMethod.Post, "/filing", ContextServerJson.FilingBody(work, option), ct).ConfigureAwait(false);
+        var speaks = await Speaks(ct).ConfigureAwait(false);
+        var key = Guid.NewGuid().ToString();
+        var (url, title) = await AsYou(token => speaks.File(work, option, key, token, ct), ct).ConfigureAwait(false);
         return new FiledWork
         {
-            Url = Need(filed, "url"), Title = ContextServerJson.Text(filed, "title") ?? (work.Title.Length > 0 ? work.Title : option.Name),
+            Url = url, Title = title ?? (work.Title.Length > 0 ? work.Title : option.Name),
             Source = Key, SourceName = Name, How = work.How, Target = work.Target.ToString(),
         };
     }
 
-    // -- Live sessions -------------------------------------------------------------------------------------------------------
+    // -- Live sessions (version 1 only, until they move to GraphQL) -------------------------------------------------------
 
     /// <summary>The live sessions on an item (<c>GET /items/…/sessions</c>); none without its <c>sessions</c> or a sign-in.</summary>
     public async Task<IReadOnlyList<WorkSession>> Sessions(ContextRef target, CancellationToken ct)
     {
         if (!Configured || !await Has(SessionsFeature, ct).ConfigureAwait(false))
             return [];
-        var path = string.Create(CultureInfo.InvariantCulture, $"/items/{Uri.EscapeDataString(target.Owner)}/{Uri.EscapeDataString(target.Repo)}/{target.Number}/sessions");
-        return ContextServerJson.Sessions(await AsYou(HttpMethod.Get, path, body: null, ct).ConfigureAwait(false));
+        var rest = await Sessioned(ct).ConfigureAwait(false);
+        return await AsYou(token => rest.Sessions(target, token, ct), ct).ConfigureAwait(false);
     }
 
     public async Task<WorkSession> Session(string id, CancellationToken ct)
     {
-        await Need(SessionsFeature, ct).ConfigureAwait(false);
-        return ContextServerJson.Session(await AsYou(HttpMethod.Get, "/sessions/" + Uri.EscapeDataString(id), body: null, ct).ConfigureAwait(false))
-            ?? throw new ContextServerRefusedException($"{Name}'s session has no id or name.");
+        var rest = await Sessioned(ct).ConfigureAwait(false);
+        return await AsYou(token => rest.Session(id, token, ct), ct).ConfigureAwait(false);
     }
 
     public async Task<string> Join(string id, string meeting, DateOnly date, CancellationToken ct)
     {
-        await Need(SessionsFeature, ct).ConfigureAwait(false);
-        var joined = await AsYou(HttpMethod.Post, $"/sessions/{Uri.EscapeDataString(id)}/join",
-            new { meeting, date = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, ct).ConfigureAwait(false);
-        return Need(joined, "participant");
+        var rest = await Sessioned(ct).ConfigureAwait(false);
+        return await AsYou(token => rest.Join(id, meeting, date, token, ct), ct).ConfigureAwait(false);
     }
 
     public async Task Leave(string id, string participant, CancellationToken ct)
     {
-        await Need(SessionsFeature, ct).ConfigureAwait(false);
-        await AsYou(HttpMethod.Post, $"/sessions/{Uri.EscapeDataString(id)}/leave", new { participant }, ct).ConfigureAwait(false);
+        var rest = await Sessioned(ct).ConfigureAwait(false);
+        await AsYou(async token =>
+        {
+            await rest.Leave(id, participant, token, ct).ConfigureAwait(false);
+            return true;
+        }, ct).ConfigureAwait(false);
     }
 
     public async Task<string?> Contribute(string id, SessionContribution contribution, CancellationToken ct)
     {
-        await Need(SessionsFeature, ct).ConfigureAwait(false);
+        var rest = await Sessioned(ct).ConfigureAwait(false);
         try
         {
-            var sent = await AsYou(HttpMethod.Post, $"/sessions/{Uri.EscapeDataString(id)}/contributions", ContextServerJson.ContributionBody(contribution), ct).ConfigureAwait(false);
-            return ContextServerJson.Text(sent, "url");
+            return await AsYou(token => rest.Contribute(id, contribution, token, ct), ct).ConfigureAwait(false);
         }
         catch (ContextServerRefusedException e) when (e.Status == 409)
         {
@@ -491,10 +532,15 @@ public sealed class ContextServer : IContextSource, IAnswersQuestions, IGivesBri
         }
     }
 
-    private async Task Need(string feature, CancellationToken ct)
+    /// <summary>
+    /// Version 1's client, for a server whose discovery (either version's) lists <c>sessions</c>: a server keeps
+    /// <c>/ollo/v1</c>'s sessions until a release of Ollo speaks them over GraphQL (docs/context-servers-graphql.md).
+    /// </summary>
+    private async Task<RestContextServer> Sessioned(CancellationToken ct)
     {
-        if (!await Has(feature, ct).ConfigureAwait(false))
+        if (_rest is null || !await Has(SessionsFeature, ct).ConfigureAwait(false))
             throw new InvalidOperationException($"{Name} has no live sessions.");
+        return _rest;
     }
 
     // -- Small things ------------------------------------------------------------------------------------------------------

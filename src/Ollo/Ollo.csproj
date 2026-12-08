@@ -38,6 +38,8 @@
     <PackageReference Include="Trax.Api.Auth.ApiKey" />
     <PackageReference Include="Trax.Api.GraphQL" />
     <PackageReference Include="Trax.Api.GraphQL.PersistedOperations" />
+    <!-- Context servers' version 2: the typed client trax client writes from docs/ollo-context.graphql (Context/Servers/GraphQL). -->
+    <PackageReference Include="Trax.Client" />
     <!-- Live transcription: the same sherpa-onnx release as the image's command-line tools (/opt/stt), kept loaded in-process. -->
     <PackageReference Include="org.k2fsa.sherpa.onnx" />
   </ItemGroup>

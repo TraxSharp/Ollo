@@ -158,9 +158,10 @@ Version 2 of the context server protocol is a GraphQL schema Ollo owns,
 (`actions`, worked out by the server), an idempotency key on every request that changes something, and a push when a
 joined session changes (with a re-read every 60 seconds when there's no socket). Version 1 (REST) stays for servers
 that speak only REST; both sit behind the same source interfaces. The design, Ollo's session machines and the order of
-the work are in [context-servers-graphql.md](context-servers-graphql.md). It waits on Trax 1.73.
+the work are in [context-servers-graphql.md](context-servers-graphql.md). Today's features (items, questions, the brief,
+filing) are built on it, on Trax 1.73; live sessions, their push and the session machines are next.
 
 ## Order
 
 1 and 5 first (cheap; every feature gets smarter), then 3 and 4, then 2 (most valuable, most work, and the consent
-and encryption design comes before any code), then 6, 7 and 8; 9 after Trax 1.73.
+and encryption design comes before any code), then 6, 7 and 8; 9's live sessions next.

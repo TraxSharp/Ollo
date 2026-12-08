@@ -10,7 +10,7 @@
     "typecheck:test": "tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@traxsharp/state-machine": "1.72.0",
+    "@traxsharp/state-machine": "1.73.0",
     "graphql-ws": "6.4.2",
     "react": "19.3.1",
     "react-dom": "19.3.1"

@@ -1,7 +1,7 @@
 # Context servers over GraphQL (design, 2026-12-04)
 
-Not built yet. Waits on Trax 1.73.0 (contract schemas, client subscriptions,
-`availableEvents`, `Decides`).
+Steps 1 and 2 below are built (2026-12-08): Ollo is on Trax 1.73.0, and speaks version 2 for today's features (items,
+questions, the brief, filing). Live sessions stay on version 1 until step 3.
 
 ## Why
 
@@ -22,8 +22,19 @@ they are. Today's implementations: GitHub, Jira, and the context server. The con
 | `GraphQLContextServer` | `{base}/ollo/graphql`, the generated typed client from Trax 1.73 (`trax client --schema`) | `server { version }` answers 2 |
 | `RestContextServer` | `{base}/ollo/v1`, today's code, moved | otherwise (`GET /ollo/v1` answers) |
 
+Both sit behind one `ContextServer` (`src/Ollo/Context/Servers/`), which keeps what doesn't depend on the version: the
+source's key and name, the sign-in and its tokens, the features, renewing a refused token once. Each version is an
+`IContextProtocol`: one request per call, as the person signed in. The typed client is generated into
+`Context/Servers/GraphQL/Client/` from the documents in `Context/Servers/GraphQL/ops/`; `ops/test/host-tests.sh` checks
+the committed client is what they generate (`trax client --check`).
+
 Discovery tries GraphQL first and remembers the answer with the 15-minute discovery cache. Sign-in (device flow,
-`/ollo/v1/device`, `/token`, `/revoke`) is shared by both: OAuth stays HTTP.
+`/ollo/v1/device`, `/token`, `/revoke`) is shared by both: OAuth stays HTTP. Until step 3, a server whose discovery
+(either version's) lists `sessions` is asked about live sessions over `/ollo/v1`, so a server keeps those routes until
+a release of Ollo speaks them over GraphQL.
+
+A mutation's idempotency key is a UUID Ollo makes when the person presses Send or File; a retry after a renewed sign-in
+sends the same key. Version 1 has none.
 
 The transport rules hold for both: the address check on every connection (the socket included), no redirects, 15 s,
 4 MB, Keep-local sends nothing. The socket is opened only while a session is joined, and closed when the recording
@@ -70,9 +81,15 @@ What the room seems to have settled for an open target, offered the way an item'
 
 ## Tests
 
-- A schema test: the published file parses, and the typed client's documents validate against it.
-- A contract fake (a Trax host serving `ollo-context.graphql` with in-memory trains) drives every route test that
-  `WorkSessionRoutesTests` and the context tests run today, through GraphQL as well as REST.
+- A schema test: the published file parses (`ContextSchemaTests`), and the typed client's documents validate against it
+  (`trax client --check`, in `host-tests.sh`).
+- A contract fake (a Trax host serving `ollo-context.graphql` with in-memory trains, `tests/Ollo.Tests/ContextServers/`)
+  runs every `ContextServerTests` test over GraphQL as well as REST, Keep-local's included. `WorkSessionRoutesTests` and
+  the filing route tests run above the source interfaces, with fakes of their own, so they are the same for both. The
+  fake's trains and registration are what `trax generate --contract` writes from the file; a test fails when the file
+  changes until they are generated again.
+- Trax 1.73.0 can't answer null from a train, so the fake answers an item it doesn't know (`item: null`) before its
+  contract host does.
 - Push fallback: socket refused → re-read within 60 s; socket drops mid-session → re-read, then reconnect.
 - Idempotency: a join retried after a dropped answer sends the same key and ends `Joined` once.
 - Keep-local: no request of either kind, the socket included.

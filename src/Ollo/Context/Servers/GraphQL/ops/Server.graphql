@@ -1,0 +1,8 @@
+# Discovery: needs no sign-in. Version 2 here means Ollo speaks GraphQL to this server.
+query Server {
+  server {
+    name
+    version
+    features
+  }
+}

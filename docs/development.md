@@ -170,6 +170,20 @@ answer is in the content. Tick accuracy before / strict schema / and thinking of
     Ollo__DataRoot=/tmp/x dotnet bin/Release/net10.0/Ollo.dll --trax-export-client ../../web/src/trax/manifest.json && \
     cd ../.. && trax client --manifest web/src/trax/manifest.json --out web/src/trax --documents "web/src/graphql/*.graphql"'
   ```
+- **The context server schema (`docs/ollo-context.graphql`) or a document in `src/Ollo/Context/Servers/GraphQL/ops/`:**
+  regenerate Ollo's client from them, and the tests' contract fake from the schema (its junctions, in
+  `tests/Ollo.Tests/ContextServers/Contract/Trains/*/*/Junctions/`, are written by hand: keep them):
+  ```bash
+  bash ops/test/run.sh --out src/Ollo/Context/Servers/GraphQL/Client --out scaffold \
+    'trax client --schema docs/ollo-context.graphql --documents "src/Ollo/Context/Servers/GraphQL/ops/*.graphql" \
+       --name OlloContext --namespace Ollo.Context.Servers.GraphQL --out src/Ollo/Context/Servers/GraphQL/Client && \
+     source /etc/profile.d/proxy.sh && dotnet new install Trax.Samples.Templates::1.73.0 && \
+     trax generate --contract --schema docs/ollo-context.graphql --path /ollo/graphql \
+       --name Ollo.Tests.ContextServers.Contract --output scaffold'
+  ```
+  Then copy `scaffold/*.Trains/{Models,Trains,ManifestNames.cs}` and `scaffold/*.Hub/OlloContextContract.cs` into
+  `tests/Ollo.Tests/ContextServers/Contract/` (dropping `.Trains` and `.Hub` from their namespaces), delete `scaffold/`,
+  and fill in the junctions of any new field. `ContextSchemaTests` fails until the fake matches the file.
 - **A NuGet package:** change its version in `src/Ollo/Directory.Packages.props`, then refresh the four lock files:
   the server's, the Mac app's server's (`packages.mac.lock.json`, restored with `-p:OlloMac=true`), the tests' and the
   page scenarios'.

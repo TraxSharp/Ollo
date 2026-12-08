@@ -1,0 +1,6 @@
+# Who Ollo signed in as, asked once after the device sign-in.
+query Me {
+  me {
+    login
+  }
+}

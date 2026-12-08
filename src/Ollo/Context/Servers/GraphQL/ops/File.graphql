@@ -1,0 +1,11 @@
+# Sent only when the person presses File, with the text the page showed.
+mutation File($input: FileInput!) {
+  file(input: $input) {
+    url
+    title
+    problem {
+      code
+      message
+    }
+  }
+}

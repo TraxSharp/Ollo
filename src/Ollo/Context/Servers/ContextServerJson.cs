@@ -76,13 +76,19 @@ public static class ContextServerJson
     /// <summary><c>POST /answers</c>' body: the question's id as it came, and one answer per part (or one).</summary>
     public static object AnswerBody(ContextQuestion question, IReadOnlyList<ContextAnswer> answers)
     {
-        if (answers.Count != question.Answers)
-            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"This question asks {question.Answers} things: answer each."));
+        RequireEach(question, answers);
         return new
         {
             question = question.Id,
             answers = answers.Select(a => new { selected = a.Selected.ToArray(), other = string.IsNullOrWhiteSpace(a.Other) ? null : a.Other.Trim() }).ToArray(),
         };
+    }
+
+    /// <summary>Throws unless there is one answer per part of the question (or one), before anything is sent.</summary>
+    public static void RequireEach(ContextQuestion question, IReadOnlyList<ContextAnswer> answers)
+    {
+        if (answers.Count != question.Answers)
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"This question asks {question.Answers} things: answer each."));
     }
 
     /// <summary><c>GET /brief</c>'s items, for the repositories asked; a kind Ollo doesn't have is <see cref="BriefKinds.Other"/>.</summary>
@@ -112,13 +118,16 @@ public static class ContextServerJson
 
     /// <summary><c>GET /filing</c>'s offers for one kind of work (<see cref="WorkKinds"/>), each as a <see cref="FilingOption"/>.</summary>
     public static IReadOnlyList<FilingOption> Offers(JsonObject answer, string kind) =>
+        Offers(answer).Where(o => string.Equals(o.Kind, kind, StringComparison.Ordinal)).Select(o => o.Option).ToList();
+
+    /// <summary><c>GET /filing</c>'s offers of every kind Ollo has (<see cref="WorkKinds"/>), each with its kind.</summary>
+    public static IReadOnlyList<(string Kind, FilingOption Option)> Offers(JsonObject answer) =>
         Objects(answer["offers"])
-            .Where(o => string.Equals(Text(o, "kind"), kind, StringComparison.Ordinal))
-            .Select(o => (How: Text(o, "how"), Name: Text(o, "name"), Target: Text(o, "target"), Offer: o))
-            .Where(o => o.How is not null && o.Name is not null && o.Target is "ref" or "repository")
-            .Select(o => new FilingOption(
+            .Select(o => (Kind: Text(o, "kind"), How: Text(o, "how"), Name: Text(o, "name"), Target: Text(o, "target"), Offer: o))
+            .Where(o => WorkKinds.IsKind(o.Kind) && o.How is not null && o.Name is not null && o.Target is "ref" or "repository")
+            .Select(o => (o.Kind ?? "", new FilingOption(
                 o.How ?? "", o.Name ?? "", OnRef: o.Target is "ref", Titled: Flag(o.Offer, "titled"), Quotes: Flag(o.Offer, "quotes"),
-                MaxLength: Math.Max(0, Number(o.Offer, "maxLength") ?? 0)))
+                MaxLength: Math.Max(0, Number(o.Offer, "maxLength") ?? 0))))
             .ToList();
 
     /// <summary>

@@ -1,0 +1,10 @@
+# Sent only when the person presses Send on an answer.
+mutation Answer($input: AnswerInput!) {
+  answer(input: $input) {
+    outcome
+    problem {
+      code
+      message
+    }
+  }
+}

@@ -1,0 +1,36 @@
+# What the server knows of one reference. The question is shown only when the server lists `questions`.
+query Item($owner: String!, $repo: String!, $number: Int!) {
+  item(owner: $owner, repo: $repo, number: $number) {
+    kind
+    title
+    state
+    url
+    notes {
+      label
+      text
+      url
+    }
+    question {
+      id
+      asker
+      text
+      options {
+        ...OptionFields
+      }
+      parts {
+        text
+        header
+        multiSelect
+        options {
+          ...OptionFields
+        }
+      }
+    }
+  }
+}
+
+fragment OptionFields on Option {
+  label
+  description
+  recommended
+}

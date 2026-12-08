@@ -1,0 +1,14 @@
+query Brief($repositories: [String!]) {
+  brief(repositories: $repositories) {
+    items {
+      kind
+      owner
+      repo
+      number
+      title
+      why
+      url
+      at
+    }
+  }
+}

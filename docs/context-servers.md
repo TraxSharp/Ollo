@@ -5,8 +5,10 @@ no tracker's concepts, names or internal ids. Set its address in the Mac app's *
 `Ollo:Context:Servers:0:Url`, `…:1:Url`, … where Ollo runs), sign in from the page's **Settings → Connections**, and
 the live agenda shows what it knows of every issue or pull request a meeting names, beside GitHub's.
 
-This is protocol version 1. Version 2, the same protocol as a GraphQL schema, is designed in
-[context-servers-graphql.md](context-servers-graphql.md) and not built yet. The examples use a server named "Tracker" at `https://tracker.example.org`.
+This is protocol version 1. Version 2 is the same protocol as a GraphQL schema, [ollo-context.graphql](ollo-context.graphql)
+([context-servers-graphql.md](context-servers-graphql.md)). Ollo asks for version 2 first (`server` at
+`{base}/ollo/graphql`) and speaks this version to a server that doesn't answer it. Sign-in below is the same for both,
+and live sessions stay on this version for now. The examples use a server named "Tracker" at `https://tracker.example.org`.
 
 ## Words
 

@@ -16,10 +16,17 @@
     <None Include="Eval\live-decisions.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- The context server protocol's version 2, served unchanged by the contract fake (ContextServers/FakeServer.cs)
+       where its registration reads it. -->
+  <ItemGroup>
+    <None Include="..\..\..\..\docs\ollo-context.graphql" Link="contracts\ollo-context.graphql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- Versions live in Directory.Packages.props, at the root of the project. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Trax.Effect.Data.InMemory" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="NUnit" />
     <PackageReference Include="NUnit.Analyzers" />
