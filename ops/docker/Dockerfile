@@ -21,7 +21,7 @@ ARG PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d
 
 FROM ${SDK} AS build
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
-RUN dotnet tool install --tool-path /tools trax.cli --version 1.73.0
+RUN dotnet tool install --tool-path /tools trax.cli --version 1.74.0
 WORKDIR /src
 COPY src/Ollo/Ollo.csproj src/Ollo/Directory.Packages.props src/Ollo/packages.lock.json src/Ollo/
 RUN dotnet restore src/Ollo --locked-mode
@@ -161,5 +161,5 @@ USER agent
 # Reqnroll (the page scenarios' Gherkin runner) sends usage data when it builds and runs unless this is 0; Ollo sends none.
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 REQNROLL_TELEMETRY_ENABLED=0 \
     PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/agent/.dotnet/tools
-RUN dotnet tool install -g trax.cli --version 1.73.0
+RUN dotnet tool install -g trax.cli --version 1.74.0
 WORKDIR /home/agent

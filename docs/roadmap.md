@@ -159,7 +159,7 @@ Version 2 of the context server protocol is a GraphQL schema Ollo owns,
 joined session changes (with a re-read every 60 seconds when there's no socket). Version 1 (REST) stays for servers
 that speak only REST; both sit behind the same source interfaces. The design, Ollo's session machines and the order of
 the work are in [context-servers-graphql.md](context-servers-graphql.md). Today's features (items, questions, the brief,
-filing) are built on it, on Trax 1.73; live sessions, their push and the session machines are next.
+filing) are built on it, on Trax 1.74; live sessions, their push and the session machines are next.
 
 ## Order
 

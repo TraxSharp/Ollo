@@ -199,13 +199,6 @@ public sealed class FakeServer(int version = 1) : HttpMessageHandler
     /// <summary>Passes a GraphQL request, as it came, to the contract host.</summary>
     private async Task<HttpResponseMessage> ToGraphQL(HttpRequestMessage request, string text, CancellationToken ct)
     {
-        // Trax 1.73.0 can't answer null from a train (its Either refuses null), though the schema's item is nullable
-        // and the generated train's output is Item?. Until it can, an item the fake doesn't know is answered here, as
-        // the contract host would: null, for a signed-in caller.
-        if (JsonNode.Parse(text) is JsonObject { } asked && asked["operationName"]?.GetValue<string>() is "Item"
-            && !Refuses(request.Headers.Authorization?.Parameter)
-            && ContractAnswers.Item(this, Text(asked, "owner"), Text(asked, "repo"), asked["variables"]?["number"]?.GetValue<int>() ?? 0) is null)
-            return Json(HttpStatusCode.OK, """{ "data": { "item": null } }""");
         var invoker = await GraphQLHost(ct).ConfigureAwait(false);
         using var forward = new HttpRequestMessage(HttpMethod.Post, new Uri("http://contract/ollo/graphql"))
         {

@@ -177,7 +177,7 @@ answer is in the content. Tick accuracy before / strict schema / and thinking of
   bash ops/test/run.sh --out src/Ollo/Context/Servers/GraphQL/Client --out scaffold \
     'trax client --schema docs/ollo-context.graphql --documents "src/Ollo/Context/Servers/GraphQL/ops/*.graphql" \
        --name OlloContext --namespace Ollo.Context.Servers.GraphQL --out src/Ollo/Context/Servers/GraphQL/Client && \
-     source /etc/profile.d/proxy.sh && dotnet new install Trax.Samples.Templates::1.73.0 && \
+     source /etc/profile.d/proxy.sh && dotnet new install Trax.Samples.Templates::1.74.0 && \
      trax generate --contract --schema docs/ollo-context.graphql --path /ollo/graphql \
        --name Ollo.Tests.ContextServers.Contract --output scaffold'
   ```

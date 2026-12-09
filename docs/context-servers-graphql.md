@@ -1,6 +1,6 @@
 # Context servers over GraphQL (design, 2026-12-04)
 
-Steps 1 and 2 below are built (2026-12-08): Ollo is on Trax 1.73.0, and speaks version 2 for today's features (items,
+Steps 1 and 2 below are built (2026-12-08): Ollo is on Trax 1.74.0, and speaks version 2 for today's features (items,
 questions, the brief, filing). Live sessions stay on version 1 until step 3.
 
 ## Why
@@ -73,8 +73,9 @@ What the room seems to have settled for an open target, offered the way an item'
 ## Order
 
 1. Trax 1.73.0 with contract schemas, client subscriptions, `availableEvents` and `Decides`.
-2. Ollo on Trax 1.73: `GraphQLContextServer` for today's features (items, questions, brief, filing), the schema file
-   published, contract tests run against a test server built from the schema; `RestContextServer` unchanged.
+2. Ollo on Trax 1.74 (1.73's trains couldn't answer null): `GraphQLContextServer` for today's features (items,
+   questions, brief, filing), the schema file published, contract tests run against a test server built from the
+   schema; `RestContextServer` unchanged.
 3. Sessions over GraphQL: the participation and contribution machines, the push with the 60-second fallback.
 4. Suggestions for session targets.
 5. After a release with step 3, servers may drop `/ollo/v1` (except sign-in); Ollo keeps its REST client.
@@ -88,8 +89,6 @@ What the room seems to have settled for an open target, offered the way an item'
   the filing route tests run above the source interfaces, with fakes of their own, so they are the same for both. The
   fake's trains and registration are what `trax generate --contract` writes from the file; a test fails when the file
   changes until they are generated again.
-- Trax 1.73.0 can't answer null from a train, so the fake answers an item it doesn't know (`item: null`) before its
-  contract host does.
 - Push fallback: socket refused → re-read within 60 s; socket drops mid-session → re-read, then reconnect.
 - Idempotency: a join retried after a dropped answer sends the same key and ends `Joined` once.
 - Keep-local: no request of either kind, the socket included.
