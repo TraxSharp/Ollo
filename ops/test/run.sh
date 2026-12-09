@@ -80,6 +80,8 @@ done
 status=0
 docker exec "$NAME" bash -c "source /etc/profile.d/proxy.sh; cd /home/agent/Ollo && $CMD" || status=$?
 for path in ${OUT[@]+"${OUT[@]}"}; do
+    # A path the command never wrote (no page scenario failed, or the tests stopped first) has nothing to copy.
+    docker exec "$NAME" test -e "/home/agent/Ollo/$path" || continue
     docker exec "$NAME" tar -cf - -C /home/agent/Ollo "$path" | tar -xf - && echo "copied back: $path"
 done
 [ "$CLEAN" = no ] || docker rmi "$IMAGE" >/dev/null
