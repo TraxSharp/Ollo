@@ -21,7 +21,7 @@
     <PackageVersion Include="NUnit3TestAdapter" Version="6.3.0" />
     <!-- The page scenarios' Gherkin runner (tests/Ollo.PageTests). -->
     <PackageVersion Include="Reqnroll.NUnit" Version="3.3.4" />
-    <PackageVersion Include="Trax.Analyzers" Version="1.74.0" />
+    <PackageVersion Include="Trax.Analyzers" Version="1.74.1" />
     <PackageVersion Include="Trax.Api.Auth.ApiKey" Version="1.74.0" />
     <PackageVersion Include="Trax.Api.Auth.Jwt" Version="1.74.0" />
     <PackageVersion Include="Trax.Api.Auth" Version="1.74.0" />
@@ -29,19 +29,19 @@
     <PackageVersion Include="Trax.Api.GraphQL" Version="1.74.0" />
     <PackageVersion Include="Trax.Api.GraphQL.PersistedOperations" Version="1.74.0" />
     <PackageVersion Include="Trax.Api" Version="1.74.0" />
-    <PackageVersion Include="Trax.Client" Version="1.74.0" />
-    <PackageVersion Include="Trax.Core" Version="1.74.0" />
-    <PackageVersion Include="Trax.Effect.Data.Sqlite" Version="1.74.0" />
-    <PackageVersion Include="Trax.Effect.Data" Version="1.74.0" />
+    <PackageVersion Include="Trax.Client" Version="1.74.1" />
+    <PackageVersion Include="Trax.Core" Version="1.74.1" />
+    <PackageVersion Include="Trax.Effect.Data.Sqlite" Version="1.74.1" />
+    <PackageVersion Include="Trax.Effect.Data" Version="1.74.1" />
     <!-- Only the tests' contract fake (tests/Ollo.Tests/ContextServers): a Trax host that records its runs nowhere. -->
     <PackageVersion Include="Trax.Effect.Data.InMemory" Version="1.74.0" />
-    <PackageVersion Include="Trax.Effect.Decisions.SystemOne" Version="1.74.0" />
-    <PackageVersion Include="Trax.Effect.JunctionProvider.Progress" Version="1.74.0" />
-    <PackageVersion Include="Trax.Effect.Provider.Parameter" Version="1.74.0" />
-    <PackageVersion Include="Trax.Effect" Version="1.74.0" />
-    <PackageVersion Include="Trax.Mediator" Version="1.74.0" />
-    <PackageVersion Include="Trax.Scheduler" Version="1.74.0" />
-    <PackageVersion Include="Trax.StateMachine.Persistence" Version="1.74.0" />
-    <PackageVersion Include="Trax.StateMachine" Version="1.74.0" />
+    <PackageVersion Include="Trax.Effect.Decisions.SystemOne" Version="1.74.1" />
+    <PackageVersion Include="Trax.Effect.JunctionProvider.Progress" Version="1.74.1" />
+    <PackageVersion Include="Trax.Effect.Provider.Parameter" Version="1.74.1" />
+    <PackageVersion Include="Trax.Effect" Version="1.74.1" />
+    <PackageVersion Include="Trax.Mediator" Version="1.74.1" />
+    <PackageVersion Include="Trax.Scheduler" Version="1.74.1" />
+    <PackageVersion Include="Trax.StateMachine.Persistence" Version="1.74.1" />
+    <PackageVersion Include="Trax.StateMachine" Version="1.74.1" />
   </ItemGroup>
 </Project>
