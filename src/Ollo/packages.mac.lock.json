@@ -21,9 +21,9 @@
       },
       "Trax.Analyzers": {
         "type": "Direct",
-        "requested": "[1.74.0, )",
-        "resolved": "1.74.0",
-        "contentHash": "TfcYU5O4aM47fCABIagxd01he8twYswNVm6hMuEt87cf9p1B1lkhjmTjFyhhXbPvnGokiT6o/Y1A+ytSFFfQdA==",
+        "requested": "[1.74.1, )",
+        "resolved": "1.74.1",
+        "contentHash": "tuz5cCxejsIV5M9Skq/hBy3KLNc+i96c5yoVY/1tvQU8CFE+PHxhakVLUmVyvHbEPA/rYZgx+qWbeGQnrKROJQ==",
         "dependencies": {
           "Microsoft.CodeAnalysis.BannedApiAnalyzers": "5.6.0"
         }
@@ -124,113 +124,113 @@
       },
       "Trax.Client": {
         "type": "Direct",
-        "requested": "[1.74.0, )",
-        "resolved": "1.74.0",
-        "contentHash": "8tEnmjKVx666GTT9E4HLhIko39/TO2/OMsF98mbGgVGpg+VdYN+uUUK0EUBF+8c6VV6rUTDoOGboBpRXbXouHw=="
+        "requested": "[1.74.1, )",
+        "resolved": "1.74.1",
+        "contentHash": "vi3uiG0YHlWIIq0uN+kJ1CjkyePdlFNJwUx0oGbKHPjHyCqFnJ1nv2gf1RA8FEgqTfIaJTgrZflH7pZ+ChDsGw=="
       },
       "Trax.Core": {
         "type": "Direct",
-        "requested": "[1.74.0, )",
-        "resolved": "1.74.0",
-        "contentHash": "emCNlOmBLwHjVbIwh1y92jX1NH3ahUkLVsbbXfEMdk7kfRSDG3GTLEnOl9h+B3GyLclMhGpg8IkLpv4tQOh1FQ=="
+        "requested": "[1.74.1, )",
+        "resolved": "1.74.1",
+        "contentHash": "/oiriM6dBm08/fy3y5NITCKPZz5KVx4IxP0ASjxq75bzyYbOmdcpQXgdXsmxaM3Y919jUOJshvEDD8tBNKZN8w=="
       },
       "Trax.Effect": {
         "type": "Direct",
-        "requested": "[1.74.0, )",
-        "resolved": "1.74.0",
-        "contentHash": "R1FmCWFgSseRjXJ/gDsLE16tztJYWZ8aPOL68v+Y7To/xXdGNW2wJwO2mkyP+sEM628z32QlQgTjB8DB8x6Bbg==",
+        "requested": "[1.74.1, )",
+        "resolved": "1.74.1",
+        "contentHash": "Lez+ZbaODI6a/l/IXAjCEhQnTY7PLkyB6qVud9u2gOpBaCti2kUZJEpWL5dqKpBF5AED/0i2QBY3ZlLB1xyfpg==",
         "dependencies": {
-          "Trax.Core": "1.74.0"
+          "Trax.Core": "1.74.1"
         }
       },
       "Trax.Effect.Data.Sqlite": {
         "type": "Direct",
-        "requested": "[1.74.0, )",
-        "resolved": "1.74.0",
-        "contentHash": "EP3MedSBHPyK0pcunyzTYXqMXaz7+GWaUivNPiIPeQN843ikxOhbzmnzLd/0R3EhLUKS5vv6Lbgy6BVYQ35N+Q==",
+        "requested": "[1.74.1, )",
+        "resolved": "1.74.1",
+        "contentHash": "KtPb5kLVf2sID1W+eumEhYGcmor0TwJ2dv5wuZ+hTs0ke8sZsqO06iVHo6Oijbl0FwWoXCdCCkD2ugk2jIdpSQ==",
         "dependencies": {
           "Microsoft.EntityFrameworkCore": "10.0.12",
           "Microsoft.EntityFrameworkCore.Relational": "10.0.12",
           "Microsoft.EntityFrameworkCore.Sqlite": "10.0.12",
           "Npgsql": "10.0.3",
           "SQLitePCLRaw.bundle_e_sqlite3": "3.0.5",
-          "Trax.Effect.Data": "1.74.0",
+          "Trax.Effect.Data": "1.74.1",
           "dbup-core": "6.1.1",
           "dbup-sqlite": "6.0.4"
         }
       },
       "Trax.Effect.Decisions.SystemOne": {
         "type": "Direct",
-        "requested": "[1.74.0, )",
-        "resolved": "1.74.0",
-        "contentHash": "GXYI0gNkQqAUwpQjog+XUCUWp7O6/2t3fuux+gux2gJsqSti00HlU+eaa9eFJM8BDzmNy2XciO51f6SRlcooZQ==",
+        "requested": "[1.74.1, )",
+        "resolved": "1.74.1",
+        "contentHash": "CygZrtWmj4yKrCYEg1A1IFRJsSHoiUN5MTIWTA8fURGWeqaosTW18rhRXFmkBtaVsDVGTHc4PF/71ikd1leYiA==",
         "dependencies": {
-          "Trax.Effect": "1.74.0"
+          "Trax.Effect": "1.74.1"
         }
       },
       "Trax.Effect.JunctionProvider.Progress": {
         "type": "Direct",
-        "requested": "[1.74.0, )",
-        "resolved": "1.74.0",
-        "contentHash": "FEeyCz2TCQHQvy0IE7bEAB5O6wCEMYRaGpy3rrCIJDZ2ReMVOJtmD0J6pTGPXobZHOQheoVEAfvxpyaWzSi68Q==",
+        "requested": "[1.74.1, )",
+        "resolved": "1.74.1",
+        "contentHash": "MqmNi31+yBJ8PUsElAt2/A1bOK3WyVXKlichhdLyW7Bck0BhkltEvLSK2L0Q8yIa5PNZ0Fe40Ec7/xq1Ei81IA==",
         "dependencies": {
           "Microsoft.EntityFrameworkCore": "10.0.12",
           "Microsoft.EntityFrameworkCore.Relational": "10.0.12",
           "Npgsql": "10.0.3",
-          "Trax.Effect": "1.74.0",
-          "Trax.Effect.Data": "1.74.0"
+          "Trax.Effect": "1.74.1",
+          "Trax.Effect.Data": "1.74.1"
         }
       },
       "Trax.Effect.Provider.Parameter": {
         "type": "Direct",
-        "requested": "[1.74.0, )",
-        "resolved": "1.74.0",
-        "contentHash": "RlmCpJo/Jcgg+aom5GgXQrNVL7LNklL8sQpttr4k5Qhkh31AZ4+UlUFG9cwjnEmRke/7JXgRFMesLpdK3NoQOw==",
+        "requested": "[1.74.1, )",
+        "resolved": "1.74.1",
+        "contentHash": "qUJzfybUGT8BaQLuBPGElITIvt8vahVoQ21EQZ1UCuc9lZovNEhDSCMVGuZQi3EcNKAMwQdF1DB3n93B05Nm/A==",
         "dependencies": {
-          "Trax.Effect": "1.74.0"
+          "Trax.Effect": "1.74.1"
         }
       },
       "Trax.Mediator": {
         "type": "Direct",
-        "requested": "[1.74.0, )",
-        "resolved": "1.74.0",
-        "contentHash": "Yo02bw8AA2y9W87wy69M2GXBiUaWoGlF7jJPyIDuCQ9X61RZU7VguTtRsax89JX1fyXq/uLoSjrutNyvj6taOA==",
+        "requested": "[1.74.1, )",
+        "resolved": "1.74.1",
+        "contentHash": "S6UvtSbiJ/oZobksPdlflZg0L/nOE6baZLJZLHioHyhmLpgVrTvA3MDQQK6v/JWZBNXvrZmk3ToWpO+dpN4S8A==",
         "dependencies": {
           "Microsoft.EntityFrameworkCore": "10.0.12",
           "Microsoft.EntityFrameworkCore.Relational": "10.0.12",
           "Npgsql": "10.0.3",
-          "Trax.Effect": "1.74.0",
-          "Trax.Effect.Data": "1.74.0",
-          "Trax.StateMachine.Persistence": "1.74.0"
+          "Trax.Effect": "1.74.1",
+          "Trax.Effect.Data": "1.74.1",
+          "Trax.StateMachine.Persistence": "1.74.1"
         }
       },
       "Trax.Scheduler": {
         "type": "Direct",
-        "requested": "[1.74.0, )",
-        "resolved": "1.74.0",
-        "contentHash": "L8tuhAqHXWZ4NAnLnW+Xtj/gMVtuThxkIdfRtvoFeS31i0KYGWc/V5ypA2vpqmlnOn8jssetY1yge5SBIOw7Sw==",
+        "requested": "[1.74.1, )",
+        "resolved": "1.74.1",
+        "contentHash": "TUxxzCvEHUrbbKwBHW4lRLku2XAmZpMCumk3IACKjRMp92qOUE5Vft6JmwJd69+JAuNFKQxUsBoY5ESiGwA+jQ==",
         "dependencies": {
           "Cronos": "0.13.0",
           "Microsoft.EntityFrameworkCore": "10.0.12",
           "Microsoft.EntityFrameworkCore.Relational": "10.0.12",
           "Npgsql": "10.0.3",
-          "Trax.Effect": "1.74.0",
-          "Trax.Effect.Data": "1.74.0",
-          "Trax.Mediator": "1.74.0"
+          "Trax.Effect": "1.74.1",
+          "Trax.Effect.Data": "1.74.1",
+          "Trax.Mediator": "1.74.1"
         }
       },
       "Trax.StateMachine.Persistence": {
         "type": "Direct",
-        "requested": "[1.74.0, )",
-        "resolved": "1.74.0",
-        "contentHash": "6NDrIr0caYy88EY6yKKCozLuqnd7HsLmSJUnC2VFu4v1yYXS0ijThEvrDHpoNJjeERPJBQ/6y4oYsh7nzhXQbA==",
+        "requested": "[1.74.1, )",
+        "resolved": "1.74.1",
+        "contentHash": "NX/PQ7y266jKQBoaCz3heUmYpLhju+BDEM+7E6Ipq80bBXt8B2U1MfkqBSJXgCoIygUl/oHrNn/NtCsB7Eemfg==",
         "dependencies": {
           "Microsoft.EntityFrameworkCore": "10.0.12",
           "Microsoft.EntityFrameworkCore.Relational": "10.0.12",
           "Npgsql": "10.0.3",
-          "Trax.Effect": "1.74.0",
-          "Trax.Effect.Data": "1.74.0",
-          "Trax.StateMachine": "1.74.0"
+          "Trax.Effect": "1.74.1",
+          "Trax.Effect.Data": "1.74.1",
+          "Trax.StateMachine": "1.74.1"
         }
       },
       "ChilliCream.Nitro.App": {
@@ -1011,23 +1011,23 @@
       },
       "Trax.Effect.Data": {
         "type": "CentralTransitive",
-        "requested": "[1.74.0, )",
-        "resolved": "1.74.0",
-        "contentHash": "0ndanExfjwnDinlnXewkVcOfTRxEUgsLcxPHU0VlnwxscLUe2vBTb2lPqUX5u0/YtXvIEp04ARQ17tLX4qjUTQ==",
+        "requested": "[1.74.1, )",
+        "resolved": "1.74.1",
+        "contentHash": "tzk9ZysgQ91g2SGuWXhhkK8NzSwiE0U/VP70C88tmzFQkZQhCvVzCRXnJ49WRGHdcAEVqszoXNw2Ngws8z8O5g==",
         "dependencies": {
           "Microsoft.EntityFrameworkCore": "10.0.12",
           "Microsoft.EntityFrameworkCore.Relational": "10.0.12",
           "Npgsql": "10.0.3",
-          "Trax.Effect": "1.74.0"
+          "Trax.Effect": "1.74.1"
         }
       },
       "Trax.StateMachine": {
         "type": "CentralTransitive",
-        "requested": "[1.74.0, )",
-        "resolved": "1.74.0",
-        "contentHash": "alrEYqR5u1t4Jb3kxxDlSr4S5q8kU6IcAD4RgTUr+N+A4TrNZrE+QcXD+tgrjgqRdVjq75Wk1oFJq3Ma2J9RjA==",
+        "requested": "[1.74.1, )",
+        "resolved": "1.74.1",
+        "contentHash": "ZK2pxMogweVjNkXRD8fJsejj6xrkXOfmWniv9zIfT8ZVzrw2+xJurujdXnosnSgeATVPJzKkyCCnIm1kOZK6/g==",
         "dependencies": {
-          "Trax.Effect": "1.74.0"
+          "Trax.Effect": "1.74.1"
         }
       }
     },
